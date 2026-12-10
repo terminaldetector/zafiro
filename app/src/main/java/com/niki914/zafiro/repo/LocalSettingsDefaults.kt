@@ -26,7 +26,13 @@ internal object LocalSettingsDefaults {
     fun defaultMemories(context: Context): List<String> {
         val text = context.resources.openRawResource(R.raw.seed_memories)
             .bufferedReader().use { it.readText() }
-        return text.lines().map(String::trim).filter(String::isNotEmpty)
+        return text
+            .replace("{applicationId}", context.packageName)
+            .replace("{filesDir}", context.filesDir.absolutePath)
+            .lineSequence()
+            .map(String::trim)
+            .filter(String::isNotEmpty)
+            .toList()
     }
 
     val defaultExecutionRules = listOf(

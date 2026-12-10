@@ -15,7 +15,8 @@ android {
     }
 
     defaultConfig {
-        buildConfigField("String", "APPLICATION_ID", "\"com.niki914.zafiro\"")
+        val appId = providers.gradleProperty("zephyr.applicationId").get()
+        buildConfigField("String", "APPLICATION_ID", "\"$appId\"")
     }
 
     compileOptions {

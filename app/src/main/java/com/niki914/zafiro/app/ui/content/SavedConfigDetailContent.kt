@@ -113,6 +113,7 @@ fun SavedConfigDetailContent(
             onMaxTokensChange = { viewModel.sendIntent(ConfigureIntent.UpdateMaxTokens(it)) },
             onContextWindowChange = { viewModel.sendIntent(ConfigureIntent.UpdateContextWindow(it)) },
             onSave = { viewModel.sendIntent(ConfigureIntent.Save) },
+            onCheckModelConnection = { viewModel.sendIntent(ConfigureIntent.CheckModelConnection) },
             onShowModelCatalogSheet = { viewModel.sendIntent(ConfigureIntent.ShowModelCatalogSheet) },
             onHideModelCatalogSheet = { viewModel.sendIntent(ConfigureIntent.HideModelCatalogSheet) },
             onSelectCatalogModel = { viewModel.sendIntent(ConfigureIntent.SelectCatalogModel(it)) },
@@ -196,6 +197,7 @@ private fun SavedConfigDetailContentBody(
     onMaxTokensChange: (String) -> Unit,
     onContextWindowChange: (String) -> Unit,
     onSave: () -> Unit,
+    onCheckModelConnection: () -> Unit,
     onShowModelCatalogSheet: () -> Unit = {},
     onHideModelCatalogSheet: () -> Unit = {},
     onSelectCatalogModel: (String) -> Unit = {},
@@ -251,6 +253,7 @@ private fun SavedConfigDetailContentBody(
             onThinkingLevelSelected = onThinkingLevelSelected,
             onMaxTokensChange = onMaxTokensChange,
             onContextWindowChange = onContextWindowChange,
+            onCheckModelConnection = onCheckModelConnection,
         )
     }
 }

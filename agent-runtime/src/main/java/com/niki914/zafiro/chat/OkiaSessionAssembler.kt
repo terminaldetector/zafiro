@@ -14,12 +14,6 @@ import com.niki914.okia.loop.RequestLogger
 import com.niki914.okia.message.ContentBlock
 import com.niki914.okia.message.Message
 import com.niki914.okia.message.ToolCallOutcome
-import com.niki914.okia.protocol.AnthropicMessagesProtocol
-import com.niki914.okia.protocol.ChatProtocol
-import com.niki914.okia.protocol.GoogleOpenAiCompat
-import com.niki914.okia.protocol.OpenAIChatCompletionCompat
-import com.niki914.okia.protocol.OpenAIChatCompletionProtocol
-import com.niki914.okia.protocol.OpenAIResponsesProtocol
 import com.niki914.okia.tooling.ToolRegistry
 import com.niki914.zafiro.api.screen.Screens
 import com.niki914.zafiro.api.util.runCatchingCancellable
@@ -43,7 +37,6 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
-import kotlinx.serialization.json.Json
 
 // WHY: fallback text for orphaned tool calls avoids asserting process death since other interruptions look identical.
 private const val TOOL_RESULT_MISSING =
@@ -209,7 +202,7 @@ internal class OkiaSessionAssembler(
         config: ResolvedLlmConfig,
     ): Okia {
         val endpoint = config.endpoint.ifBlank { protocolDefaultEndpointFallback(protocol) }
-        val wireProtocol = wireProtocolFor(protocol)
+        val wireProtocol = protocol.toChatProtocol()
         val saver = ensureImageSaver()
         return Okia.open(wireProtocol, restore) {
             this.endpoint = endpoint
@@ -251,18 +244,6 @@ internal class OkiaSessionAssembler(
         }
     }
 
-    private fun wireProtocolFor(protocol: LlmProtocol): ChatProtocol = when (protocol) {
-        LlmProtocol.DeepSeek -> OpenAIChatCompletionProtocol()
-        LlmProtocol.OpenAiChatCompletions ->
-            OpenAIChatCompletionProtocol(Json, OpenAIChatCompletionCompat())
-
-        LlmProtocol.GoogleOpenAi ->
-            OpenAIChatCompletionProtocol(Json, GoogleOpenAiCompat())
-
-        LlmProtocol.OpenAiResponses -> OpenAIResponsesProtocol()
-        LlmProtocol.AnthropicMessages -> AnthropicMessagesProtocol()
-    }
-
     suspend fun generateSummary(
         protocol: LlmProtocol,
         config: ResolvedLlmConfig,
@@ -270,7 +251,7 @@ internal class OkiaSessionAssembler(
         userPrompt: String,
     ): String {
         val endpoint = config.endpoint.ifBlank { protocolDefaultEndpointFallback(protocol) }
-        val wireProtocol = wireProtocolFor(protocol)
+        val wireProtocol = protocol.toChatProtocol()
         val session = Okia.open(wireProtocol) {
             this.endpoint = endpoint
             apiKey = config.apiKey

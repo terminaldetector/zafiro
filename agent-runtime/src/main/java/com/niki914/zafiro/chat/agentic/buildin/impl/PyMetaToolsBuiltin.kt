@@ -45,6 +45,7 @@ Actions:
 - list: show registered tools (name/description/schema/enabled)
 - read: return full code of one tool
 - write: create or replace a tool (validates syntax, main, and annotations)
+- propose_mcp: submit Python source for user review in MCP Service settings; the draft is not run
 - delete: remove a tool
 - test: run draft `code` or an existing tool with sample `args` without saving
 Store the result of a run by printing from main; stdout is returned.
@@ -65,12 +66,13 @@ Store the result of a run by printing from main; stdout is returned.
                 "list" -> list()
                 "read" -> read(args.name)
                 "write" -> write(args)
+                "propose_mcp" -> write(args, localMcp = true)
                 "delete" -> delete(args.name)
                 "test" -> test(args)
                 else -> BuiltinToolResult.failure(
                     code = "UNKNOWN_ACTION",
                     message = "Unknown action '${args.action}'.",
-                    hint = "Use one of: list, read, write, delete, test.",
+                    hint = "Use one of: list, read, write, propose_mcp, delete, test.",
                 )
             }
         }.getOrElse { throwable ->
@@ -90,6 +92,7 @@ Store the result of a run by printing from main; stdout is returned.
                 put("description", tool.description)
                 put("schema_json", tool.schemaJson)
                 put("enabled", tool.enabled)
+                put("local_mcp", tool.localMcp)
                 put("timeout_ms", tool.timeoutMs)
             }
         }
@@ -107,7 +110,7 @@ Store the result of a run by printing from main; stdout is returned.
         )
     }
 
-    private suspend fun write(args: ParsedArgs): BuiltinToolResult {
+    private suspend fun write(args: ParsedArgs, localMcp: Boolean = false): BuiltinToolResult {
         val name = normalizeName(args.name)
             ?: return BuiltinToolResult.failure(
                 code = "INVALID_NAME",
@@ -136,7 +139,16 @@ Store the result of a run by printing from main; stdout is returned.
             )
         }
 
-        val introspection = introspect(code)
+        val gateway = RuntimeEnvironment.awaitSettingsGateway()
+        val existing = gateway.listCustomPyTools().firstOrNull { it.name == name }
+        if (existing != null && (localMcp || existing.localMcp)) {
+            return BuiltinToolResult.failure(
+                code = "NAME_IN_USE",
+                message = "Choose a new name. Local MCP entries are managed in MCP Service settings.",
+            )
+        }
+
+        val introspection = if (localMcp) Introspection(null, null, null) else introspect(code)
         introspection.error?.let { error ->
             return BuiltinToolResult.failure(
                 code = error.code,
@@ -146,9 +158,7 @@ Store the result of a run by printing from main; stdout is returned.
             )
         }
 
-        val gateway = RuntimeEnvironment.awaitSettingsGateway()
-        val existing = gateway.listCustomPyTools().firstOrNull { it.name == name }
-        val enabled = args.enabled ?: existing?.enabled ?: true
+        val enabled = !localMcp && (args.enabled ?: existing?.enabled ?: true)
         val timeoutMs = (args.timeoutMs ?: existing?.timeoutMs
         ?: RuntimeCustomPyTool.DEFAULT_CUSTOM_PY_TOOL_TIMEOUT_MS)
             .coerceIn(1_000L, RuntimeCustomPyTool.MAX_CUSTOM_PY_TOOL_TIMEOUT_MS)
@@ -160,8 +170,9 @@ Store the result of a run by printing from main; stdout is returned.
             schemaJson = introspection.schemaJson.orEmpty(),
             enabled = enabled,
             timeoutMs = timeoutMs,
+            localMcp = localMcp,
         )
-        gateway.saveCustomPyTool(tool, overwrite = true)?.let { validation ->
+        gateway.saveCustomPyTool(tool, overwrite = !localMcp)?.let { validation ->
             return BuiltinToolResult.failure(
                 code = "VALIDATION_FAILED",
                 message = "${validation.field}: ${validation.message}",
@@ -170,14 +181,20 @@ Store the result of a run by printing from main; stdout is returned.
         }
         Logger.i(LOG_TAG, "py_meta_tools write ok name=$name timeoutMs=$timeoutMs")
         return BuiltinToolResult.success(
-            message = if (existing == null) "Tool $name created." else "Tool $name updated.",
-            hint = "The tool is callable now; run it with arguments matching its schema.",
+            message = when {
+                localMcp -> "Local MCP draft $name submitted for review."
+                existing == null -> "Tool $name created."
+                else -> "Tool $name updated."
+            },
+            hint = if (localMcp) "Review the draft in MCP Service settings."
+            else "The tool is callable now; run it with arguments matching its schema.",
             data = toolJson(tool, includeCode = false),
         )
     }
 
     private suspend fun delete(name: String?): BuiltinToolResult {
         val tool = requireTool(name) ?: return missingName()
+        if (tool.localMcp) return managedLocalTool()
         RuntimeEnvironment.awaitSettingsGateway().deleteCustomPyTool(tool.name)
         return BuiltinToolResult.success(message = "Tool ${tool.name} deleted.")
     }
@@ -198,6 +215,7 @@ Store the result of a run by printing from main; stdout is returned.
                 .coerceIn(1_000L, RuntimeCustomPyTool.MAX_CUSTOM_PY_TOOL_TIMEOUT_MS)
         } else {
             val tool = requireTool(args.name) ?: return missingName()
+            if (tool.localMcp) return managedLocalTool()
             code = tool.code
             timeoutMs = (args.timeoutMs ?: tool.timeoutMs)
                 .coerceIn(1_000L, RuntimeCustomPyTool.MAX_CUSTOM_PY_TOOL_TIMEOUT_MS)
@@ -309,12 +327,18 @@ Store the result of a run by printing from main; stdout is returned.
         return prefixed.takeIf { NAME_PATTERN.matches(it) }
     }
 
+    private fun managedLocalTool(): BuiltinToolResult = BuiltinToolResult.failure(
+        code = "LOCAL_MCP_MANAGED",
+        message = "Manage and publish this local MCP tool from MCP Service settings.",
+    )
+
     private fun toolJson(tool: RuntimeCustomPyTool, includeCode: Boolean): JsonObject {
         return buildJsonObject {
             put("name", tool.name)
             put("description", tool.description)
             put("schema_json", tool.schemaJson)
             put("enabled", tool.enabled)
+            put("local_mcp", tool.localMcp)
             put("timeout_ms", tool.timeoutMs)
             if (includeCode) put("code", tool.code)
         }
@@ -371,14 +395,14 @@ Store the result of a run by printing from main; stdout is returned.
               "properties": {
                 "action": {
                   "type": "string",
-                  "enum": ["list", "read", "write", "delete", "test"],
+                  "enum": ["list", "read", "write", "propose_mcp", "delete", "test"],
                   "description": "Registry operation to perform."
                 },
                 "ui_intent": {
                   "type": "string"
                 },
-                "name": {"type": "string", "description": "Tool name for read/write/delete/test. A py_ prefix is added automatically."},
-                "code": {"type": "string", "description": "Python source defining main(**kwargs), for write; or draft code for test."},
+                "name": {"type": "string", "description": "Tool name for read/write/propose_mcp/delete/test. A py_ prefix is added automatically."},
+                "code": {"type": "string", "description": "Python source defining main(**kwargs), for write or propose_mcp; or draft code for test."},
                 "args": {"type": "object", "description": "Sample arguments for action=test.", "required": []},
                 "enabled": {"type": "boolean", "description": "write only: enable/disable the tool (default keeps current value)."},
                 "timeout_ms": {"type": "integer", "minimum": 1000, "maximum": 120000, "description": "Execution timeout (default 30000)."}

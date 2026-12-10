@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="site_check_title">Site check</string>
+    <string name="site_check_summary">Open a site in Chromium WebView or GeckoView</string>
+    <string name="site_check_url">Website URL</string>
+    <string name="site_check_chromium">Chromium WebView</string>
+    <string name="site_check_gecko">GeckoView</string>
+    <string name="site_check_start">Open website</string>
+    <string name="site_check_direct">Open in Zephyr Direct</string>
+    <string name="site_check_direct_help">Install Zephyr Direct separately and add it to your VPN app’s exclusions to use a direct connection.</string>
+    <string name="site_check_invalid_url">Enter an HTTP or HTTPS URL without embedded credentials.</string>
+    <string name="site_check_direct_https">Zephyr Direct requires an HTTPS URL.</string>
+    <string name="site_check_direct_unavailable">Zephyr Direct is unavailable.</string>
+    <string name="site_check_loading">Loading…</string>
+    <string name="site_check_finished">Navigation finished</string>
+    <string name="site_check_failed">Navigation failed</string>
+    <string name="site_check_blocked_scheme">Only HTTP and HTTPS navigation is allowed.</string>
+    <string name="site_check_http_error">HTTP %1$d</string>
+    <string name="site_check_engine_error">Navigation error %1$d</string>
+    <string name="site_check_engine_unavailable">Could not start the browser engine.</string>
+</resources>

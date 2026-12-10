@@ -28,10 +28,20 @@ enum class ZafiroSettingsGroup(
         summaryRes = R.string.ui_settings_runtime_control_summary,
         routeSuffix = "runtime-control",
     ),
+    GameMode(
+        titleRes = R.string.ui_game_mode,
+        summaryRes = R.string.ui_game_mode_summary,
+        routeSuffix = "game-mode",
+    ),
     Tools(
         titleRes = R.string.ui_settings_tools,
         summaryRes = R.string.ui_settings_tools_summary,
         routeSuffix = "tools",
+    ),
+    SiteCheck(
+        titleRes = R.string.site_check_title,
+        summaryRes = R.string.site_check_summary,
+        routeSuffix = "site-check",
     ),
     Skills(
         titleRes = R.string.ui_settings_skills,

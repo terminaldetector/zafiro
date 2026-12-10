@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="site_check_title">Проверка сайта</string>
+    <string name="site_check_summary">Открыть сайт в Chromium WebView или GeckoView</string>
+    <string name="site_check_url">Адрес сайта</string>
+    <string name="site_check_chromium">Chromium WebView</string>
+    <string name="site_check_gecko">GeckoView</string>
+    <string name="site_check_start">Открыть сайт</string>
+    <string name="site_check_direct">Открыть в Zephyr Direct</string>
+    <string name="site_check_direct_help">Для прямого подключения установите Zephyr Direct отдельно и добавьте его в исключения VPN.</string>
+    <string name="site_check_invalid_url">Введите адрес HTTP или HTTPS без логина и пароля.</string>
+    <string name="site_check_direct_https">Zephyr Direct открывает сайты по HTTPS.</string>
+    <string name="site_check_direct_unavailable">Zephyr Direct недоступен.</string>
+    <string name="site_check_loading">Загрузка…</string>
+    <string name="site_check_finished">Переход завершён</string>
+    <string name="site_check_failed">Не удалось открыть сайт</string>
+    <string name="site_check_blocked_scheme">Можно открывать только ссылки HTTP и HTTPS.</string>
+    <string name="site_check_http_error">HTTP %1$d</string>
+    <string name="site_check_engine_error">Ошибка перехода %1$d</string>
+    <string name="site_check_engine_unavailable">Не удалось запустить браузерный движок.</string>
+</resources>

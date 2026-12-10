@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <!-- App / Module -->
-    <string name="app_name">Zafiro</string>
+    <string name="app_name">Zephyr</string>
     <string name="xposed_desc">Empower your voice assistant with your own models\n\nCurrently supported:\n\n- ColorOS Breeno\n- HyperOS XiaoAi</string>
 
     <!-- Onboarding -->
@@ -38,11 +38,11 @@
     <string name="ui_onboard_configure_error_load_failed">Failed to load configuration: %1$s</string>
     <string name="ui_onboard_configure_error_save_failed">Failed to save configuration: %1$s</string>
     <string name="ui_onboard_done_headline">All set.</string>
-    <string name="ui_onboard_done_description">Setup is complete. You can start using Zafiro now or fine-tune it later in Settings.</string>
-    <string name="ui_onboard_done_enter_home">Open Zafiro</string>
+    <string name="ui_onboard_done_description">Setup is complete. You can start using Zephyr now or fine-tune it later in Settings.</string>
+    <string name="ui_onboard_done_enter_home">Open Zephyr</string>
 
     <!-- Home -->
-    <string name="ui_home_title">Zafiro</string>
+    <string name="ui_home_title">Zephyr</string>
     <string name="ui_home_menu_new_conversation">New conversation</string>
     <string name="ui_home_menu_virtual_display">Virtual display</string>
     <string name="ui_virtual_display_recent_apps">Recently used</string>
@@ -164,7 +164,7 @@
 
     <!-- Settings Home Items -->
     <string name="ui_settings_model_config">Model Configuration</string>
-    <string name="ui_settings_model_config_summary">Adjust how Zafiro connects to your model</string>
+    <string name="ui_settings_model_config_summary">Adjust how Zephyr connects to your model</string>
     <string name="ui_settings_memory">Memory</string>
     <string name="ui_settings_memory_summary">Manage saved memories and preferences</string>
     <string name="ui_settings_tools">Tools</string>
@@ -190,7 +190,7 @@
     <string name="ui_settings_mcp">MCP</string>
     <string name="ui_settings_mcp_summary">Connect external MCP servers and tools</string>
     <string name="ui_settings_takeover">Takeover Rules</string>
-    <string name="ui_settings_takeover_summary">Route matched requests to the native assistant or Zafiro</string>
+    <string name="ui_settings_takeover_summary">Route matched requests to the native assistant or Zephyr</string>
     <string name="ui_settings_execution_rules">Execution Rules</string>
     <string name="ui_settings_execution_rules_summary">Set safety rules for Shell execution</string>
     <string name="ui_settings_storage">Storage</string>
@@ -322,12 +322,12 @@
     <string name="execution_rules_enabled_mode_disabled">Disabled</string>
     <string name="execution_rules_enabled_mode_confirm">Ask me</string>
     <string name="tool_permission_dialog_title">AI requests to run an operation</string>
-    <string name="tool_permission_request_intro">Zafiro tool "%1$s" wants to run the following command:</string>
+    <string name="tool_permission_request_intro">Zephyr tool "%1$s" wants to run the following command:</string>
     <string name="tool_permission_matched_rule">Matched rule "%1$s": %2$s</string>
     <string name="tool_permission_allow">Allow once</string>
     <string name="tool_permission_deny">Deny</string>
     <string name="screen_control_consent_title">Screen control permission request</string>
-    <string name="screen_control_consent_body">Zafiro needs these permissions to control the screen:\n1. Accessibility service: read the UI and perform taps\n2. Display over other apps: show the pointer indicator\n\nA system prompt or a Settings page may appear next.</string>
+    <string name="screen_control_consent_body">Zephyr needs these permissions to control the screen:\n1. Accessibility service: read the UI and perform taps\n2. Display over other apps: show the pointer indicator\n\nA system prompt or a Settings page may appear next.</string>
     <string name="screen_control_consent_agree">Agree</string>
     <string name="screen_control_consent_deny">Deny</string>
     <string name="execution_rules_field_patterns">Patterns</string>
@@ -343,13 +343,13 @@
     <string name="takeover_empty_action_hint">Tap the top right to add your first takeover rule.</string>
     <string name="takeover_loading">Loading takeover rules…</string>
     <string name="takeover_editor_title_create">New Takeover Rule</string>
-    <string name="takeover_editor_description">Choose which requests go to the native assistant and which stay with Zafiro.</string>
+    <string name="takeover_editor_description">Choose which requests go to the native assistant and which stay with Zephyr.</string>
     <string name="takeover_field_name">Rule Name</string>
     <string name="takeover_field_name_hint">For example: Native assistant services</string>
     <string name="takeover_field_enabled">Enable Rule</string>
     <string name="takeover_field_target">Responder When Matched</string>
     <string name="takeover_target_native_assistant">Native Assistant</string>
-    <string name="takeover_target_zafiro">Zafiro</string>
+    <string name="takeover_target_zafiro">Zephyr</string>
     <string name="takeover_field_patterns">Rules</string>
     <string name="takeover_field_patterns_hint">weather\n.*alarm.*\nopen.*</string>
     <string name="takeover_field_patterns_description">Enter one keyword or regular expression per line. The selected responder is used as soon as any rule matches.</string>
@@ -416,7 +416,7 @@
     <string name="custom_py_tool_save_dialog_action_close">Close</string>
     <string name="custom_py_tool_save_failed">Failed to save: %1$s</string>
 
-    <string name="mcp_page_description">Configure connection and authentication for MCP. After saving, Zafiro will automatically discover available tools at runtime.</string>
+    <string name="mcp_page_description">Configure connection and authentication for MCP. After saving, Zephyr will automatically discover available tools at runtime.</string>
     <string name="mcp_page_empty_description">Tap the top right to add your first MCP server.</string>
     <string name="mcp_loading">Loading saved MCP servers…</string>
     <string name="mcp_editor_title_create">New MCP Server</string>
@@ -716,13 +716,13 @@
 
     <!-- MCP Service Settings -->
     <string name="ui_settings_mcp_service">MCP Service</string>
-    <string name="ui_settings_mcp_service_summary">Expose Zafiro tools to external agents via MCP</string>
+    <string name="ui_settings_mcp_service_summary">Expose Zephyr tools to external agents via MCP</string>
     <string name="mcp_service_section_service">Service</string>
     <string name="mcp_service_section_connection">Connection &amp; Security</string>
     <string name="mcp_service_section_tools">Exposed Tools</string>
     <string name="mcp_service_enable_title">Enable MCP Service</string>
     <string name="mcp_service_keep_screen_on_title">Keep awake while running</string>
-    <string name="mcp_service_enable_summary">Allow external agents to access Zafiro tools via MCP</string>
+    <string name="mcp_service_enable_summary">Allow external agents to access Zephyr tools via MCP</string>
     <string name="mcp_service_status_title">Status</string>
     <string name="mcp_service_status_running">Running</string>
     <string name="mcp_service_status_stopped">Stopped</string>
@@ -747,7 +747,7 @@
     <!-- Text Actions -->
     <string name="text_actions_sheet_title">Select Action</string>
     <string name="text_actions_sheet_empty">No actions configured. Add one in Settings -> Actions.</string>
-    <string name="text_action_menu_label">Ask Zafiro</string>
+    <string name="text_action_menu_label">Ask Zephyr</string>
     <string name="ui_settings_actions">Actions</string>
     <string name="ui_settings_actions_summary">Configure text actions</string>
     <string name="ui_settings_quick_prompts">Quick Prompts</string>
@@ -781,7 +781,7 @@
     <string name="text_action_field_name">Name</string>
     <string name="text_action_field_name_hint">For example: Translate</string>
     <string name="text_action_field_prompt">Prompt</string>
-    <string name="text_action_field_prompt_hint">What Zafiro should do with the selected text</string>
+    <string name="text_action_field_prompt_hint">What Zephyr should do with the selected text</string>
     <string name="text_action_field_enabled">Enabled</string>
     <string name="text_action_field_screenshot">Attach screenshot</string>
     <string name="text_action_field_screenshot_description">Capture the screen and attach it to the conversation</string>

@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="ui_provider_custom">موفّر مخصّص</string>
+    <string name="ui_provider_optional_api_key">مفتاح API (اختياري)</string>
+    <string name="ui_provider_invalid_endpoint">أدخل عنوان URL صالحًا لنقطة اتصال HTTP أو HTTPS.</string>
+    <string name="ui_model_probe_title">اختبار اتصال النموذج</string>
+    <string name="ui_model_probe_checking">جارٍ التحقق من النموذج واستدعاء الأدوات…</string>
+    <string name="ui_model_probe_invalid">تحقق من نقطة الاتصال والنموذج والمفتاح والوكيل والترويسات.</string>
+    <string name="ui_model_probe_failed">فشل اختبار النموذج. دعم استدعاء الأدوات غير معروف.</string>
+    <string name="ui_model_probe_tools_unknown">استجاب النموذج. دعم استدعاء الأدوات غير معروف.</string>
+    <string name="ui_model_probe_tools_verified">استجاب النموذج. تم التحقق من استدعاء الأدوات.</string>
+</resources>

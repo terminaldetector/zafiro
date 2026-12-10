@@ -15,3 +15,8 @@ interface McpService {
     suspend fun stop()
     suspend fun restart()
 }
+
+
+interface LocalMcpService : McpService {
+    val bearerToken: String
+}

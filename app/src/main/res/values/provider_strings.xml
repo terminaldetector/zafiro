@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="ui_provider_custom">自定义提供商</string>
+    <string name="ui_provider_optional_api_key">API Key（可选）</string>
+    <string name="ui_provider_invalid_endpoint">请输入有效的 HTTP 或 HTTPS 接口地址。</string>
+    <string name="ui_model_probe_title">测试模型连接</string>
+    <string name="ui_model_probe_checking">正在检查模型及工具调用…</string>
+    <string name="ui_model_probe_invalid">请检查接口地址、模型、密钥、代理和请求头。</string>
+    <string name="ui_model_probe_failed">模型检查失败。工具调用能力未知。</string>
+    <string name="ui_model_probe_tools_unknown">模型已响应。工具调用能力未知。</string>
+    <string name="ui_model_probe_tools_verified">模型已响应。已验证工具调用。</string>
+</resources>

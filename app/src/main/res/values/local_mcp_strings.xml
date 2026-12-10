@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="local_mcp_title">个人本地 MCP</string>
+    <string name="local_mcp_start">启动本地服务器</string>
+    <string name="local_mcp_stop">停止本地服务器</string>
+    <string name="local_mcp_summary">在此设备上提供已批准的工具。</string>
+    <string name="local_mcp_copy_url">复制本地服务器网址</string>
+    <string name="local_mcp_copy_token">复制访问令牌</string>
+    <string name="local_mcp_refresh">刷新工具</string>
+    <string name="local_mcp_proposal_hint">请助手提出一个 MCP 工具。</string>
+    <string name="local_mcp_pending">模型生成的 Python 代码</string>
+    <string name="local_mcp_review">待审核</string>
+    <string name="local_mcp_approved">已批准</string>
+    <string name="local_mcp_review_prompt">批准前请审核完整源代码。批准时会运行 Python 签名检查，并使本地 MCP 客户端可以使用该工具。</string>
+    <string name="local_mcp_checking">正在检查 Python 工具…</string>
+    <string name="local_mcp_remove">移除</string>
+    <string name="local_mcp_close">关闭</string>
+    <string name="local_mcp_approve">批准</string>
+</resources>

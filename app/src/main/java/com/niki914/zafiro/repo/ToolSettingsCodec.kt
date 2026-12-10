@@ -44,6 +44,7 @@ internal object ToolSettingsCodec {
                     code = code,
                     description = obj.string(DESCRIPTION_KEY),
                     schemaJson = obj.string(SCHEMA_KEY),
+                    localMcp = (obj[LOCAL_MCP_KEY] as? JsonPrimitive)?.booleanOrNull ?: false,
                     enabled = (obj[ENABLED_KEY] as? JsonPrimitive)?.booleanOrNull ?: true,
                     // WHY: clamp timeoutMs on read because negative values throw in withTimeout and huge values never time out.
                     timeoutMs = obj.longClamped(
@@ -69,6 +70,7 @@ internal object ToolSettingsCodec {
                                 SCHEMA_KEY to JsonPrimitive(tool.schemaJson),
                                 ENABLED_KEY to JsonPrimitive(tool.enabled),
                                 TIMEOUT_KEY to JsonPrimitive(tool.timeoutMs),
+                                LOCAL_MCP_KEY to JsonPrimitive(tool.localMcp),
                             )
                         )
                     }
@@ -85,5 +87,6 @@ internal object ToolSettingsCodec {
     private const val DESCRIPTION_KEY = "description"
     private const val CODE_KEY = "code"
     private const val SCHEMA_KEY = "schema"
+    private const val LOCAL_MCP_KEY = "local_mcp"
     private const val TIMEOUT_KEY = "timeout_ms"
 }

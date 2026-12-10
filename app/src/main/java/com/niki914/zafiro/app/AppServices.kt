@@ -5,6 +5,7 @@ import android.content.ComponentName
 import com.niki914.xsettings.XSettings
 import com.niki914.zafiro.api.AgentControl
 import com.niki914.zafiro.api.AgentManager
+import com.niki914.zafiro.api.LocalMcpService
 import com.niki914.zafiro.api.McpService
 import com.niki914.zafiro.api.telemetry.Telemetry
 import com.niki914.zafiro.api.util.runCatchingCancellable
@@ -26,11 +27,14 @@ import com.niki914.zafiro.business.remote.TelemetryImpl
 import com.niki914.zafiro.app.env.AndroidDeviceStateProvider
 import com.niki914.zafiro.envcontext.DeviceStateProvider
 import com.niki914.zafiro.mcp.service.McpServiceImpl
+import com.niki914.zafiro.mcp.service.McpToolAdapter
 import com.niki914.zafiro.mod.feat.ZafiroAccessibilityService
 import com.niki914.zafiro.repo.SharedHttp
 import com.niki914.zafiro.repo.XRepo
 import com.niki914.zafiro.repo.XSettingsImpl
 import com.niki914.zafiro.service.installService
+import com.niki914.zafiro.settings.model.RuntimeMcpServiceConfig
+import java.util.UUID
 
 // WHY: main-process composition root; all installService calls live here without service lookups (enforced by unit test).
 object AppServices {
@@ -61,9 +65,29 @@ object AppServices {
 
         installService<McpService>(
             McpServiceImpl(
-                customPyToolsProvider = { XRepo.customPyTools.list() },
+                customPyToolsProvider = { XRepo.customPyTools.list().filterNot { it.localMcp } },
                 configProvider = { XRepo.mcpService.get() },
             ),
+        )
+
+        val localMcpToken = UUID.randomUUID().toString()
+        val localMcp = McpServiceImpl(
+            toolAdapter = McpToolAdapter(allowLocalMcpTools = true),
+            customPyToolsProvider = { XRepo.customPyTools.list().filter { it.localMcp } },
+            configProvider = {
+                RuntimeMcpServiceConfig(
+                    enabled = true,
+                    port = 8792,
+                    bearerToken = localMcpToken,
+                    exposedTools = emptySet(),
+                    keepScreenOn = false,
+                )
+            },
+        )
+        installService<LocalMcpService>(
+            object : LocalMcpService, McpService by localMcp {
+                override val bearerToken: String = localMcpToken
+            }
         )
 
         val telemetry = TelemetryImpl(

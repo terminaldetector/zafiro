@@ -109,6 +109,7 @@ data class RuntimeCustomPyTool(
     val schemaJson: String = "",
     val enabled: Boolean = true,
     val timeoutMs: Long = DEFAULT_CUSTOM_PY_TOOL_TIMEOUT_MS,
+    val localMcp: Boolean = false,
 ) {
     companion object {
         const val DEFAULT_CUSTOM_PY_TOOL_TIMEOUT_MS: Long = 30_000L

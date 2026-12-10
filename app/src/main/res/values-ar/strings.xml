@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <!-- App / Module -->
-    <string name="app_name">Zafiro</string>
+    <string name="app_name">Zephyr</string>
     <string name="xposed_desc">اربط مساعدك الصوتي بنموذجك أنت\n\nالمدعوم حاليًا:\n\n- ColorOS Breeno\n- HyperOS XiaoAi</string>
 
     <!-- Onboarding -->
@@ -38,11 +38,11 @@
     <string name="ui_onboard_configure_error_load_failed">تعذّرت قراءة الإعداد: %1$s</string>
     <string name="ui_onboard_configure_error_save_failed">تعذّر حفظ الإعداد: %1$s</string>
     <string name="ui_onboard_done_headline">اكتمل الإعداد.</string>
-    <string name="ui_onboard_done_description">اكتمل الإعداد. يمكنك بدء Zafiro الآن، أو تعديل الباقي لاحقًا من الإعدادات.</string>
-    <string name="ui_onboard_done_enter_home">ادخل إلى Zafiro</string>
+    <string name="ui_onboard_done_description">اكتمل الإعداد. يمكنك بدء Zephyr الآن، أو تعديل الباقي لاحقًا من الإعدادات.</string>
+    <string name="ui_onboard_done_enter_home">ادخل إلى Zephyr</string>
 
     <!-- Home -->
-    <string name="ui_home_title">Zafiro</string>
+    <string name="ui_home_title">Zephyr</string>
     <string name="ui_home_menu_new_conversation">محادثة جديدة</string>
     <string name="ui_home_menu_virtual_display">شاشة افتراضية</string>
     <string name="ui_virtual_display_recent_apps">المستخدمة مؤخراً</string>
@@ -172,7 +172,7 @@
 
     <!-- Settings Home Items -->
     <string name="ui_settings_model_config">إعداد النموذج</string>
-    <string name="ui_settings_model_config_summary">اضبط طريقة ربط Zafiro بالنموذج</string>
+    <string name="ui_settings_model_config_summary">اضبط طريقة ربط Zephyr بالنموذج</string>
     <string name="ui_settings_memory">الذاكرة</string>
     <string name="ui_settings_memory_summary">إدارة الذكريات والتفضيلات المحفوظة</string>
     <string name="ui_settings_tools">الأدوات</string>
@@ -198,7 +198,7 @@
     <string name="ui_settings_mcp">MCP</string>
     <string name="ui_settings_mcp_summary">ربط خوادم MCP والأدوات الخارجية</string>
     <string name="ui_settings_takeover">قواعد التوجيه</string>
-    <string name="ui_settings_takeover_summary">حدّد ما يذهب إلى المساعد الأصلي وما يبقى مع Zafiro</string>
+    <string name="ui_settings_takeover_summary">حدّد ما يذهب إلى المساعد الأصلي وما يبقى مع Zephyr</string>
     <string name="ui_settings_execution_rules">قواعد التنفيذ</string>
     <string name="ui_settings_execution_rules_summary">اضبط سياسة أمان Shell</string>
     <string name="ui_settings_storage">مساحة التخزين</string>
@@ -330,12 +330,12 @@
     <string name="execution_rules_enabled_mode_disabled">لا تسري</string>
     <string name="execution_rules_enabled_mode_confirm">اسألني</string>
     <string name="tool_permission_dialog_title">الذكاء الاصطناعي يطلب تنفيذ عملية</string>
-    <string name="tool_permission_request_intro">أداة Zafiro «%1$s» تطلب تنفيذ الأمر التالي:</string>
+    <string name="tool_permission_request_intro">أداة Zephyr «%1$s» تطلب تنفيذ الأمر التالي:</string>
     <string name="tool_permission_matched_rule">طابقت القاعدة «%1$s»: %2$s</string>
     <string name="tool_permission_allow">السماح هذه المرة</string>
     <string name="tool_permission_deny">رفض</string>
     <string name="screen_control_consent_title">طلب إذن التحكم في الشاشة</string>
-    <string name="screen_control_consent_body">يحتاج Zafiro إلى هذه الأذونات ليتحكم في الشاشة:\n1. خدمة إمكانية الوصول: قراءة الواجهة وتنفيذ اللمس\n2. الظهور فوق التطبيقات الأخرى: إظهار مؤشر الشاشة\n\nقد يظهر بعد ذلك مربع إذن من النظام، أو تنتقل إلى صفحة الإعدادات.</string>
+    <string name="screen_control_consent_body">يحتاج Zephyr إلى هذه الأذونات ليتحكم في الشاشة:\n1. خدمة إمكانية الوصول: قراءة الواجهة وتنفيذ اللمس\n2. الظهور فوق التطبيقات الأخرى: إظهار مؤشر الشاشة\n\nقد يظهر بعد ذلك مربع إذن من النظام، أو تنتقل إلى صفحة الإعدادات.</string>
     <string name="screen_control_consent_agree">موافقة</string>
     <string name="screen_control_consent_deny">رفض</string>
     <string name="execution_rules_field_patterns">الأنماط</string>
@@ -351,13 +351,13 @@
     <string name="takeover_empty_action_hint">اضغط زر الإضافة أعلى الشاشة لإضافة أول قاعدة توجيه.</string>
     <string name="takeover_loading">جارٍ قراءة قواعد التوجيه…</string>
     <string name="takeover_editor_title_create">قاعدة توجيه جديدة</string>
-    <string name="takeover_editor_description">حدّد أي الطلبات تذهب إلى المساعد الأصلي، وأيها تبقى مع Zafiro.</string>
+    <string name="takeover_editor_description">حدّد أي الطلبات تذهب إلى المساعد الأصلي، وأيها تبقى مع Zephyr.</string>
     <string name="takeover_field_name">اسم القاعدة</string>
     <string name="takeover_field_name_hint">مثال: خدمات Breeno اليومية</string>
     <string name="takeover_field_enabled">تفعيل القاعدة</string>
     <string name="takeover_field_target">من يتولى الأمر عند المطابقة</string>
     <string name="takeover_target_native_assistant">المساعد الأصلي</string>
-    <string name="takeover_target_zafiro">Zafiro</string>
+    <string name="takeover_target_zafiro">Zephyr</string>
     <string name="takeover_field_patterns">الأنماط</string>
     <string name="takeover_field_patterns_hint">طقس\n.*منبه.*\nافتح.*</string>
     <string name="takeover_field_patterns_description">أدخل كلمة مفتاحية أو تعبيرًا نمطيًا في كل سطر. عند مطابقة أي سطر، يُستخدم أسلوب التوجيه أعلاه.</string>
@@ -424,7 +424,7 @@
     <string name="custom_py_tool_save_dialog_action_close">إغلاق</string>
     <string name="custom_py_tool_save_failed">تعذّر الحفظ: %1$s</string>
 
-    <string name="mcp_page_description">اضبط طريقة اتصال MCP وبيانات المصادقة. بعد الحفظ، يكتشف Zafiro الأدوات المتاحة أثناء التشغيل.</string>
+    <string name="mcp_page_description">اضبط طريقة اتصال MCP وبيانات المصادقة. بعد الحفظ، يكتشف Zephyr الأدوات المتاحة أثناء التشغيل.</string>
     <string name="mcp_page_empty_description">اضغط زر الإضافة أعلى الشاشة لإضافة أول خادم MCP.</string>
     <string name="mcp_loading">جارٍ قراءة خوادم MCP المحفوظة…</string>
     <string name="mcp_editor_title_create">خادم MCP جديد</string>
@@ -724,13 +724,13 @@
 
     <!-- MCP Service Settings -->
     <string name="ui_settings_mcp_service">خدمة MCP</string>
-    <string name="ui_settings_mcp_service_summary">إتاحة أدوات Zafiro لـ Agent خارجي</string>
+    <string name="ui_settings_mcp_service_summary">إتاحة أدوات Zephyr لـ Agent خارجي</string>
     <string name="mcp_service_section_service">الخدمة</string>
     <string name="mcp_service_section_connection">الاتصال والمصادقة</string>
     <string name="mcp_service_section_tools">الأدوات المتاحة</string>
     <string name="mcp_service_enable_title">تفعيل خدمة MCP</string>
     <string name="mcp_service_keep_screen_on_title">إبقاء الجهاز مستيقظًا أثناء التشغيل</string>
-    <string name="mcp_service_enable_summary">السماح لـ Agent خارجي بالوصول إلى أدوات Zafiro عبر MCP</string>
+    <string name="mcp_service_enable_summary">السماح لـ Agent خارجي بالوصول إلى أدوات Zephyr عبر MCP</string>
     <string name="mcp_service_status_title">حالة التشغيل</string>
     <string name="mcp_service_status_running">يعمل</string>
     <string name="mcp_service_status_stopped">متوقف</string>
@@ -755,7 +755,7 @@
     <!-- Text Actions -->
     <string name="text_actions_sheet_title">اختيار إجراء</string>
     <string name="text_actions_sheet_empty">لا إجراءات بعد. أضفها من الإعدادات، ثم إجراءات النص.</string>
-    <string name="text_action_menu_label">اسأل Zafiro</string>
+    <string name="text_action_menu_label">اسأل Zephyr</string>
     <string name="ui_settings_actions">إجراءات النص</string>
     <string name="ui_settings_actions_summary">اضبط الاختصارات التي تُطلَق عند تحديد نص</string>
     <string name="ui_settings_quick_prompts">المطالبات السريعة</string>
@@ -789,7 +789,7 @@
     <string name="text_action_field_name">الاسم</string>
     <string name="text_action_field_name_hint">مثال: ترجمة</string>
     <string name="text_action_field_prompt">التوجيه</string>
-    <string name="text_action_field_prompt_hint">التعليمة التي ينفّذها Zafiro بعد تلقّي النص المحدد</string>
+    <string name="text_action_field_prompt_hint">التعليمة التي ينفّذها Zephyr بعد تلقّي النص المحدد</string>
     <string name="text_action_field_enabled">تفعيل</string>
     <string name="text_action_field_screenshot">إرفاق لقطة شاشة</string>
     <string name="text_action_field_screenshot_description">يلتقط الشاشة الحالية عند التشغيل ويرفقها صورة في الجلسة</string>

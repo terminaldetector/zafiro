@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="ui_provider_custom">カスタムプロバイダー</string>
+    <string name="ui_provider_optional_api_key">API キー（任意）</string>
+    <string name="ui_provider_invalid_endpoint">有効な HTTP または HTTPS のエンドポイント URL を入力してください。</string>
+    <string name="ui_model_probe_title">モデル接続をテスト</string>
+    <string name="ui_model_probe_checking">モデルとツール呼び出しを確認中…</string>
+    <string name="ui_model_probe_invalid">エンドポイント、モデル、キー、プロキシ、ヘッダーを確認してください。</string>
+    <string name="ui_model_probe_failed">モデルの確認に失敗しました。ツール呼び出しの対応状況は不明です。</string>
+    <string name="ui_model_probe_tools_unknown">モデルが応答しました。ツール呼び出しの対応状況は不明です。</string>
+    <string name="ui_model_probe_tools_verified">モデルが応答し、ツール呼び出しを確認できました。</string>
+</resources>

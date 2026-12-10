@@ -14,10 +14,11 @@ internal fun SettingsProviderPickPageRoute(
 ) {
     SelectionPageContent(
         options = ProviderSpecs.all.map { spec ->
+            val title = spec.brandNameRes?.let { stringResource(it) } ?: spec.brandName
             val colors = providerButtonColorsOrNull(spec)
             SelectionOption(
                 id = spec.id,
-                title = spec.brandName,
+                title = title,
                 summary = spec.summaryRes?.let { stringResource(it) },
                 leadingIconRes = spec.iconRes,
                 tintLeadingIcon = spec.tintIcon,
@@ -31,7 +32,7 @@ internal fun SettingsProviderPickPageRoute(
                     onPush(
                         SavedConfigDetailPage(
                             configId = null,
-                            configName = spec.brandName,
+                            configName = title,
                             providerId = spec.id,
                         ),
                     )

@@ -116,6 +116,7 @@ internal fun ConfigurePageRoute(
         onHideAddModelDialog = { viewModel.sendIntent(ConfigureIntent.HideAddModelDialog) },
         onAddAvailableModel = { viewModel.sendIntent(ConfigureIntent.AddAvailableModel(it)) },
         onRefreshModelCatalog = { viewModel.sendIntent(ConfigureIntent.RefreshModelCatalog) },
+        onCheckModelConnection = { viewModel.sendIntent(ConfigureIntent.CheckModelConnection) },
         requestedFocusField = pendingFocusField,
         onRequestedFocusHandled = {
             pendingFocusField = null

@@ -84,7 +84,9 @@ private fun settingsSections(): List<SettingsSectionDefinition> {
             groups = listOf(
                 ZafiroSettingsGroup.Tools,
                 ZafiroSettingsGroup.Skills,
+                ZafiroSettingsGroup.SiteCheck,
                 ZafiroSettingsGroup.QuickPrompts,
+                ZafiroSettingsGroup.GameMode,
                 ZafiroSettingsGroup.Actions,
                 ZafiroSettingsGroup.Mcp,
                 ZafiroSettingsGroup.McpService,

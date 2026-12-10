@@ -1,6 +1,6 @@
 <div align="right">
 
-[中文](README_CN.md) | [Release](https://github.com/niki914/zafiro/releases/latest)
+[中文](README_CN.md) | [Release](https://github.com/terminaldetector/zafiro/releases/latest)
 
 </div>
 
@@ -9,13 +9,13 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/niki914/zafiro/releases/latest">
+  <a href="https://github.com/terminaldetector/zafiro/releases/latest">
     <img src="https://img.shields.io/github/v/release/niki914/zafiro?color=a1168e&include_prereleases&logo=github&style=for-the-badge&labelColor=700f63" alt="release"/>
   </a>
-  <a href="https://github.com/niki914/zafiro/releases">
+  <a href="https://github.com/terminaldetector/zafiro/releases">
     <img src="https://img.shields.io/github/downloads/niki914/zafiro/total?color=ff9500&style=for-the-badge&logo=github&labelColor=a6660d" alt="downloads"/>
   </a>
-  <a href="https://github.com/niki914/zafiro/stargazers">
+  <a href="https://github.com/terminaldetector/zafiro/stargazers">
     <img src="https://img.shields.io/github/stars/niki914/zafiro?color=ffff00&style=for-the-badge&labelColor=a1a116&logo=github" alt="stars"/>
   </a>
   <a href="https://deepwiki.com/niki914/zafiro">
@@ -28,11 +28,11 @@
   </a>
 </p>
 
-## What is Zafiro?
+## What is Zephyr?
 
-Zafiro is an intelligent [BYOK](https://www.ibm.com/think/topics/byok) Agent with elegant UI design, running on Android.
+Zephyr is an intelligent [BYOK](https://www.ibm.com/think/topics/byok) Agent with elegant UI design, running on Android.
 
-Zafiro is more than just a chatbot—it can perform tasks across apps through Phone-Use, with full support for Skills, MCP, and memory. It can also run Shell and Python 3 natively and wrap tools on its own to perform tasks such as web search and file downloads, or connect to a remote dev machine via SSH.
+Zephyr is more than just a chatbot—it can perform tasks across apps through Phone-Use, with full support for Skills, MCP, and memory. It can also run Shell and Python 3 natively and wrap tools on its own to perform tasks such as web search and file downloads, or connect to a remote dev machine via SSH.
 
 ### Demo
 
@@ -50,7 +50,7 @@ https://github.com/user-attachments/assets/c2c8ffac-1609-4b98-a624-c65b93990435
 
 ## Installation
 
-[Download here](https://github.com/niki914/zafiro/releases/latest) or [build from source](#build-from-source)
+[Download here](https://github.com/terminaldetector/zafiro/releases/latest) or [build from source](#build-from-source)
 
 ## Core Capabilities
 
@@ -61,19 +61,19 @@ https://github.com/user-attachments/assets/c2c8ffac-1609-4b98-a624-c65b93990435
 - **Safety & Privacy** - sensitive data masking and per-command safety checks
 - **Agentic** - inspect context window usage, rewind, fork, "/" recommendations and more
 - **Local-first** - keep your sessions local with safe backup & restore
-- **Expose as MCP** - expose Zafiro as an MCP server to your coding agents
+- **Expose as MCP** - expose Zephyr as an MCP server to your coding agents
 
 ### Phone-Use
 
 - **Screen Interaction** - open apps, pick music, order food — all done for you, in the background
-- **Visual Screen** - a mini screen shows every step Zafiro takes
+- **Visual Screen** - a mini screen shows every step Zephyr takes
 - **Stability** - leverages a11y trees, screenshots and many other ways to get the job done
 
 ### Tooling
 
 - **Shell & SSH** - run shell commands and connect to a machine like [Termux](https://github.com/termux/termux-app)
 - **Python** - run Python 3 natively on your device
-- **Quick text actions** - let Zafiro handle tasks for you in just one click
+- **Quick text actions** - let Zephyr handle tasks for you in just one click
 - **Android** - send notifications, launch apps, and open URLs smoothly
 - **Extendable tool set** - web search, web page reading, and more tools built by Py-Meta-Tool
 
@@ -85,9 +85,9 @@ https://github.com/user-attachments/assets/c2c8ffac-1609-4b98-a624-c65b93990435
 
 ## Voice Assistant Takeover (Root required)
 
-Through the [LSPosed](https://github.com/lsposed/lsposed) framework, Zafiro can take over your system voice assistant — wake Breeno or XiaoAi, and Zafiro answers the questions.
+Through the [LSPosed](https://github.com/lsposed/lsposed) framework, Zephyr can take over your system voice assistant — wake Breeno or XiaoAi, and Zephyr answers the questions.
 
-Flexible settings let you decide when to invoke Zafiro and when to fall back to your default assistant.
+Flexible settings let you decide when to invoke Zephyr and when to fall back to your default assistant.
 
 <details>
 <summary>Demos</summary>
@@ -108,9 +108,9 @@ Flexible settings let you decide when to invoke Zafiro and when to fall back to 
 ## Community
 
 - [Telegram](https://t.me/+ZPX2xtSl6RwyZGNl) — discuss, ask questions, give feedback
-- [GitHub Issues](https://github.com/niki914/zafiro/issues) — report bugs or request features
+- [GitHub Issues](https://github.com/terminaldetector/zafiro/issues) — report bugs or request features
 
-When reporting an issue, please include as much detail as possible: phone model and Android version, system voice assistant and its version, Zafiro version, steps to reproduce, and screenshots or screen recordings.
+When reporting an issue, please include as much detail as possible: phone model and Android version, system voice assistant and its version, Zephyr version, steps to reproduce, and screenshots or screen recordings.
 
 ## Sponsorship
 
@@ -133,33 +133,39 @@ We welcome sponsorships through the following channels:
 | SVG Rendering      | [coil-resvg](https://github.com/hash-sequence/coil-resvg) (resvg)    |
 | G2 Rounded Corners | [Capsule](https://github.com/Kyant0/Capsule)                         |
 
+## Site checks and direct routing
+
+Open **Settings → Site check** in Zephyr and choose Chromium (Android WebView) or Firefox (GeckoView). To open an HTTPS site using a separate direct route, build and install both apps with the same signing key:
+
+```bash
+./gradlew :app:assembleDebug :direct-browser:assembleDebug
+```
+
+In your VPN app, exclude only **Zephyr Direct** (`com.terminaldetector.zephyr.direct`) from the tunnel. Keep the VPN enabled, open Site check, and select **Open in Zephyr Direct**. Zephyr Direct asks you to confirm the host before loading it. If the VPN client cannot exclude apps, or Android blocks connections outside the VPN, the direct route is unavailable.
+
 ## Build from Source
 
 > [!NOTE]
 >
 > Requirements
 > 
-> - Android Studio (or Android SDK + JDK 17)
+> - Android Studio or Android SDK (platforms 36 and 37) with JDK 17
+> - Python 3.11 available on the build machine
 > - An Android 8+ device
 
-1. Clone this repo: `git clone https://github.com/niki914/zafiro.git`
+1. Clone this repo: `git clone https://github.com/terminaldetector/zafiro.git`
 2. Enter the project directory: `cd zafiro`
 3. Build the debug APK: `./gradlew assembleDebug` (or install to device: `./gradlew installDebug`)
 <details>
-<summary>Release Signing</summary>
+<summary>Release signing for an in-place update</summary>
 
-To build a Release version yourself, use your own signing key:
+Zephyr uses the original Zafiro package ID, `com.niki914.zafiro`, in release builds. Android accepts an in-place update when the APK is signed with the original app-signing key or a signing lineage accepted by the installed app, and its version code is at least the installed version code.
 
 ```bash
-keytool -genkeypair -v -keystore my-release.jks \
-  -keyalg RSA -keysize 2048 -validity 10000 -alias my_key
-
-./gradlew assembleRelease \
-  -PRELEASE_STORE_FILE=/absolute/path/to/my-release.jks \
-  -PRELEASE_STORE_PASSWORD=yourStorePassword \
-  -PRELEASE_KEY_ALIAS=my_key \
-  -PRELEASE_KEY_PASSWORD=yourKeyPassword
+./gradlew :app:assembleRelease :direct-browser:assembleRelease -x :app:adbForward
 ```
+
+Sign the release APKs through the original app's signing workflow. Zephyr and Zephyr Direct must have the same signer for the signature permission that opens the direct browser. Verify each signed APK with `apksigner verify --print-certs`.
 
 </details>
 

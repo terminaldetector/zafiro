@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="local_mcp_title">Personal local MCP</string>
+    <string name="local_mcp_start">Start local server</string>
+    <string name="local_mcp_stop">Stop local server</string>
+    <string name="local_mcp_summary">Serves approved tools on this device.</string>
+    <string name="local_mcp_copy_url">Copy local server URL</string>
+    <string name="local_mcp_copy_token">Copy access token</string>
+    <string name="local_mcp_refresh">Refresh tools</string>
+    <string name="local_mcp_proposal_hint">Ask the assistant to propose an MCP tool.</string>
+    <string name="local_mcp_pending">Model-generated Python</string>
+    <string name="local_mcp_review">Needs review</string>
+    <string name="local_mcp_approved">Approved</string>
+    <string name="local_mcp_review_prompt">Review the complete source before approving. Approval runs the Python signature check and makes the tool available to local MCP clients.</string>
+    <string name="local_mcp_checking">Checking Python tool…</string>
+    <string name="local_mcp_remove">Remove</string>
+    <string name="local_mcp_close">Close</string>
+    <string name="local_mcp_approve">Approve</string>
+</resources>

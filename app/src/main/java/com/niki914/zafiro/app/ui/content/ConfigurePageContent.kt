@@ -53,6 +53,7 @@ fun ConfigurePageContent(
     onHideAddModelDialog: () -> Unit = {},
     onAddAvailableModel: (String) -> Unit = {},
     onRefreshModelCatalog: () -> Unit = {},
+    onCheckModelConnection: () -> Unit = {},
     requestedFocusField: ConfigureEditableField? = null,
     onRequestedFocusHandled: () -> Unit = {},
 ) {
@@ -111,6 +112,7 @@ fun ConfigurePageContent(
             onThinkingLevelSelected = onThinkingLevelSelected,
             onMaxTokensChange = onMaxTokensChange,
             onContextWindowChange = onContextWindowChange,
+            onCheckModelConnection = onCheckModelConnection,
         )
     }
 

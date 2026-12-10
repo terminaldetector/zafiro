@@ -37,6 +37,8 @@ internal data class ForegroundVirtualDisplayState(
     val isOverlayShowing: Boolean,
 )
 
+internal const val PRIVATE_GAME_DISPLAY_OWNER_PREFIX = "game-session:"
+
 object AppScreens : Screens {
     private const val TAG = "niki914_zafiro_AppScreens"
 
@@ -64,6 +66,18 @@ object AppScreens : Screens {
         return conversationId?.takeIf { it.isNotBlank() }
     }
 
+    private fun VirtualDisplayScreen.isGameDisplay(): Boolean =
+        ownerConversationId?.startsWith(PRIVATE_GAME_DISPLAY_OWNER_PREFIX) == true
+
+    private fun VirtualDisplayScreen.canAccess(conversationId: String?): Boolean {
+        val owner = ownerConversationId
+        return when {
+            isGameDisplay() -> owner == conversationId
+            owner == null || conversationId == null -> true
+            else -> owner == conversationId
+        }
+    }
+
     private fun refreshForegroundState() {
         val key = bindingKey(foregroundConversationId)
         val screenId = key?.let { conversationScreens[it] }
@@ -87,7 +101,9 @@ object AppScreens : Screens {
         return if (extra != null) {
             listOf(phone.info(), extra)
         } else if (callerConversationId == null) {
-            listOf(phone.info()) + virtualScreens.values.map { it.info() }
+            listOf(phone.info()) + virtualScreens.values
+                .filterNot { it.isGameDisplay() }
+                .map { it.info() }
         } else {
             listOf(phone.info())
         }
@@ -96,7 +112,7 @@ object AppScreens : Screens {
     override fun get(id: ScreenId, callerConversationId: String?): Screen? {
         if (id == PhoneScreenId) return phone
         val screen = virtualScreens[id] ?: return null
-        if (callerConversationId != null && screen.ownerConversationId != null && screen.ownerConversationId != callerConversationId) {
+        if (!screen.canAccess(callerConversationId)) {
             return null
         }
         return screen
@@ -126,7 +142,7 @@ object AppScreens : Screens {
         if (id == PhoneScreenId) return CloseResult.Rejected("PHONE_NOT_CLOSABLE")
         return gate.withLock {
             val screen = virtualScreens[id] ?: return@withLock CloseResult.Rejected("UNKNOWN_SCREEN")
-            if (callerConversationId != null && screen.ownerConversationId != null && screen.ownerConversationId != callerConversationId) {
+            if (!screen.canAccess(callerConversationId)) {
                 return@withLock CloseResult.Rejected("PERMISSION_DENIED")
             }
             dismiss(screen)
@@ -148,6 +164,7 @@ object AppScreens : Screens {
         val normalized = packageName.trim()
         if (normalized.isEmpty()) return
         val screen = virtualScreens[id] ?: return
+        if (screen.isGameDisplay()) return
         cardScope.launch {
             runCatchingCancellable {
                 when (val result = screen.show(ShowTarget.PackageName(normalized))) {

@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="local_mcp_title">Личный локальный MCP</string>
+    <string name="local_mcp_start">Запустить сервер</string>
+    <string name="local_mcp_stop">Остановить сервер</string>
+    <string name="local_mcp_summary">Предоставляет одобренные инструменты на этом устройстве.</string>
+    <string name="local_mcp_copy_url">Скопировать адрес сервера</string>
+    <string name="local_mcp_copy_token">Скопировать токен доступа</string>
+    <string name="local_mcp_refresh">Обновить список инструментов</string>
+    <string name="local_mcp_proposal_hint">Попросите ассистента предложить MCP-инструмент.</string>
+    <string name="local_mcp_pending">Код Python, созданный моделью</string>
+    <string name="local_mcp_review">На проверке</string>
+    <string name="local_mcp_approved">Одобрен</string>
+    <string name="local_mcp_review_prompt">Прочитайте весь исходный код перед одобрением. При одобрении Zephyr запустит проверку сигнатуры Python, а затем откроет инструмент для локальных клиентов MCP.</string>
+    <string name="local_mcp_checking">Проверяется инструмент Python…</string>
+    <string name="local_mcp_remove">Удалить</string>
+    <string name="local_mcp_close">Закрыть</string>
+    <string name="local_mcp_approve">Одобрить</string>
+</resources>

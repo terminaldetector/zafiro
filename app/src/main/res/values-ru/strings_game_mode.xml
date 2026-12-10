@@ -1,0 +1,18 @@
+<resources>
+    <string name="ui_game_mode">Игровой режим</string>
+    <string name="ui_game_mode_summary">Проверка игры на виртуальном экране</string>
+    <string name="ui_game_mode_description">Укажите пакет игры и цель проверки. Выбранная модель получает скриншоты игры. Сессия длится до 2 минут и выполняет до 12 жестов.</string>
+    <string name="ui_game_mode_package">Android-пакет игры</string>
+    <string name="ui_game_mode_objective">Цель проверки</string>
+    <string name="ui_game_mode_start">Запустить проверку</string>
+    <string name="ui_game_mode_stop">Остановить проверку</string>
+    <string name="ui_game_mode_stopping">Остановка…</string>
+    <string name="ui_game_mode_stopped">Проверка остановлена.</string>
+    <string name="ui_game_mode_progress">Выполнено жестов %1$d из %2$d</string>
+    <string name="ui_game_mode_model_missing">Выберите модель в настройках.</string>
+    <string name="ui_game_mode_vision_required">Выберите модель с поддержкой изображений.</string>
+    <string name="ui_game_mode_failed">Проверка прервана (%1$s).</string>
+    <string name="ui_game_mode_action_limit">Достигнут лимит жестов.</string>
+    <string name="ui_game_mode_timeout">Время проверки истекло.</string>
+    <string name="ui_game_mode_android_required">Для проверки игры требуется Android 11 или новее.</string>
+</resources>

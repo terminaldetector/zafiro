@@ -180,7 +180,7 @@ class CustomPyToolSettingsViewModel :
         updateState { copy(isLoading = true) }
         val startedAtMs = System.currentTimeMillis()
         runCatchingCancellable {
-            XRepo.customPyTools.list().map { it.toItem() }
+            XRepo.customPyTools.list().filterNot { it.localMcp }.map { it.toItem() }
         }.onSuccess { loadedItems ->
             Logger.d(
                 LOG_TAG,

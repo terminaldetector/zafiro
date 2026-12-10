@@ -6,6 +6,7 @@ import androidx.compose.runtime.getValue
 import com.niki914.uikit.infra.nav.pageViewModel
 import com.niki914.zafiro.app.ui.content.mcp.McpServiceSettingsContent
 import com.niki914.zafiro.app.ui.content.mcp.McpSettingsContent
+import com.niki914.zafiro.app.ui.sitecheck.SiteCheckContent
 import com.niki914.zafiro.app.ui.model.SettingsViewModel
 import com.niki914.zafiro.app.ui.nav.BuiltinToolGroupDetailPage
 import com.niki914.zafiro.app.ui.nav.ExecutionRuleDetailPage
@@ -96,6 +97,11 @@ fun SettingsDetailPageContent(
         return
     }
 
+    if (group == ZafiroSettingsGroup.SiteCheck) {
+        SiteCheckContent()
+        return
+    }
+
     if (group == ZafiroSettingsGroup.McpService) {
         McpServiceSettingsContent()
         return
@@ -147,6 +153,11 @@ fun SettingsDetailPageContent(
 
     if (group == ZafiroSettingsGroup.RuntimeControl) {
         RuntimeControlSettingsContent()
+        return
+    }
+
+    if (group == ZafiroSettingsGroup.GameMode) {
+        GameModeContent()
         return
     }
 

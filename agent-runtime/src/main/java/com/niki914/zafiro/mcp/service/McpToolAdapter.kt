@@ -38,6 +38,7 @@ class McpToolAdapter(
     private val builtinRegistry: BuiltinToolRegistry = BuiltinToolRegistry.default(),
     private val tenantId: String = "mcp-host",
     private val customPyToolExecutor: CustomPyToolExecutor = CustomPyToolExecutor(),
+    private val allowLocalMcpTools: Boolean = false,
 ) {
     private companion object {
         private const val LOG_TAG = "niki914_zafiro_McpToolAdapter"
@@ -82,7 +83,7 @@ class McpToolAdapter(
             tool.enabled &&
                     tool.name.isNotBlank() &&
                     !tool.name.startsWith("mcp__") &&
-                    config.isToolExposed(tool.name) &&
+                    canExposeCustomTool(config, tool) &&
                     registeredNames.add(tool.name)
         }
 
@@ -181,6 +182,13 @@ class McpToolAdapter(
                 )
             }
         }
+
+    private fun canExposeCustomTool(config: RuntimeMcpServiceConfig, tool: RuntimeCustomPyTool): Boolean {
+        if (!tool.localMcp) return config.isToolExposed(tool.name)
+        return allowLocalMcpTools &&
+                config.host == RuntimeMcpServiceConfig.DEFAULT_HOST &&
+                config.bearerToken.isNotBlank()
+    }
 
     private suspend fun executeCustomPyTool(
         tool: LocalTool.Py,

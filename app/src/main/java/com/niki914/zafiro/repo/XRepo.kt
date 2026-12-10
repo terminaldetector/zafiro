@@ -1640,22 +1640,63 @@ class CustomPyToolApi internal constructor(
     suspend fun save(tool: CustomPyTool, overwrite: Boolean = true): ToolValidation? {
         validate(tool, overwrite)?.let { return it }
         val normalized = tool.normalized()
-        repo.updateJson(StoreDescriptorRegistry.TOOLS_PY_ID) { json ->
+        var nameConflict = false
+        val saved = repo.updateJsonOrFalse(StoreDescriptorRegistry.TOOLS_PY_ID) { json ->
             val tools = ToolSettingsCodec.parseCustomPyTools(json)
-            val updated = if (tools.any { it.name == normalized.name }) {
-                tools.map { if (it.name == normalized.name) normalized else it }
-            } else {
+            val existing = tools.firstOrNull { it.name == normalized.name }
+            if (existing != null && (!overwrite || existing.localMcp)) {
+                nameConflict = true
+                return@updateJsonOrFalse null
+            }
+            val updated = if (existing == null) {
                 tools + normalized
+            } else {
+                tools.map { if (it.name == normalized.name) normalized else it }
             }
             ToolSettingsCodec.encodeCustomPyTools(updated)
         }
-        return null
+        return when {
+            nameConflict -> ToolValidation("name", "Already exists in custom_py_tools.")
+            !saved -> ToolValidation("code", "Could not save Python tool.")
+            else -> null
+        }
+    }
+
+    suspend fun approveLocalMcp(draft: CustomPyTool): String? {
+        if (!draft.localMcp || draft.enabled || get(draft.name) != draft) {
+            return "The draft has changed. Open it again before publishing."
+        }
+        validate(draft)?.let { return it.message }
+        val inspection = introspect(draft.code)
+        inspection.error?.let { return it }
+        val approved = draft.copy(
+            description = inspection.description.orEmpty(),
+            schemaJson = inspection.schemaJson.orEmpty(),
+            enabled = true,
+        )
+        val saved = repo.updateJsonOrFalse(StoreDescriptorRegistry.TOOLS_PY_ID) { json ->
+            val tools = ToolSettingsCodec.parseCustomPyTools(json)
+            if (draft !in tools) return@updateJsonOrFalse null
+            ToolSettingsCodec.encodeCustomPyTools(
+                tools.map { if (it == draft) approved else it },
+            )
+        }
+        return if (saved) null else "Could not save the approved tool. Reopen the draft and retry."
+    }
+
+    suspend fun deleteLocalMcp(tool: CustomPyTool): Boolean {
+        if (!tool.localMcp) return false
+        return repo.updateJsonOrFalse(StoreDescriptorRegistry.TOOLS_PY_ID) { json ->
+            val tools = ToolSettingsCodec.parseCustomPyTools(json)
+            if (tool !in tools) return@updateJsonOrFalse null
+            ToolSettingsCodec.encodeCustomPyTools(tools - tool)
+        }
     }
 
     suspend fun delete(name: String) {
         repo.updateJson(StoreDescriptorRegistry.TOOLS_PY_ID) { json ->
             ToolSettingsCodec.encodeCustomPyTools(
-                ToolSettingsCodec.parseCustomPyTools(json).filterNot { it.name == name })
+                ToolSettingsCodec.parseCustomPyTools(json).filterNot { it.name == name && !it.localMcp })
         }
     }
 
@@ -1663,7 +1704,7 @@ class CustomPyToolApi internal constructor(
         repo.updateJson(StoreDescriptorRegistry.TOOLS_PY_ID) { json ->
             ToolSettingsCodec.encodeCustomPyTools(
                 ToolSettingsCodec.parseCustomPyTools(json).map { tool ->
-                    if (tool.name == name) tool.copy(enabled = enabled) else tool
+                    if (tool.name == name && !tool.localMcp) tool.copy(enabled = enabled) else tool
                 },
             )
         }

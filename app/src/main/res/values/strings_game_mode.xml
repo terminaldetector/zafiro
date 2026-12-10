@@ -1,0 +1,18 @@
+<resources>
+    <string name="ui_game_mode">游戏模式</string>
+    <string name="ui_game_mode_summary">在虚拟屏幕上测试游戏</string>
+    <string name="ui_game_mode_description">输入游戏包名和测试目标。所选模型将接收游戏截图。每次会话最多运行 2 分钟，执行 12 次手势。</string>
+    <string name="ui_game_mode_package">游戏的 Android 包名</string>
+    <string name="ui_game_mode_objective">测试目标</string>
+    <string name="ui_game_mode_start">开始游戏测试</string>
+    <string name="ui_game_mode_stop">停止游戏测试</string>
+    <string name="ui_game_mode_stopping">正在停止…</string>
+    <string name="ui_game_mode_stopped">已停止游戏测试。</string>
+    <string name="ui_game_mode_progress">已执行 %1$d / %2$d 次手势</string>
+    <string name="ui_game_mode_model_missing">请在模型设置中选择一个模型。</string>
+    <string name="ui_game_mode_vision_required">请选择支持图像输入的模型。</string>
+    <string name="ui_game_mode_failed">游戏测试中止（%1$s）。</string>
+    <string name="ui_game_mode_action_limit">已达到手势次数上限。</string>
+    <string name="ui_game_mode_timeout">游戏测试已超时。</string>
+    <string name="ui_game_mode_android_required">游戏测试需要 Android 11 或更高版本。</string>
+</resources>

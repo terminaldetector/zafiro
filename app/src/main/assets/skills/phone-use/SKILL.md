@@ -22,6 +22,14 @@ Always prioritize non-intrusive execution:
 2. **Fallback to physical screen (`phone`)**:
    - Use the main screen only when the user explicitly requests it or when virtual display creation fails.
 
+## Multi-app workflows
+
+1. Turn the request into ordered steps. For each step, identify the target app, the required input, and what you expect to see when the step is complete.
+2. Resolve each installed package with `find_installed_apps`. Keep one virtual display for the workflow where possible and use `open` to switch its foreground app. Wait for the expected app and screen before sending input.
+3. Before leaving an app, capture the value needed by the next step from the refreshed UI. Use only the fields needed for the task. Recheck the destination and current field before typing.
+4. Verify each step against the UI. When verification fails, inspect the latest screen, retry only if the action is safe to repeat, and stop if the result remains unclear. Ask before repeating an action that could submit twice.
+5. Report which steps completed and where the workflow stopped. If the browser step requires a direct route, follow the direct connection procedure in the `browser-use` skill and wait for the user to confirm the address.
+
 ## Interaction Strategy
 
 ### 1. Semantic Tree vs. Visual Coordinates

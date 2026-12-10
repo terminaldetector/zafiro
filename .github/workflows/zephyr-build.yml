@@ -1,0 +1,38 @@
+name: Zephyr APK Build
+
+on:
+  push:
+    branches: ['zephyr/rebrand']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - uses: android-actions/setup-android@v4
+        with:
+          packages: 'platform-tools platforms;android-36 platforms;android-37.0 build-tools;36.0.0 build-tools;37.0.0'
+      - uses: gradle/actions/setup-gradle@v4
+      - name: Build release APKs
+        run: ./gradlew :app:assembleRelease :direct-browser:assembleRelease -x :app:adbForward --no-daemon
+      - name: Stage release APKs
+        run: |
+          mkdir -p artifacts
+          cp app/build/outputs/apk/release/app-release-unsigned.apk artifacts/Zephyr-update-unsigned.apk
+          cp direct-browser/build/outputs/apk/release/direct-browser-release-unsigned.apk artifacts/Zephyr-Direct-unsigned.apk
+      - uses: actions/upload-artifact@v4
+        with:
+          name: zephyr-release-for-signing
+          path: artifacts/
+          if-no-files-found: error

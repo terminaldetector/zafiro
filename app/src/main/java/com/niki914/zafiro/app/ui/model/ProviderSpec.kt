@@ -13,6 +13,11 @@ sealed interface ProviderSpec {
     val initialModelId: String? get() = null
     val allowsCustomEndpointInNewConfig: Boolean
     val defaultProtocol: String
+    val needsCustomEndpoint: Boolean get() = false
+    val requiresApiKey: Boolean get() = true
+
+    @get:StringRes
+    val brandNameRes: Int? get() = null
 
     @get:StringRes
     val summaryRes: Int? get() = null
@@ -51,6 +56,7 @@ object ProviderSpecs {
         VolcengineCodingPlanSpec,
         OpenCodeSpec,
         CommandCodeSpec,
+        CustomProviderSpec,
     )
 
     fun find(providerId: String?): ProviderSpec {
@@ -262,5 +268,22 @@ private data object OpenCodeSpec : ProviderSpec {
             darkContentColorRes = R.color.provider_opencode_button_dark_content,
             lightContentColorRes = R.color.provider_opencode_button_light_content,
         ),
+    )
+}
+
+private data object CustomProviderSpec : ProviderSpec {
+    override val id: String = "custom"
+    override val brandName: String = "Custom"
+    override val brandNameRes: Int = R.string.ui_provider_custom
+    override val officialEndpoint: String = ""
+    override val exampleModelId: String = "llama3.2"
+    override val allowsCustomEndpointInNewConfig: Boolean = true
+    override val needsCustomEndpoint: Boolean = true
+    override val requiresApiKey: Boolean = false
+    override val defaultProtocol: String = "openai-chat-completions"
+    override val iconRes: Int = android.R.drawable.ic_menu_preferences
+    override val tintIcon: Boolean = true
+    override val visualTokens: ProviderVisualTokens = ProviderVisualTokens(
+        button = ProviderButtonTokens(),
     )
 }

@@ -1,0 +1,10 @@
+<resources>
+    <string name="direct_browser_name">Zephyr Direct</string>
+    <string name="direct_open">Открыть без VPN</string>
+    <string name="direct_close">Закрыть</string>
+    <string name="direct_confirm">Открыть %1$s через прямое подключение этого приложения?</string>
+    <string name="direct_invalid_address">Для прямого подключения нужен действительный HTTPS-адрес.</string>
+    <string name="direct_unavailable">Прямое подключение недоступно. Добавьте Zephyr Direct в исключения VPN и проверьте настройки VPN в Android.</string>
+    <string name="direct_redirect_blocked">Переход на другой сайт заблокирован. Чтобы открыть его, запустите новую сессию.</string>
+    <string name="direct_page_error">Не удалось загрузить %1$s.</string>
+</resources>

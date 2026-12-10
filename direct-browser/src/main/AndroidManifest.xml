@@ -1,0 +1,19 @@
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <permission
+        android:name="com.terminaldetector.zephyr.permission.OPEN_DIRECT_BROWSER"
+        android:protectionLevel="signature" />
+    <uses-permission android:name="android.permission.INTERNET" />
+    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+
+    <application
+        android:allowBackup="false"
+        android:label="@string/direct_browser_name"
+        android:theme="@android:style/Theme.Material.Light.NoActionBar"
+        android:usesCleartextTraffic="false">
+        <activity
+            android:name=".DirectBrowserActivity"
+            android:exported="true"
+            android:launchMode="singleTask"
+            android:permission="com.terminaldetector.zephyr.permission.OPEN_DIRECT_BROWSER" />
+    </application>
+</manifest>

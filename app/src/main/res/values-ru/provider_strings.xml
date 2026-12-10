@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="ui_provider_custom">Свой провайдер</string>
+    <string name="ui_provider_optional_api_key">Ключ API (необязательно)</string>
+    <string name="ui_provider_invalid_endpoint">Введите корректный HTTP- или HTTPS-адрес.</string>
+    <string name="ui_model_probe_title">Проверить подключение к модели</string>
+    <string name="ui_model_probe_checking">Проверяем модель и вызов инструментов…</string>
+    <string name="ui_model_probe_invalid">Проверьте адрес, модель, ключ, прокси и заголовки.</string>
+    <string name="ui_model_probe_failed">Не удалось проверить модель. Поддержка вызова инструментов неизвестна.</string>
+    <string name="ui_model_probe_tools_unknown">Модель ответила. Поддержка вызова инструментов неизвестна.</string>
+    <string name="ui_model_probe_tools_verified">Модель ответила. Вызов инструментов подтверждён.</string>
+</resources>

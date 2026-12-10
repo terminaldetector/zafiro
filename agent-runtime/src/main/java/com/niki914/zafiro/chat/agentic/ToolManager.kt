@@ -62,7 +62,7 @@ class ToolManager(
 
     private fun buildCustomPyTools(tools: List<RuntimeCustomPyTool>): List<LocalTool.Py> {
         return tools
-            .filter { it.enabled }
+            .filter { it.enabled && !it.localMcp }
             .map { tool ->
                 LocalTool.Py(
                     name = tool.name,

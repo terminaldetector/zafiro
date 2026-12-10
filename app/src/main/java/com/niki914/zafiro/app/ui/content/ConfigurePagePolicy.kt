@@ -11,7 +11,8 @@ data class ConfigurePagePolicy(
 internal fun onboardingConfigurePolicy(providerSpec: ProviderSpec): ConfigurePagePolicy {
     return ConfigurePagePolicy(
         showEndpointSection = providerSpec.allowsCustomEndpointInNewConfig,
-        showEndpointOverrideToggle = providerSpec.allowsCustomEndpointInNewConfig,
+        showEndpointOverrideToggle = providerSpec.allowsCustomEndpointInNewConfig &&
+            !providerSpec.needsCustomEndpoint,
         endpointEditable = providerSpec.allowsCustomEndpointInNewConfig,
     )
 }

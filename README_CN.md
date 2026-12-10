@@ -1,6 +1,6 @@
 <div align="right">
 
-[English](README.md) | [发行版](https://github.com/niki914/zafiro/releases/latest)
+[English](README.md) | [发行版](https://github.com/terminaldetector/zafiro/releases/latest)
 
 </div>
 
@@ -9,13 +9,13 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/niki914/zafiro/releases/latest">
+  <a href="https://github.com/terminaldetector/zafiro/releases/latest">
     <img src="https://img.shields.io/github/v/release/niki914/zafiro?color=a1168e&include_prereleases&logo=github&style=for-the-badge&labelColor=700f63" alt="release"/>
   </a>
-  <a href="https://github.com/niki914/zafiro/releases">
+  <a href="https://github.com/terminaldetector/zafiro/releases">
     <img src="https://img.shields.io/github/downloads/niki914/zafiro/total?color=ff9500&style=for-the-badge&logo=github&labelColor=a6660d" alt="downloads"/>
   </a>
-  <a href="https://github.com/niki914/zafiro/stargazers">
+  <a href="https://github.com/terminaldetector/zafiro/stargazers">
     <img src="https://img.shields.io/github/stars/niki914/zafiro?color=ffff00&style=for-the-badge&labelColor=a1a116&logo=github" alt="stars"/>
   </a>
   <a href="https://deepwiki.com/niki914/zafiro">
@@ -28,11 +28,11 @@
   </a>
 </p>
 
-## 什么是 Zafiro？
+## 什么是 Zephyr？
 
-Zafiro 是一个运行在 Android 上的智能 [BYOK](https://www.ibm.com/think/topics/byok) Agent，拥有优雅的 UI 设计。
+Zephyr 是一个运行在 Android 上的智能 [BYOK](https://www.ibm.com/think/topics/byok) Agent，拥有优雅的 UI 设计。
 
-Zafiro 不仅仅是一个聊天机器人——它可以通过 Phone-Use 跨应用执行任务，并完整支持 Skills、MCP 和记忆。它还可以原生运行 Shell 与 Python 3，并自行封装工具来执行网络搜索和文件下载等任务，或通过 SSH 连接到远程开发机。
+Zephyr 不仅仅是一个聊天机器人——它可以通过 Phone-Use 跨应用执行任务，并完整支持 Skills、MCP 和记忆。它还可以原生运行 Shell 与 Python 3，并自行封装工具来执行网络搜索和文件下载等任务，或通过 SSH 连接到远程开发机。
 
 ### Demo
 
@@ -50,7 +50,7 @@ https://github.com/user-attachments/assets/c2c8ffac-1609-4b98-a624-c65b93990435
 
 ## 安装
 
-[在此下载](https://github.com/niki914/zafiro/releases/latest) 或 [从源码构建](#从源码构建)
+[在此下载](https://github.com/terminaldetector/zafiro/releases/latest) 或 [从源码构建](#从源码构建)
 
 ## 核心能力
 
@@ -61,19 +61,19 @@ https://github.com/user-attachments/assets/c2c8ffac-1609-4b98-a624-c65b93990435
 - **安全与隐私** - 敏感数据脱敏与逐条命令安全检查
 - **Agentic** - 查看上下文窗口占用、回退、分支、"/" 推荐等
 - **本地优先** - 会话保留在本地，提供安全的备份与恢复
-- **暴露为 MCP** - 将 Zafiro 作为 MCP 服务器开放给你的 Coding Agent
+- **暴露为 MCP** - 将 Zephyr 作为 MCP 服务器开放给你的 Coding Agent
 
 ### Phone-Use
 
 - **屏幕交互** - 打开应用、挑选音乐、点外卖——在后台为你完成一切
-- **虚拟屏幕** - 迷你屏幕显示 Zafiro 执行的每一步
+- **虚拟屏幕** - 迷你屏幕显示 Zephyr 执行的每一步
 - **稳定性** - 利用无障碍树和截图等一切手段完成任务
 
 ### 工具
 
 - **Shell 与 SSH** - 运行 Shell 命令或连上你的 [Termux](https://github.com/termux/termux-app)
 - **Python** - 在设备上原生运行 Python 3
-- **快捷文本操作** - 一键让 Zafiro 为你处理任务
+- **快捷文本操作** - 一键让 Zephyr 为你处理任务
 - **Android** - 流畅地发送通知、启动应用和打开 URL
 - **可扩展工具集** - 网络搜索、网页读取，以及更多由 Py-Meta-Tool 构建的工具
 
@@ -85,9 +85,9 @@ https://github.com/user-attachments/assets/c2c8ffac-1609-4b98-a624-c65b93990435
 
 ## 语音助手接管（需要 Root）
 
-通过 [LSPosed](https://github.com/lsposed/lsposed) 框架，Zafiro 可以接管系统语音助手——唤醒 Breeno 或 XiaoAi，由 Zafiro 回答你的问题。
+通过 [LSPosed](https://github.com/lsposed/lsposed) 框架，Zephyr 可以接管系统语音助手——唤醒 Breeno 或 XiaoAi，由 Zephyr 回答你的问题。
 
-提供灵活的设置让你决定何时调用 Zafiro，何时回退到默认助手。
+提供灵活的设置让你决定何时调用 Zephyr，何时回退到默认助手。
 
 <details>
 <summary>演示</summary>
@@ -108,9 +108,9 @@ https://github.com/user-attachments/assets/c2c8ffac-1609-4b98-a624-c65b93990435
 ## 社区
 
 - [Telegram](https://t.me/+ZPX2xtSl6RwyZGNl) — 讨论、提问、反馈
-- [GitHub Issues](https://github.com/niki914/zafiro/issues) — 报告 Bug 或提出功能需求
+- [GitHub Issues](https://github.com/terminaldetector/zafiro/issues) — 报告 Bug 或提出功能需求
 
-报告问题时，请尽可能提供详细信息：手机型号与 Android 版本、系统语音助手及其版本、Zafiro 版本、复现步骤，以及截图或录屏。
+报告问题时，请尽可能提供详细信息：手机型号与 Android 版本、系统语音助手及其版本、Zephyr 版本、复现步骤，以及截图或录屏。
 
 ## 赞助
 
@@ -133,33 +133,39 @@ https://github.com/user-attachments/assets/c2c8ffac-1609-4b98-a624-c65b93990435
 | SVG 渲染      | [coil-resvg](https://github.com/hash-sequence/coil-resvg) (resvg)    |
 | G2 圆角 | [Capsule](https://github.com/Kyant0/Capsule)                         |
 
+## 网站检查与直连
+
+在 Zephyr 的 **设置 → 网站检查** 中选择 Chromium（Android WebView）或 Firefox（GeckoView）。如需通过独立连接打开 HTTPS 网站，请使用同一签名密钥构建并安装两个应用：
+
+```bash
+./gradlew :app:assembleDebug :direct-browser:assembleDebug
+```
+
+在 VPN 应用中仅将 **Zephyr Direct**（`com.terminaldetector.zephyr.direct`）加入排除列表。保持 VPN 开启，在网站检查中选择 **在 Zephyr Direct 中打开**，并在 Zephyr Direct 中确认目标地址。如果 VPN 不支持按应用排除，或 Android 禁止 VPN 之外的连接，则无法使用直连。
+
 ## 从源码构建
 
 > [!NOTE]
 >
 > 环境要求
 > 
-> - Android Studio（或 Android SDK + JDK 17）
+> - Android Studio 或 Android SDK（平台 36 和 37）与 JDK 17
+> - 构建机器上安装 Python 3.11
 > - 一台 Android 8+ 设备
 
-1. 克隆此仓库：`git clone https://github.com/niki914/zafiro.git`
+1. 克隆此仓库：`git clone https://github.com/terminaldetector/zafiro.git`
 2. 进入项目目录：`cd zafiro`
 3. 构建 Debug APK：`./gradlew assembleDebug`（或安装到设备：`./gradlew installDebug`）
 <details>
-<summary>Release 签名</summary>
+<summary>覆盖更新的 Release 签名</summary>
 
-若要自行构建 Release 版本，使用你自己的签名密钥：
+Zephyr 的 Release 版本使用 Zafiro 原有的包名 `com.niki914.zafiro`。覆盖更新时，APK 必须使用原有应用签名密钥，或使用已安装版本接受的签名沿袭。版本代码不得低于已安装版本。
 
 ```bash
-keytool -genkeypair -v -keystore my-release.jks \
-  -keyalg RSA -keysize 2048 -validity 10000 -alias my_key
-
-./gradlew assembleRelease \
-  -PRELEASE_STORE_FILE=/absolute/path/to/my-release.jks \
-  -PRELEASE_STORE_PASSWORD=yourStorePassword \
-  -PRELEASE_KEY_ALIAS=my_key \
-  -PRELEASE_KEY_PASSWORD=yourKeyPassword
+./gradlew :app:assembleRelease :direct-browser:assembleRelease -x :app:adbForward
 ```
+
+通过原应用的签名流程签署 Release APK。Zephyr 与 Zephyr Direct 必须使用相同签名，才能通过直连浏览器的签名权限检查。使用 `apksigner verify --print-certs` 检查签署后的 APK。
 
 </details>
 

@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="ui_provider_custom">ارائه‌دهندهٔ سفارشی</string>
+    <string name="ui_provider_optional_api_key">کلید API (اختیاری)</string>
+    <string name="ui_provider_invalid_endpoint">نشانی معتبر HTTP یا HTTPS نقطهٔ پایانی را وارد کنید.</string>
+    <string name="ui_model_probe_title">آزمایش اتصال مدل</string>
+    <string name="ui_model_probe_checking">در حال بررسی مدل و فراخوانی ابزار…</string>
+    <string name="ui_model_probe_invalid">نشانی، مدل، کلید، پراکسی و سرآیندها را بررسی کنید.</string>
+    <string name="ui_model_probe_failed">آزمایش مدل ناموفق بود. پشتیبانی از فراخوانی ابزار نامشخص است.</string>
+    <string name="ui_model_probe_tools_unknown">مدل پاسخ داد. پشتیبانی از فراخوانی ابزار نامشخص است.</string>
+    <string name="ui_model_probe_tools_verified">مدل پاسخ داد. فراخوانی ابزار تأیید شد.</string>
+</resources>

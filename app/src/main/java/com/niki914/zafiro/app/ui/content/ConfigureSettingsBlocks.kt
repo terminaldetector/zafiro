@@ -22,6 +22,7 @@ import com.niki914.uikit.infra.component.SettingToggleItem
 import com.niki914.uikit.infra.component.SettingsConnectedGroup
 import com.niki914.uikit.infra.component.SettingsListItem
 import com.niki914.zafiro.app.R
+import com.niki914.zafiro.app.ui.model.ConfigureModelProbeStatus
 import com.niki914.zafiro.app.ui.model.ConfigureUiState
 import com.niki914.zafiro.app.ui.model.THINKING_LEVEL_OPTIONS
 import com.niki914.zafiro.app.ui.settings.form.EditableDetailFieldController
@@ -113,7 +114,13 @@ internal fun ConfigureConnectionSettingsBlock(
             SettingControlledExpandableTextItem(
                 field = ConfigureEditableField.ApiKey,
                 controller = fieldController,
-                title = stringResource(R.string.ui_onboard_configure_api_key_label),
+                title = stringResource(
+                    if (uiState.providerSpec.requiresApiKey) {
+                        R.string.ui_onboard_configure_api_key_label
+                    } else {
+                        R.string.ui_provider_optional_api_key
+                    }
+                ),
                 value = uiState.apiKeyInput,
                 onValueChange = onApiKeyChange,
                 placeholder = stringResource(R.string.ui_onboard_configure_api_key_placeholder),
@@ -134,9 +141,11 @@ internal fun ConfigureConnectionSettingsBlock(
             )
         }
         item { shape, isStandalone, _ ->
-            val hasChoices = uiState.availableModels.isNotEmpty() || uiState.modelCatalog.isNotEmpty()
+            val canOpenCatalog = uiState.providerSpec.needsCustomEndpoint ||
+                uiState.availableModels.isNotEmpty() ||
+                uiState.modelCatalog.isNotEmpty()
             val trailingButton: @Composable () -> Unit = {
-                if (hasChoices) {
+                if (canOpenCatalog) {
                     ModelCatalogButton(
                         enabled = !uiState.isSaving,
                         onClick = {
@@ -292,6 +301,7 @@ internal fun ConfigureProtocolSettingsBlock(
     onThinkingLevelSelected: (String) -> Unit,
     onMaxTokensChange: (String) -> Unit,
     onContextWindowChange: (String) -> Unit,
+    onCheckModelConnection: () -> Unit,
 ) {
     val onClearActiveField = fieldController.clearActiveField
     var showProtocolDialog by rememberSaveable { mutableStateOf(false) }
@@ -325,6 +335,28 @@ internal fun ConfigureProtocolSettingsBlock(
                 onClick = {
                     onClearActiveField()
                     showProtocolDialog = true
+                },
+            )
+        }
+        item { shape, isStandalone, _ ->
+            val summaryRes = when (uiState.modelProbeStatus) {
+                ConfigureModelProbeStatus.Idle -> null
+                ConfigureModelProbeStatus.Checking -> R.string.ui_model_probe_checking
+                ConfigureModelProbeStatus.InvalidSettings -> R.string.ui_model_probe_invalid
+                ConfigureModelProbeStatus.Failed -> R.string.ui_model_probe_failed
+                ConfigureModelProbeStatus.Responded -> R.string.ui_model_probe_tools_unknown
+                ConfigureModelProbeStatus.ToolCallingVerified -> R.string.ui_model_probe_tools_verified
+            }
+            SettingsListItem(
+                title = stringResource(R.string.ui_model_probe_title),
+                summary = summaryRes?.let { stringResource(it) },
+                enabled = !uiState.isSaving &&
+                    uiState.modelProbeStatus != ConfigureModelProbeStatus.Checking,
+                shape = shape,
+                isStandaloneCard = isStandalone,
+                onClick = {
+                    onClearActiveField()
+                    onCheckModelConnection()
                 },
             )
         }

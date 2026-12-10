@@ -1,0 +1,10 @@
+<resources>
+    <string name="direct_browser_name">Zephyr Direct</string>
+    <string name="direct_open">Open without VPN</string>
+    <string name="direct_close">Close</string>
+    <string name="direct_confirm">Open %1$s using this app’s direct connection?</string>
+    <string name="direct_invalid_address">This route requires a valid HTTPS address.</string>
+    <string name="direct_unavailable">Direct connection unavailable. Exclude Zephyr Direct in your VPN app and check Android’s VPN settings.</string>
+    <string name="direct_redirect_blocked">Navigation to a different site was blocked. Start a new session to open that site.</string>
+    <string name="direct_page_error">Could not load %1$s.</string>
+</resources>

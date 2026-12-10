@@ -3,11 +3,15 @@ package com.niki914.zafiro.app.ui.model
 import androidx.lifecycle.viewModelScope
 import com.niki914.logging.Logger
 import com.niki914.uikit.base.ComposeMVIViewModel
+import com.niki914.zafiro.api.LocalMcpService
 import com.niki914.zafiro.api.McpService
 import com.niki914.zafiro.api.McpServiceStatus
+import com.niki914.zafiro.api.util.runCatchingCancellable
 import com.niki914.zafiro.chat.agentic.buildin.BuiltinToolRegistry
 import com.niki914.zafiro.repo.XRepo
+import com.niki914.zafiro.service.findService
 import com.niki914.zafiro.service.requireService
+import com.niki914.zafiro.settings.model.RuntimeCustomPyTool
 import com.niki914.zafiro.settings.model.RuntimeMcpServiceConfig
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
@@ -32,6 +36,11 @@ data class McpServiceSettingsUiState(
     val exposedTools: Set<String> = RuntimeMcpServiceConfig.DEFAULT_EXPOSED_TOOLS,
     val keepScreenOn: Boolean = true,
     val tools: List<McpServiceToolItemUi> = emptyList(),
+    val localTools: List<RuntimeCustomPyTool> = emptyList(),
+    val localStatus: McpServiceStatus = McpServiceStatus.Stopped,
+    val localReview: RuntimeCustomPyTool? = null,
+    val localError: String? = null,
+    val isReviewingLocalTool: Boolean = false,
 )
 
 sealed interface McpServiceSettingsIntent {
@@ -42,6 +51,12 @@ sealed interface McpServiceSettingsIntent {
     data object ToggleTokenVisibility : McpServiceSettingsIntent
     data class ToggleTool(val toolName: String, val checked: Boolean) : McpServiceSettingsIntent
     data class ToggleKeepScreenOn(val enabled: Boolean) : McpServiceSettingsIntent
+    data object ToggleLocalService : McpServiceSettingsIntent
+    data object ReloadLocalTools : McpServiceSettingsIntent
+    data class ReviewLocalTool(val tool: RuntimeCustomPyTool) : McpServiceSettingsIntent
+    data object DismissLocalReview : McpServiceSettingsIntent
+    data object PublishLocalTool : McpServiceSettingsIntent
+    data object DeleteLocalTool : McpServiceSettingsIntent
 }
 
 sealed interface McpServiceSettingsEffect
@@ -85,7 +100,14 @@ class McpServiceSettingsViewModel :
 
     private val hostService = requireService<McpService>()
 
+    fun localToken(): String? = findService<LocalMcpService>()?.bearerToken
+
     init {
+        viewModelScope.launch {
+            findService<LocalMcpService>()?.status?.collectLatest { status ->
+                updateState { copy(localStatus = status) }
+            }
+        }
         viewModelScope.launch {
             hostService.status.collectLatest { liveStatus ->
                 updateState { copy(status = liveStatus) }
@@ -120,12 +142,23 @@ class McpServiceSettingsViewModel :
 
             is McpServiceSettingsIntent.ToggleTool -> toggleTool(intent.toolName, intent.checked)
             is McpServiceSettingsIntent.ToggleKeepScreenOn -> toggleKeepScreenOn(intent.enabled)
+            McpServiceSettingsIntent.ToggleLocalService -> toggleLocalService()
+            McpServiceSettingsIntent.ReloadLocalTools -> loadLocalTools()
+            is McpServiceSettingsIntent.ReviewLocalTool -> updateState {
+                copy(localReview = intent.tool, localError = null)
+            }
+            McpServiceSettingsIntent.DismissLocalReview -> updateState {
+                copy(localReview = null, localError = null)
+            }
+            McpServiceSettingsIntent.PublishLocalTool -> publishLocalTool()
+            McpServiceSettingsIntent.DeleteLocalTool -> deleteLocalTool()
         }
     }
 
     private suspend fun load() {
         val config = XRepo.mcpService.get()
         val allTools = buildSortedToolList()
+        loadLocalTools()
         updateState {
             copy(
                 enabled = config.enabled,
@@ -141,6 +174,47 @@ class McpServiceSettingsViewModel :
         }
         // WHY: users who enabled keepScreenOn earlier will not re-toggle it, so request exemption once on page load if still missing.
         if (config.keepScreenOn) requestBatteryExemptionIfNeeded()
+    }
+
+    private suspend fun loadLocalTools() {
+        val tools = XRepo.customPyTools.list().filter { it.localMcp }.sortedBy { it.name }
+        updateState { copy(localTools = tools) }
+    }
+
+    private suspend fun toggleLocalService() {
+        val service = requireService<LocalMcpService>()
+        when (service.status.value) {
+            is McpServiceStatus.Running, McpServiceStatus.Starting -> service.stop()
+            McpServiceStatus.Stopped -> service.start()
+            is McpServiceStatus.Error -> service.restart()
+        }
+    }
+
+    private suspend fun publishLocalTool() {
+        val draft = currentState.localReview ?: return
+        if (draft.enabled || currentState.isReviewingLocalTool) return
+        updateState { copy(localError = null, isReviewingLocalTool = true) }
+        val error = runCatchingCancellable { XRepo.customPyTools.approveLocalMcp(draft) }
+            .getOrElse { it.message ?: it.javaClass.simpleName }
+        updateState {
+            copy(
+                localReview = draft.takeIf { error != null },
+                localError = error,
+                isReviewingLocalTool = false,
+            )
+        }
+        loadLocalTools()
+    }
+
+    private suspend fun deleteLocalTool() {
+        val tool = currentState.localReview ?: return
+        if (currentState.isReviewingLocalTool) return
+        val removed = XRepo.customPyTools.deleteLocalMcp(tool)
+        updateState {
+            copy(localReview = null, localError = null)
+        }
+        if (!removed) Logger.w(LOG_TAG, "Could not delete local MCP tool ${tool.name}")
+        loadLocalTools()
     }
 
     private suspend fun toggleKeepScreenOn(enabled: Boolean) {
@@ -235,7 +309,7 @@ class McpServiceSettingsViewModel :
 
         val customPyTools = runCatching { XRepo.customPyTools.list() }
             .getOrDefault(emptyList())
-            .filter { !it.name.startsWith("mcp__") }
+            .filter { !it.localMcp && !it.name.startsWith("mcp__") }
             .sortedBy { it.name }
             .map { custom ->
                 McpServiceToolItemUi(

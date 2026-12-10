@@ -1,0 +1,18 @@
+<resources>
+    <string name="ui_game_mode">Game Mode</string>
+    <string name="ui_game_mode_summary">Test a game on a virtual display</string>
+    <string name="ui_game_mode_description">Enter the game package and a QA objective. The selected model receives game screenshots. Each session lasts up to 2 minutes and performs up to 12 gestures.</string>
+    <string name="ui_game_mode_package">Android game package</string>
+    <string name="ui_game_mode_objective">QA objective</string>
+    <string name="ui_game_mode_start">Start game test</string>
+    <string name="ui_game_mode_stop">Stop game test</string>
+    <string name="ui_game_mode_stopping">Stopping…</string>
+    <string name="ui_game_mode_stopped">Game test stopped.</string>
+    <string name="ui_game_mode_progress">Gestures performed %1$d of %2$d</string>
+    <string name="ui_game_mode_model_missing">Choose a model in Model settings.</string>
+    <string name="ui_game_mode_vision_required">Choose a model that supports images.</string>
+    <string name="ui_game_mode_failed">Game test ended (%1$s).</string>
+    <string name="ui_game_mode_action_limit">Gesture limit reached.</string>
+    <string name="ui_game_mode_timeout">Game test timed out.</string>
+    <string name="ui_game_mode_android_required">Game testing requires Android 11 or later.</string>
+</resources>

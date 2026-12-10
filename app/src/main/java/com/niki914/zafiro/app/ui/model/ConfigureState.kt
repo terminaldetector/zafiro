@@ -9,6 +9,8 @@ import com.niki914.okia.message.ThinkingLevel
 import com.niki914.uikit.base.ComposeMVIViewModel
 import com.niki914.zafiro.app.R
 import com.niki914.zafiro.app.ui.settings.form.buildFormSpec
+import com.niki914.zafiro.chat.ModelConnectionProbe
+import com.niki914.zafiro.chat.ModelProbeResult
 import com.niki914.zafiro.repo.AvailableModelItem
 import com.niki914.zafiro.repo.AvailableModelSource
 import com.niki914.zafiro.repo.CloudModelFacts
@@ -24,9 +26,12 @@ import com.niki914.zafiro.api.util.debouncer
 import com.niki914.zafiro.api.util.runCatchingCancellable
 import com.niki914.zafiro.api.util.tryIgnore
 import com.niki914.zafiro.settings.model.LlmProtocol
+import com.niki914.zafiro.settings.model.RuntimeLlmConfig
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.launch
+import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import java.net.URI
 import java.util.UUID
 
@@ -116,9 +121,19 @@ data class ConfigureUiState(
     val modelCatalog: List<String> = emptyList(),
     val availableModels: List<AvailableModelItem> = emptyList(),
     val catalogFetchStatus: ModelCatalogFetchStatus = ModelCatalogFetchStatus.Idle,
+    val modelProbeStatus: ConfigureModelProbeStatus = ConfigureModelProbeStatus.Idle,
     val showModelCatalogSheet: Boolean = false,
     val showAddModelDialog: Boolean = false,
 )
+
+enum class ConfigureModelProbeStatus {
+    Idle,
+    Checking,
+    InvalidSettings,
+    Failed,
+    Responded,
+    ToolCallingVerified,
+}
 
 enum class ModelCatalogFetchStatus {
     Idle,
@@ -212,6 +227,7 @@ sealed interface ConfigureIntent {
     data object HideAddModelDialog : ConfigureIntent
     data class AddAvailableModel(val modelId: String) : ConfigureIntent
     data object RefreshModelCatalog : ConfigureIntent
+    data object CheckModelConnection : ConfigureIntent
     data object ConfirmEndpointMismatch : ConfigureIntent
     data object CancelEndpointMismatch : ConfigureIntent
 }
@@ -254,6 +270,7 @@ internal data class ConfigureViewModelDependencies(
     ) -> ModelCatalog,
     val saveModelFacts: suspend (endpoint: String, factsByModel: Map<String, CloudModelFacts>) -> Unit,
     val revisions: Flow<Long> = emptyFlow(),
+    val probeModel: suspend (RuntimeLlmConfig) -> ModelProbeResult = ModelConnectionProbe::check,
 ) {
     companion object {
         val Default = ConfigureViewModelDependencies(
@@ -308,8 +325,11 @@ class ConfigureViewModel internal constructor(
     private var initializedKey: Triple<ConfigureScene, String?, String?>? = null
     private val catalogDebouncer: Debouncer = viewModelScope.debouncer(CATALOG_DEBOUNCE_MS)
     private var lastCatalogKey: CatalogKey? = null
+    private var modelProbeJob: Job? = null
 
     override suspend fun handleIntent(intent: ConfigureIntent) {
+        val shouldCheckForEditedSettings = currentState.modelProbeStatus != ConfigureModelProbeStatus.Idle
+        val initialProbeConfig = if (shouldCheckForEditedSettings) currentState.modelProbeConfig() else null
         when (intent) {
             is ConfigureIntent.Initialize ->
                 initialize(intent.scene, intent.providerId, intent.configId)
@@ -441,6 +461,37 @@ class ConfigureViewModel internal constructor(
             }
 
             ConfigureIntent.RefreshModelCatalog -> refreshModelCatalog()
+            ConfigureIntent.CheckModelConnection -> checkModelConnection()
+        }
+        if (shouldCheckForEditedSettings && initialProbeConfig != currentState.modelProbeConfig()) {
+            resetModelProbe()
+        }
+    }
+
+    private fun resetModelProbe() {
+        modelProbeJob?.cancel()
+        modelProbeJob = null
+        updateState { copy(modelProbeStatus = ConfigureModelProbeStatus.Idle) }
+    }
+
+    private fun checkModelConnection() {
+        if (modelProbeJob?.isActive == true) return
+        val config = currentState.modelProbeConfig()
+        if (config == null) {
+            updateState { copy(modelProbeStatus = ConfigureModelProbeStatus.InvalidSettings) }
+            return
+        }
+        updateState { copy(modelProbeStatus = ConfigureModelProbeStatus.Checking) }
+        modelProbeJob = viewModelScope.launch {
+            val result = runCatchingCancellable { dependencies.probeModel(config) }
+                .getOrDefault(ModelProbeResult.Failed)
+            if (currentState.modelProbeConfig() != config) return@launch
+            val status = when (result) {
+                ModelProbeResult.Failed -> ConfigureModelProbeStatus.Failed
+                ModelProbeResult.Responded -> ConfigureModelProbeStatus.Responded
+                ModelProbeResult.ToolCallingVerified -> ConfigureModelProbeStatus.ToolCallingVerified
+            }
+            updateState { copy(modelProbeStatus = status) }
         }
     }
 
@@ -451,6 +502,7 @@ class ConfigureViewModel internal constructor(
     ) {
         val key = Triple(scene, initialProviderId, configId)
         if (key == initializedKey) return
+        resetModelProbe()
         lastCatalogKey = null
         catalogDebouncer.cancel()
         runCatchingCancellable {
@@ -494,7 +546,7 @@ class ConfigureViewModel internal constructor(
                 providerSpec = providerSpec,
                 editingConfigId = null,
                 configNameInput = providerSpec.brandName,
-                endpointOverrideEnabled = false,
+                endpointOverrideEnabled = providerSpec.needsCustomEndpoint,
                 endpointInput = providerSpec.officialEndpoint,
                 modelInput = providerSpec.initialModelId.orEmpty(),
                 apiKeyInput = "",
@@ -550,7 +602,7 @@ class ConfigureViewModel internal constructor(
                 providerSpec = providerSpec,
                 editingConfigId = null,
                 configNameInput = defaultName,
-                endpointOverrideEnabled = false,
+                endpointOverrideEnabled = providerSpec.needsCustomEndpoint,
                 endpointInput = providerSpec.officialEndpoint,
                 modelInput = providerSpec.initialModelId.orEmpty(),
                 apiKeyInput = "",
@@ -653,9 +705,9 @@ class ConfigureViewModel internal constructor(
                 headers = headers,
             )
             if (key == lastCatalogKey) return@debounce
-            if (key.endpoint.isBlank() || key.apiKey.isBlank()) return@debounce
+            if (!state.canFetchCatalog(key.endpoint, key.apiKey)) return@debounce
             val protocol = LlmProtocol.fromWire(key.protocolWireId)
-            val modelsUrl = EndpointInference.modelsUrl(key.endpoint, protocol)
+            val modelsUrl = state.catalogUrl(key.endpoint, protocol)
                 ?: return@debounce
             lastCatalogKey = key
             runCatchingCancellable {
@@ -710,12 +762,12 @@ class ConfigureViewModel internal constructor(
         val headers = (HeadersJsonCodec.parse(state.headersInput, validateHttpChars = true) as? HeadersParseResult.Success)
             ?.headers.orEmpty()
         val protocolWireId = state.protocolWireId
-        if (endpoint.isBlank() || apiKey.isBlank()) {
+        if (!state.canFetchCatalog(endpoint, apiKey)) {
             updateState { copy(catalogFetchStatus = ModelCatalogFetchStatus.Failure) }
             return
         }
         val protocol = LlmProtocol.fromWire(protocolWireId)
-        val modelsUrl = EndpointInference.modelsUrl(endpoint, protocol)
+        val modelsUrl = state.catalogUrl(endpoint, protocol)
         if (modelsUrl == null) {
             updateState { copy(catalogFetchStatus = ModelCatalogFetchStatus.Failure) }
             return
@@ -824,7 +876,8 @@ class ConfigureViewModel internal constructor(
         }
         val newProtocol = LlmProtocol.fromWire(newProtocolWireId)
         val currentEndpoint = currentState.endpointInput.trim()
-        if (currentEndpoint.isBlank() ||
+        if (currentState.providerSpec.needsCustomEndpoint ||
+            currentEndpoint.isBlank() ||
             EndpointInference.endpointMatchesProtocol(currentEndpoint, newProtocol)
         ) {
             switchProtocolQuietly(newProtocolWireId)
@@ -859,7 +912,9 @@ class ConfigureViewModel internal constructor(
         if (!validate()) return
         val currentProtocol = LlmProtocol.fromWire(currentState.protocolWireId)
         val currentEndpoint = currentState.endpointInput.trim()
-        if (EndpointInference.endpointMatchesProtocol(currentEndpoint, currentProtocol)) {
+        if (currentState.providerSpec.needsCustomEndpoint ||
+            EndpointInference.endpointMatchesProtocol(currentEndpoint, currentProtocol)
+        ) {
             saveConfig()
             return
         }
@@ -958,7 +1013,13 @@ class ConfigureViewModel internal constructor(
 
             ConfigureFieldTarget.Endpoint -> {
                 updateState {
-                    copy(endpointErrorResId = R.string.ui_settings_configure_error_required)
+                    copy(
+                        endpointErrorResId = if (endpointInput.isBlank()) {
+                            R.string.ui_settings_configure_error_required
+                        } else {
+                            R.string.ui_provider_invalid_endpoint
+                        },
+                    )
                 }
                 sendEffect(ConfigureEffect.FocusEndpoint)
                 return false
@@ -1114,14 +1175,59 @@ private enum class ConfigureFieldTarget {
 
 private fun ConfigureUiState.firstInvalidField(): ConfigureFieldTarget? {
     return when {
-        apiKeyInput.trim().isBlank() -> ConfigureFieldTarget.ApiKey
+        providerSpec.requiresApiKey && apiKeyInput.isBlank() -> ConfigureFieldTarget.ApiKey
         modelInput.trim().isBlank() -> ConfigureFieldTarget.Model
-        endpointOverrideEnabled && endpointInput.trim().isBlank() -> ConfigureFieldTarget.Endpoint
+        providerSpec.needsCustomEndpoint && !isValidCustomEndpoint(resolvedEndpoint()) ->
+            ConfigureFieldTarget.Endpoint
+        endpointOverrideEnabled && endpointInput.isBlank() -> ConfigureFieldTarget.Endpoint
         isValidProxy(proxyInput).not() -> ConfigureFieldTarget.Proxy
         isValidMaxTokens(maxTokensInput).not() -> ConfigureFieldTarget.MaxTokens
         isValidContextWindow(contextWindowInput).not() -> ConfigureFieldTarget.ContextWindow
         else -> null
     }
+}
+
+private fun ConfigureUiState.modelProbeConfig(): RuntimeLlmConfig? {
+    val endpoint = resolvedEndpoint()
+    val key = LlmConfigSanitizer.sanitizeApiKey(apiKeyInput)
+    val model = modelInput.trim()
+    val headers = HeadersJsonCodec.parse(headersInput, validateHttpChars = true)
+        as? HeadersParseResult.Success ?: return null
+    if (!isValidCustomEndpoint(endpoint) || model.isBlank() ||
+        (providerSpec.requiresApiKey && key.isBlank()) || !isValidProxy(proxyInput)
+    ) return null
+
+    return RuntimeLlmConfig(
+        endpoint = endpoint,
+        apiKey = key,
+        model = model,
+        protocol = protocolWireId,
+        headers = headers.headers,
+        proxy = proxyInput.trim(),
+        thinkingLevel = thinkingLevelWire,
+    )
+}
+
+private fun ConfigureUiState.canFetchCatalog(endpoint: String, apiKey: String): Boolean {
+    return endpoint.isNotBlank() &&
+        (!providerSpec.requiresApiKey || apiKey.isNotBlank()) &&
+        (!providerSpec.needsCustomEndpoint || isValidCustomEndpoint(endpoint))
+}
+
+private fun ConfigureUiState.catalogUrl(endpoint: String, protocol: LlmProtocol): String? {
+    if (!providerSpec.needsCustomEndpoint) return EndpointInference.modelsUrl(endpoint, protocol)
+
+    val endpointUrl = endpoint.toHttpUrlOrNull() ?: return null
+    val modelsUrl = EndpointInference.modelsUrl(
+        endpointUrl.newBuilder().query(null).build().toString(),
+        protocol,
+    )?.toHttpUrlOrNull() ?: return null
+    return modelsUrl.newBuilder().encodedQuery(endpointUrl.encodedQuery).build().toString()
+}
+
+private fun isValidCustomEndpoint(endpoint: String): Boolean {
+    val url = endpoint.toHttpUrlOrNull() ?: return false
+    return url.username.isEmpty() && url.password.isEmpty() && url.fragment == null
 }
 
 private fun isValidContextWindow(value: String): Boolean {

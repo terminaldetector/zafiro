@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="ui_provider_custom">Custom provider</string>
+    <string name="ui_provider_optional_api_key">API key (optional)</string>
+    <string name="ui_provider_invalid_endpoint">Enter a valid HTTP or HTTPS endpoint URL.</string>
+    <string name="ui_model_probe_title">Test model connection</string>
+    <string name="ui_model_probe_checking">Checking the model and tool calling…</string>
+    <string name="ui_model_probe_invalid">Check the endpoint, model, key, proxy and headers.</string>
+    <string name="ui_model_probe_failed">Model check failed. Tool calling is unknown.</string>
+    <string name="ui_model_probe_tools_unknown">Model responded. Tool calling is unknown.</string>
+    <string name="ui_model_probe_tools_verified">Model responded. Tool calling verified.</string>
+</resources>

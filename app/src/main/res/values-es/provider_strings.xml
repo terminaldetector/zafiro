@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="ui_provider_custom">Proveedor personalizado</string>
+    <string name="ui_provider_optional_api_key">Clave de API (opcional)</string>
+    <string name="ui_provider_invalid_endpoint">Introduce una URL de endpoint HTTP o HTTPS válida.</string>
+    <string name="ui_model_probe_title">Probar conexión con el modelo</string>
+    <string name="ui_model_probe_checking">Comprobando el modelo y las llamadas a herramientas…</string>
+    <string name="ui_model_probe_invalid">Revisa la URL, el modelo, la clave, el proxy y las cabeceras.</string>
+    <string name="ui_model_probe_failed">La prueba del modelo falló. Se desconoce si admite llamadas a herramientas.</string>
+    <string name="ui_model_probe_tools_unknown">El modelo respondió. Se desconoce si admite llamadas a herramientas.</string>
+    <string name="ui_model_probe_tools_verified">El modelo respondió y se verificó la llamada a herramientas.</string>
+</resources>

@@ -17,6 +17,12 @@ pluginManagement {
 dependencyResolutionManagement {
     repositoriesMode.set(RepositoriesMode.FAIL_ON_PROJECT_REPOS)
     repositories {
+        exclusiveContent {
+            forRepository {
+                maven { url = uri("https://maven.mozilla.org/maven2") }
+            }
+            filter { includeGroup("org.mozilla.geckoview") }
+        }
         google()
         mavenCentral()
 
@@ -30,7 +36,7 @@ dependencyResolutionManagement {
         maven { url = uri("https://chaquo.com/maven") }
     }
 }
-rootProject.name = "Zafiro"
+rootProject.name = "Zephyr"
 include(":app")
 include(":xposed-api")
 include(":xposed-runtime")
@@ -64,3 +70,5 @@ include(":libs:libterm-backend-shizuku")
 project(":libs:libterm-backend-shizuku").projectDir = file("libs/libterm/libterm-backend-shizuku")
 include(":libs:libterm-backend-ssh")
 project(":libs:libterm-backend-ssh").projectDir = file("libs/libterm/libterm-backend-ssh")
+
+include(":direct-browser")

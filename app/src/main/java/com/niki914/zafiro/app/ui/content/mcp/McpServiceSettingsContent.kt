@@ -98,6 +98,17 @@ fun McpServiceSettingsContent(
                 })
             },
     ) {
+        LocalMcpSettings(
+            uiState = uiState,
+            sendIntent = { viewModel.sendIntent(it) },
+            onCopy = { text ->
+                scope.launch {
+                    honestCopyToClipboard(text = text, clipboard = clipboard, hapticFeedback = haptic)
+                }
+            },
+            localToken = viewModel::localToken,
+        )
+
         SettingsConnectedGroup(title = stringResource(R.string.mcp_service_section_service)) {
             item { shape, isStandalone, _ ->
                 SettingToggleItem(
