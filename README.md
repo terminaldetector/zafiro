@@ -157,15 +157,15 @@ In your VPN app, exclude only **Zephyr Direct** (`com.terminaldetector.zephyr.di
 2. Enter the project directory: `cd zafiro`
 3. Build the debug APK: `./gradlew assembleDebug` (or install to device: `./gradlew installDebug`)
 <details>
-<summary>Release signing for an in-place update</summary>
+<summary>Release signing</summary>
 
-Zephyr uses the original Zafiro package ID, `com.niki914.zafiro`, in release builds. Android accepts an in-place update when the APK is signed with the original app-signing key or a signing lineage accepted by the installed app, and its version code is at least the installed version code.
+Zephyr uses `com.terminaldetector.zephyr` and installs alongside Zafiro. Use a dedicated Zephyr release key for both Zephyr and Zephyr Direct. Keep the same key for future updates.
 
 ```bash
 ./gradlew :app:assembleRelease :direct-browser:assembleRelease -x :app:adbForward
 ```
 
-Sign the release APKs through the original app's signing workflow. Zephyr and Zephyr Direct must have the same signer for the signature permission that opens the direct browser. Verify each signed APK with `apksigner verify --print-certs`.
+Sign both APKs with the same key and verify them with `apksigner verify --print-certs`.
 
 </details>
 

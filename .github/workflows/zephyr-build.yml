@@ -29,7 +29,7 @@ jobs:
       - name: Stage release APKs
         run: |
           mkdir -p artifacts
-          cp app/build/outputs/apk/release/app-release-unsigned.apk artifacts/Zephyr-update-unsigned.apk
+          cp app/build/outputs/apk/release/app-release-unsigned.apk artifacts/Zephyr-unsigned.apk
           cp direct-browser/build/outputs/apk/release/direct-browser-release-unsigned.apk artifacts/Zephyr-Direct-unsigned.apk
       - uses: actions/upload-artifact@v4
         with:

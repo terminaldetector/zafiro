@@ -20,4 +20,3 @@ internal fun LlmProtocol.toChatProtocol(): ChatProtocol = when (this) {
     LlmProtocol.OpenAiResponses -> OpenAIResponsesProtocol()
     LlmProtocol.AnthropicMessages -> AnthropicMessagesProtocol()
 }
-

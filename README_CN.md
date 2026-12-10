@@ -157,15 +157,15 @@ https://github.com/user-attachments/assets/c2c8ffac-1609-4b98-a624-c65b93990435
 2. 进入项目目录：`cd zafiro`
 3. 构建 Debug APK：`./gradlew assembleDebug`（或安装到设备：`./gradlew installDebug`）
 <details>
-<summary>覆盖更新的 Release 签名</summary>
+<summary>Release 签名</summary>
 
-Zephyr 的 Release 版本使用 Zafiro 原有的包名 `com.niki914.zafiro`。覆盖更新时，APK 必须使用原有应用签名密钥，或使用已安装版本接受的签名沿袭。版本代码不得低于已安装版本。
+Zephyr 使用 `com.terminaldetector.zephyr`，可以与 Zafiro 并存。Zephyr 与 Zephyr Direct 使用同一专用发布密钥。后续更新继续使用该密钥。
 
 ```bash
 ./gradlew :app:assembleRelease :direct-browser:assembleRelease -x :app:adbForward
 ```
 
-通过原应用的签名流程签署 Release APK。Zephyr 与 Zephyr Direct 必须使用相同签名，才能通过直连浏览器的签名权限检查。使用 `apksigner verify --print-certs` 检查签署后的 APK。
+使用相同密钥签署两个 APK，并用 `apksigner verify --print-certs` 检查签名。
 
 </details>
 
