@@ -26,13 +26,43 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
       - name: Build release APKs
         run: ./gradlew :app:assembleRelease :direct-browser:assembleRelease -x :app:adbForward --no-daemon
-      - name: Stage release APKs
+      - name: Stage and sign release APKs
+        id: stage
+        env:
+          ZEPHYR_KEYSTORE: ${{ secrets.ZEPHYR_SIGNING_KEYSTORE_BASE64 }}
+          ZEPHYR_KEYSTORE_PASSWORD: ${{ secrets.ZEPHYR_SIGNING_STORE_PASSWORD }}
         run: |
+          set -euo pipefail
           mkdir -p artifacts
-          cp app/build/outputs/apk/release/app-release-unsigned.apk artifacts/Zephyr-unsigned.apk
-          cp direct-browser/build/outputs/apk/release/direct-browser-release-unsigned.apk artifacts/Zephyr-Direct-unsigned.apk
+          app=app/build/outputs/apk/release/app-release-unsigned.apk
+          direct=direct-browser/build/outputs/apk/release/direct-browser-release-unsigned.apk
+
+          if [[ -z "$ZEPHYR_KEYSTORE" && -z "$ZEPHYR_KEYSTORE_PASSWORD" ]]; then
+            cp "$app" artifacts/Zephyr-unsigned.apk
+            cp "$direct" artifacts/Zephyr-Direct-unsigned.apk
+            echo "name=zephyr-release-for-signing" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+
+          if [[ -z "$ZEPHYR_KEYSTORE" || -z "$ZEPHYR_KEYSTORE_PASSWORD" ]]; then
+            echo "::error::Both Zephyr signing secrets must be set."
+            exit 1
+          fi
+
+          umask 077
+          keyfile="$(mktemp "$RUNNER_TEMP/zephyr.XXXXXX.p12")"
+          trap 'rm -f "$keyfile"' EXIT
+          printf '%s' "$ZEPHYR_KEYSTORE" | base64 --decode > "$keyfile"
+          signer="$ANDROID_HOME/build-tools/37.0.0/apksigner"
+          for entry in "Zephyr:$app" "Zephyr-Direct:$direct"; do
+            destination="artifacts/${entry%%:*}.apk"
+            "$signer" sign --ks "$keyfile" --ks-key-alias zephyr \
+              --ks-pass env:ZEPHYR_KEYSTORE_PASSWORD --out "$destination" "${entry#*:}"
+            "$signer" verify --print-certs "$destination"
+          done
+          echo "name=zephyr-release-signed" >> "$GITHUB_OUTPUT"
       - uses: actions/upload-artifact@v4
         with:
-          name: zephyr-release-for-signing
-          path: artifacts/
+          name: ${{ steps.stage.outputs.name }}
+          path: artifacts/*.apk
           if-no-files-found: error
