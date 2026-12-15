@@ -347,9 +347,21 @@ internal fun ConfigureProtocolSettingsBlock(
                 ConfigureModelProbeStatus.Responded -> R.string.ui_model_probe_tools_unknown
                 ConfigureModelProbeStatus.ToolCallingVerified -> R.string.ui_model_probe_tools_verified
             }
+            val httpStatus = uiState.modelProbeHttpStatus
+            val summary = if (httpStatus != null) {
+                val detailRes = when (httpStatus) {
+                    401, 403 -> R.string.zephyr_probe_auth
+                    404 -> R.string.zephyr_probe_endpoint
+                    429 -> R.string.zephyr_probe_limit
+                    else -> R.string.zephyr_probe_http
+                }
+                stringResource(detailRes, httpStatus)
+            } else {
+                summaryRes?.let { stringResource(it) }
+            }
             SettingsListItem(
                 title = stringResource(R.string.ui_model_probe_title),
-                summary = summaryRes?.let { stringResource(it) },
+                summary = summary,
                 enabled = !uiState.isSaving &&
                     uiState.modelProbeStatus != ConfigureModelProbeStatus.Checking,
                 shape = shape,

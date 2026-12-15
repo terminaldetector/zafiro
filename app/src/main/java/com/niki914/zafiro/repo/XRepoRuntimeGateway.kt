@@ -1,5 +1,7 @@
 package com.niki914.zafiro.repo
 
+import com.niki914.zafiro.app.ui.model.EndpointInference
+import com.niki914.zafiro.settings.model.LlmProtocol
 import com.niki914.logging.Logger
 import com.niki914.zafiro.settings.MemoryMutationResult
 import com.niki914.zafiro.settings.RuntimeSettingsGateway
@@ -71,7 +73,10 @@ class XRepoRuntimeGateway(
         )
         return RuntimeLlmConfig(
             provider = active?.provider.orEmpty(),
-            endpoint = LlmConfigSanitizer.sanitizeEndpoint(active?.endpoint.orEmpty()),
+            endpoint = EndpointInference.resolveRequestUrl(
+                LlmConfigSanitizer.sanitizeEndpoint(active?.endpoint.orEmpty()),
+                LlmProtocol.fromWire(active?.protocol.orEmpty()),
+            ),
             apiKey = LlmConfigSanitizer.sanitizeApiKey(active?.apiKey.orEmpty()),
             model = active?.model.orEmpty(),
             protocol = active?.protocol.orEmpty(),

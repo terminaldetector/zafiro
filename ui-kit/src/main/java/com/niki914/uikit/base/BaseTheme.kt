@@ -25,6 +25,8 @@ import com.niki914.uikit.base.theme.DarkColorScheme
 import com.niki914.uikit.base.theme.LightColorScheme
 import com.niki914.uikit.base.theme.Typography
 
+val ZephyrPhosphorArgb = 0xFF8BFF00.toInt()
+
 fun resolveThemeColorScheme(
     context: Context,
     darkTheme: Boolean,
@@ -40,7 +42,7 @@ fun resolveThemeColorScheme(
         seedColor != null -> dynamicColorScheme(
             seedColor = seedColor,
             isDark = darkTheme,
-            isAmoled = false,
+            isAmoled = darkTheme && seedColor.toArgb() == ZephyrPhosphorArgb,
             style = paletteStyle,
         )
 
@@ -103,7 +105,7 @@ fun BaseTheme(
             rememberDynamicColorScheme(
                 seedColor = seedColor,
                 isDark = darkTheme,
-                isAmoled = false,
+                isAmoled = darkTheme && seedColor.toArgb() == ZephyrPhosphorArgb,
                 style = paletteStyle,
             )
 

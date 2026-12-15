@@ -18,10 +18,11 @@ import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
 
-enum class ModelProbeResult {
-    Failed,
-    Responded,
-    ToolCallingVerified,
+sealed interface ModelProbeResult {
+    data object Failed : ModelProbeResult
+    data class HttpFailure(val statusCode: Int) : ModelProbeResult
+    data object Responded : ModelProbeResult
+    data object ToolCallingVerified : ModelProbeResult
 }
 
 object ModelConnectionProbe {
@@ -46,8 +47,10 @@ object ModelConnectionProbe {
                 runCatchingCancellable {
                     val message = Message.User(listOf(ContentBlock.Text(prompt)))
                     val request = protocol.buildRequest(snapshot.copy(tools = tools), listOf(message))
-                    val response = engine.stream(request) as? StreamResponse.Ok
-                        ?: return@runCatchingCancellable ModelProbeResult.Failed
+                    val response = when (val stream = engine.stream(request)) {
+                        is StreamResponse.Ok -> stream
+                        is StreamResponse.Error -> return@runCatchingCancellable ModelProbeResult.HttpFailure(stream.statusCode)
+                    }
                     val result = protocol.parseStream(response.lines).firstOrNull { event ->
                         when (event) {
                             is ProtocolEvent.TextDelta -> tools.isEmpty() && event.text.isNotBlank()
@@ -72,7 +75,9 @@ object ModelConnectionProbe {
                 "Call the ${PROBE_TOOL.wireName} tool once with an empty JSON object.",
                 listOf(PROBE_TOOL),
             )
-            if (toolResult == ModelProbeResult.ToolCallingVerified) return toolResult
+            if (toolResult == ModelProbeResult.ToolCallingVerified ||
+                toolResult is ModelProbeResult.HttpFailure && toolResult.statusCode in setOf(401, 403, 429)
+            ) return toolResult
             return request("Reply with the single word OK.", emptyList())
         } finally {
             engine.close()

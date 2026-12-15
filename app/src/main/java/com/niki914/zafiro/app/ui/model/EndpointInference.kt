@@ -1,6 +1,7 @@
 package com.niki914.zafiro.app.ui.model
 
 import com.niki914.zafiro.settings.model.LlmProtocol
+import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 
 internal object EndpointInference {
 
@@ -26,6 +27,22 @@ internal object EndpointInference {
 
         LlmProtocol.OpenAiResponses -> "/responses"
         LlmProtocol.AnthropicMessages -> "/messages"
+    }
+
+    fun resolveRequestUrl(endpoint: String, protocol: LlmProtocol): String {
+        val url = endpoint.toHttpUrlOrNull() ?: return endpoint
+        val path = url.encodedPath.trimEnd('/')
+        if (path.isNotEmpty() && !path.substringAfterLast('/').matches(VERSION_SEGMENT)) {
+            return endpoint
+        }
+        val cleanUrl = url.newBuilder().query(null).fragment(null).build()
+        return replaceSuffix(cleanUrl.toString(), protocol)
+            .toHttpUrlOrNull()
+            ?.newBuilder()
+            ?.encodedQuery(url.encodedQuery)
+            ?.build()
+            ?.toString()
+            ?: endpoint
     }
 
     fun endpointMatchesProtocol(endpoint: String, protocol: LlmProtocol): Boolean {

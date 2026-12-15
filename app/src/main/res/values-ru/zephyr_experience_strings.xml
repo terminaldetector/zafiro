@@ -1,0 +1,17 @@
+<resources>
+    <string name="zephyr_pool_providers">Провайдеры моделей</string>
+    <string name="zephyr_pool_gateways">Шлюзы моделей</string>
+    <string name="zephyr_pool_local">Локальные</string>
+    <string name="zephyr_pool_other">Другие</string>
+    <string name="zephyr_theme_phosphor">Фосфор</string>
+    <string name="zephyr_theme_phosphor_summary">Чёрный AMOLED и фосфорно-зелёный акцент</string>
+    <string name="zephyr_theme_ice">Лёд</string>
+    <string name="zephyr_theme_ice_summary">Тёмный фон и холодный голубой акцент</string>
+    <string name="zephyr_theme_ember">Уголёк</string>
+    <string name="zephyr_theme_ember_summary">Тёмный фон и тёплый оранжевый акцент</string>
+    <string name="zephyr_welcome_summary">Подключи модель, работай с Android-приложениями и проверяй сайты в Chromium и Firefox.</string>
+    <string name="zephyr_probe_auth">HTTP %1$d. Проверь ключ API и права аккаунта.</string>
+    <string name="zephyr_probe_endpoint">HTTP %1$d. Проверь адрес API и ID модели.</string>
+    <string name="zephyr_probe_limit">HTTP %1$d. Проверь лимит запросов и квоту аккаунта.</string>
+    <string name="zephyr_probe_http">Провайдер вернул HTTP %1$d.</string>
+</resources>

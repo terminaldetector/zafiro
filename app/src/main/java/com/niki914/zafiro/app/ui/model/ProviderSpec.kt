@@ -5,12 +5,21 @@ import androidx.annotation.DrawableRes
 import androidx.annotation.StringRes
 import com.niki914.zafiro.app.R
 
+enum class ProviderPool(val titleRes: Int) {
+    ModelProviders(R.string.zephyr_pool_providers),
+    Gateways(R.string.zephyr_pool_gateways),
+    Local(R.string.zephyr_pool_local),
+    Other(R.string.zephyr_pool_other),
+}
+
 sealed interface ProviderSpec {
     val id: String
+    val pool: ProviderPool get() = ProviderPool.ModelProviders
     val brandName: String
     val officialEndpoint: String
     val exampleModelId: String
     val initialModelId: String? get() = null
+    val initialSupportsImages: Boolean get() = true
     val allowsCustomEndpointInNewConfig: Boolean
     val defaultProtocol: String
     val needsCustomEndpoint: Boolean get() = false
@@ -56,6 +65,27 @@ object ProviderSpecs {
         VolcengineCodingPlanSpec,
         OpenCodeSpec,
         CommandCodeSpec,
+        ChatProvider("xai", "xAI", "https://api.x.ai/v1", "grok-4.5"),
+        ChatProvider("mistral", "Mistral", "https://api.mistral.ai/v1", "mistral-large-latest"),
+        ChatProvider("groq", "Groq", "https://api.groq.com/openai/v1", "llama-3.3-70b-versatile"),
+        ChatProvider("cerebras", "Cerebras", "https://api.cerebras.ai/v1", "gpt-oss-120b"),
+        ChatProvider("togetherai", "Together AI", "https://api.together.xyz/v1", "zai-org/GLM-5.2"),
+        ChatProvider("fireworks-ai", "Fireworks AI", "https://api.fireworks.ai/inference/v1", "accounts/fireworks/models/deepseek-v4p1-flash"),
+        ChatProvider("perplexity", "Perplexity", "https://api.perplexity.ai", "sonar"),
+        ChatProvider("huggingface", "Hugging Face", "https://router.huggingface.co/v1", "openai/gpt-oss-120b", ProviderPool.Gateways),
+        ChatProvider("nvidia", "NVIDIA NIM", "https://integrate.api.nvidia.com/v1", "z-ai/glm-5.3-flash"),
+        ChatProvider("opencode-zen", "OpenCode Zen", "https://opencode.ai/zen/v1", "big-pickle", ProviderPool.Gateways),
+        ChatProvider("tokenharbor", "Token Harbor", "https://tokenharbor.ai/v1", "gpt-5.6-terra-fast", ProviderPool.Gateways),
+        ChatProvider("requesty", "Requesty", "https://router.requesty.ai/v1", "glm-5.4", ProviderPool.Gateways),
+        ChatProvider("302ai", "302.AI", "https://api.302.ai/v1", "gpt-4.1-mini", ProviderPool.Gateways),
+        ChatProvider("chutes", "Chutes", "https://llm.chutes.ai/v1", "google/gemma-4-31B-turbo-TEE", ProviderPool.Gateways),
+        ChatProvider("helicone", "Helicone", "https://ai-gateway.helicone.ai/v1", "gpt-4.1-mini", ProviderPool.Gateways),
+        ChatProvider("llmgateway", "DevPass (LLM Gateway)", "https://api.llmgateway.io/v1", "glm-5.4", ProviderPool.Gateways),
+        ChatProvider("zenmux", "ZenMux", "https://zenmux.ai/api/v1", "openai/gpt-5", ProviderPool.Gateways),
+        ChatProvider("synthetic", "Synthetic", "https://api.synthetic.new/openai/v1", "hf:openai/gpt-oss-120b", ProviderPool.Gateways),
+        ChatProvider("ollama", "Ollama", "http://127.0.0.1:11434/v1", "llama3.2", ProviderPool.Local),
+        ChatProvider("lmstudio", "LM Studio", "http://127.0.0.1:1234/v1", "local-model", ProviderPool.Local),
+        ChatProvider("llamacpp", "llama.cpp", "http://127.0.0.1:8080/v1", "local-model", ProviderPool.Local),
         CustomProviderSpec,
     )
 
@@ -193,6 +223,7 @@ private data object KimiSpec : ProviderSpec {
 }
 
 private data object SiliconFlowSpec : ProviderSpec {
+    override val pool = ProviderPool.Gateways
     override val id: String = "siliconflow"
     override val brandName: String = "硅基流动"
     override val officialEndpoint: String = "https://api.siliconflow.cn/v1/chat/completions"
@@ -212,6 +243,7 @@ private data object SiliconFlowSpec : ProviderSpec {
 }
 
 private data object OpenRouterSpec : ProviderSpec {
+    override val pool = ProviderPool.Gateways
     override val id: String = "openrouter"
     override val brandName: String = "OpenRouter"
     override val officialEndpoint: String = "https://openrouter.ai/api/v1/chat/completions"
@@ -233,6 +265,7 @@ private data object OpenRouterSpec : ProviderSpec {
 }
 
 private data object CommandCodeSpec : ProviderSpec {
+    override val pool = ProviderPool.Gateways
     override val id: String = "command-code"
     override val brandName: String = "Command Code"
     override val officialEndpoint: String =
@@ -253,8 +286,9 @@ private data object CommandCodeSpec : ProviderSpec {
 }
 
 private data object OpenCodeSpec : ProviderSpec {
+    override val pool = ProviderPool.Gateways
     override val id: String = "opencode"
-    override val brandName: String = "OpenCode"
+    override val brandName: String = "OpenCode Zen Go"
     override val officialEndpoint: String = "https://opencode.ai/zen/go/v1/chat/completions"
     override val exampleModelId: String = "deepseek-v4-flash"
     override val allowsCustomEndpointInNewConfig: Boolean = false
@@ -272,6 +306,7 @@ private data object OpenCodeSpec : ProviderSpec {
 }
 
 private data object CustomProviderSpec : ProviderSpec {
+    override val pool = ProviderPool.Other
     override val id: String = "custom"
     override val brandName: String = "Custom"
     override val brandNameRes: Int = R.string.ui_provider_custom
@@ -286,4 +321,23 @@ private data object CustomProviderSpec : ProviderSpec {
     override val visualTokens: ProviderVisualTokens = ProviderVisualTokens(
         button = ProviderButtonTokens(),
     )
+}
+
+
+private data class ChatProvider(
+    override val id: String,
+    override val brandName: String,
+    val apiBase: String,
+    override val exampleModelId: String,
+    override val pool: ProviderPool = ProviderPool.ModelProviders,
+) : ProviderSpec {
+    override val officialEndpoint: String = "$apiBase/chat/completions"
+    override val needsCustomEndpoint: Boolean = pool == ProviderPool.Local
+    override val allowsCustomEndpointInNewConfig: Boolean = needsCustomEndpoint
+    override val requiresApiKey: Boolean = !needsCustomEndpoint
+    override val initialSupportsImages: Boolean = false
+    override val defaultProtocol: String = "openai-chat-completions"
+    override val iconRes: Int = android.R.drawable.ic_menu_manage
+    override val tintIcon: Boolean = true
+    override val visualTokens = ProviderVisualTokens(button = ProviderButtonTokens())
 }

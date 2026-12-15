@@ -122,6 +122,7 @@ data class ConfigureUiState(
     val availableModels: List<AvailableModelItem> = emptyList(),
     val catalogFetchStatus: ModelCatalogFetchStatus = ModelCatalogFetchStatus.Idle,
     val modelProbeStatus: ConfigureModelProbeStatus = ConfigureModelProbeStatus.Idle,
+    val modelProbeHttpStatus: Int? = null,
     val showModelCatalogSheet: Boolean = false,
     val showAddModelDialog: Boolean = false,
 )
@@ -471,7 +472,7 @@ class ConfigureViewModel internal constructor(
     private fun resetModelProbe() {
         modelProbeJob?.cancel()
         modelProbeJob = null
-        updateState { copy(modelProbeStatus = ConfigureModelProbeStatus.Idle) }
+        updateState { copy(modelProbeStatus = ConfigureModelProbeStatus.Idle, modelProbeHttpStatus = null) }
     }
 
     private fun checkModelConnection() {
@@ -481,17 +482,19 @@ class ConfigureViewModel internal constructor(
             updateState { copy(modelProbeStatus = ConfigureModelProbeStatus.InvalidSettings) }
             return
         }
-        updateState { copy(modelProbeStatus = ConfigureModelProbeStatus.Checking) }
+        updateState { copy(modelProbeStatus = ConfigureModelProbeStatus.Checking, modelProbeHttpStatus = null) }
         modelProbeJob = viewModelScope.launch {
             val result = runCatchingCancellable { dependencies.probeModel(config) }
                 .getOrDefault(ModelProbeResult.Failed)
             if (currentState.modelProbeConfig() != config) return@launch
             val status = when (result) {
-                ModelProbeResult.Failed -> ConfigureModelProbeStatus.Failed
+                ModelProbeResult.Failed, is ModelProbeResult.HttpFailure -> ConfigureModelProbeStatus.Failed
                 ModelProbeResult.Responded -> ConfigureModelProbeStatus.Responded
                 ModelProbeResult.ToolCallingVerified -> ConfigureModelProbeStatus.ToolCallingVerified
             }
-            updateState { copy(modelProbeStatus = status) }
+            updateState {
+                copy(modelProbeStatus = status, modelProbeHttpStatus = (result as? ModelProbeResult.HttpFailure)?.statusCode)
+            }
         }
     }
 
@@ -549,6 +552,7 @@ class ConfigureViewModel internal constructor(
                 endpointOverrideEnabled = providerSpec.needsCustomEndpoint,
                 endpointInput = providerSpec.officialEndpoint,
                 modelInput = providerSpec.initialModelId.orEmpty(),
+                supportsImages = providerSpec.initialSupportsImages,
                 apiKeyInput = "",
                 apiKeyVisible = false,
                 protocolWireId = providerSpec.defaultProtocol,
@@ -605,6 +609,7 @@ class ConfigureViewModel internal constructor(
                 endpointOverrideEnabled = providerSpec.needsCustomEndpoint,
                 endpointInput = providerSpec.officialEndpoint,
                 modelInput = providerSpec.initialModelId.orEmpty(),
+                supportsImages = providerSpec.initialSupportsImages,
                 apiKeyInput = "",
                 apiKeyVisible = false,
                 protocolWireId = providerSpec.defaultProtocol,
@@ -1140,7 +1145,8 @@ private fun ConfigureUiState.toSavedLlmConfig(): SavedLlmConfig {
 }
 
 private fun ConfigureUiState.resolvedEndpoint(): String {
-    return LlmConfigSanitizer.sanitizeEndpoint(endpointInput).ifBlank { providerSpec.officialEndpoint }
+    val endpoint = LlmConfigSanitizer.sanitizeEndpoint(endpointInput).ifBlank { providerSpec.officialEndpoint }
+    return EndpointInference.resolveRequestUrl(endpoint, LlmProtocol.fromWire(protocolWireId))
 }
 
 private fun ConfigureUiState.toSettingsSnapshot(): ConfigureSnapshot {

@@ -42,6 +42,7 @@ import androidx.compose.ui.unit.sp
 import androidx.core.os.LocaleListCompat
 import com.niki914.uikit.base.LocalAppDarkTheme
 import com.niki914.uikit.base.ThemeStyle
+import com.niki914.uikit.base.ZephyrPhosphorArgb
 import com.niki914.uikit.dialog.ZafiroSingleChoiceDialog
 import com.niki914.uikit.infra.component.settings.SettingsPageSpec
 import com.niki914.uikit.infra.component.settings.SettingsRowAction
@@ -285,6 +286,28 @@ fun ThemeSettingsContent(
             }
         },
         contentAfterSections = {
+            SelectionGroupCard(
+                options = listOf(
+                    Triple(ZephyrPhosphorArgb, R.string.zephyr_theme_phosphor, R.string.zephyr_theme_phosphor_summary),
+                    Triple(0xFF62D3FF.toInt(), R.string.zephyr_theme_ice, R.string.zephyr_theme_ice_summary),
+                    Triple(0xFFFFB86E.toInt(), R.string.zephyr_theme_ember, R.string.zephyr_theme_ember_summary),
+                ).map { (seed, title, summary) ->
+                    SelectionOption(
+                        id = "zephyr-theme-$seed",
+                        title = stringResource(title),
+                        summary = stringResource(summary),
+                        leadingSwatchColor = Color(seed),
+                        selected = prefs.mode == ThemeMode.Dark && prefs.seedColor == seed,
+                        onClick = {
+                            scope.launch {
+                                ThemeController.setSeedColor(seed)
+                                ThemeController.setMode(ThemeMode.Dark)
+                            }
+                        },
+                    )
+                },
+                isDarkTheme = isDarkTheme,
+            )
             SelectionGroupCard(
                 options = modeOptions.map { (mode, icon, labelRes) ->
                     SelectionOption(

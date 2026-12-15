@@ -6,6 +6,7 @@ import androidx.annotation.DrawableRes
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
@@ -213,11 +214,18 @@ private fun ProviderPickHeader() {
 }
 
 @Composable
-fun SelectionPageContent(
-    options: List<SelectionOption>,
-) {
+internal fun ProviderSelectionPageContent(groups: List<Pair<String, List<SelectionOption>>>) {
     SettingsListPageContent {
         ProviderPickHeader()
-        SelectionGroupCard(options = options, isDarkTheme = LocalAppDarkTheme.current)
+        groups.forEach { (title, options) ->
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(
+                    text = title,
+                    style = MaterialTheme.typography.titleMedium,
+                    color = MaterialTheme.colorScheme.onSurface,
+                )
+                SelectionGroupCard(options = options)
+            }
+        }
     }
 }

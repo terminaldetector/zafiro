@@ -1,0 +1,17 @@
+<resources>
+    <string name="zephyr_pool_providers">模型提供商</string>
+    <string name="zephyr_pool_gateways">模型网关</string>
+    <string name="zephyr_pool_local">本地</string>
+    <string name="zephyr_pool_other">其他</string>
+    <string name="zephyr_theme_phosphor">荧光绿</string>
+    <string name="zephyr_theme_phosphor_summary">AMOLED 黑色和荧光绿</string>
+    <string name="zephyr_theme_ice">冰蓝</string>
+    <string name="zephyr_theme_ice_summary">深色背景和冰蓝色</string>
+    <string name="zephyr_theme_ember">暖橙</string>
+    <string name="zephyr_theme_ember_summary">深色背景和暖橙色</string>
+    <string name="zephyr_welcome_summary">连接模型、操作 Android 应用，并用 Chromium 和 Firefox 检查网站。</string>
+    <string name="zephyr_probe_auth">HTTP %1$d：检查 API 密钥和访问权限。</string>
+    <string name="zephyr_probe_endpoint">HTTP %1$d：检查 API 地址和模型 ID。</string>
+    <string name="zephyr_probe_limit">HTTP %1$d：检查服务商的请求限制和账户额度。</string>
+    <string name="zephyr_probe_http">服务商返回了 HTTP %1$d。</string>
+</resources>

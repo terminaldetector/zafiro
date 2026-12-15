@@ -1,0 +1,17 @@
+<resources>
+    <string name="zephyr_pool_providers">Model providers</string>
+    <string name="zephyr_pool_gateways">Model gateways</string>
+    <string name="zephyr_pool_local">Local</string>
+    <string name="zephyr_pool_other">Other</string>
+    <string name="zephyr_theme_phosphor">Phosphor</string>
+    <string name="zephyr_theme_phosphor_summary">AMOLED black and phosphor green</string>
+    <string name="zephyr_theme_ice">Ice</string>
+    <string name="zephyr_theme_ice_summary">Dark surfaces and cool blue</string>
+    <string name="zephyr_theme_ember">Ember</string>
+    <string name="zephyr_theme_ember_summary">Dark surfaces and warm orange</string>
+    <string name="zephyr_welcome_summary">Connect a model, work across Android apps, and check sites in Chromium and Firefox.</string>
+    <string name="zephyr_probe_auth">HTTP %1$d. Check the API key and account permissions.</string>
+    <string name="zephyr_probe_endpoint">HTTP %1$d. Check the API URL and model ID.</string>
+    <string name="zephyr_probe_limit">HTTP %1$d. Check rate limits and account quota.</string>
+    <string name="zephyr_probe_http">The provider returned HTTP %1$d.</string>
+</resources>
