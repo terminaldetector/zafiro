@@ -43,7 +43,7 @@ class ScreenOperationBuiltin : TextResultBuiltinTool() {
         args: JsonObject,
     ): TextToolResult {
         return when (operation) {
-            "read" -> read(screen)
+            "read" -> read(screen, args.int("max_chars"))
             "search" -> search(screen, args)
             "tap" -> actOnTarget(screen, args) { ScreenAction.Tap(it) }
             "long_click" -> actOnTarget(screen, args) { ScreenAction.LongClick(it) }
@@ -107,7 +107,10 @@ class ScreenOperationBuiltin : TextResultBuiltinTool() {
         return actToText(screen.act(build(tabId)))
     }
 
-    private suspend fun read(screen: Screen): TextToolResult {
+    private suspend fun read(screen: Screen, maxChars: Int?): TextToolResult {
+        if (maxChars != null && maxChars < 512) {
+            return invalidArguments("max_chars must be at least 512.")
+        }
         val snapshot = try {
             screen.snapshot()
         } catch (error: CancellationException) {
@@ -115,7 +118,14 @@ class ScreenOperationBuiltin : TextResultBuiltinTool() {
         } catch (error: ScreenTreeUnavailable) {
             return captureFailure(error)
         }
-        return TextToolResult.success(snapshot.yaml)
+        val yaml = snapshot.yaml
+        if (maxChars == null || yaml.length <= maxChars) return TextToolResult.success(yaml)
+
+        val truncatedNotice = "\n# Truncated. Use search for specific elements or read without max_chars."
+        val prefix = yaml.take(maxChars - truncatedNotice.length)
+        val lastCompleteLine = prefix.lastIndexOf('\n')
+        val preview = if (lastCompleteLine >= 0) prefix.substring(0, lastCompleteLine) else prefix.trimEnd()
+        return TextToolResult.success(preview + truncatedNotice)
     }
 
     private suspend fun search(screen: Screen, args: JsonObject): TextToolResult {
@@ -179,6 +189,11 @@ class ScreenOperationBuiltin : TextResultBuiltinTool() {
                 "match_mode": {
                   "type": "string",
                   "description": "Search match mode: 'any' (default) or 'all'."
+                },
+                "max_chars": {
+                  "type": "integer",
+                  "minimum": 512,
+                  "description": "Optional character budget for read. Use 2500 to orient yourself, then search for specific elements."
                 },
                 "limit": {
                   "type": "number",

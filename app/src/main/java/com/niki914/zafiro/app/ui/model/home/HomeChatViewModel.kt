@@ -944,10 +944,12 @@ class HomeChatViewModel internal constructor(
         val currentId = agent.conversation.value.id?.value ?: return
         val result = conversations.forkAtTurn(currentId, turnId.toInt(), ForkKind.Regenerate)
             ?: return
+        Metrics.conversationCreate("regenerate")
         Logger.i(
             LOG_TAG,
             "regenerate fork sourceId=$currentId turnId=$turnId newId=${result.newConversationId}"
         )
+        transferVirtualDisplay(currentId, result.newConversationId)
         val preservedKeys = currentState.userToggledKeys.filterKeys { k ->
             val id = k.substringBefore('_').toLongOrNull() ?: 0L
             id < turnId
@@ -988,10 +990,12 @@ class HomeChatViewModel internal constructor(
         val currentId = agent.conversation.value.id?.value ?: return
         val result = conversations.forkAtTurn(currentId, turnId.toInt(), ForkKind.Fork)
             ?: return
+        Metrics.conversationCreate("fork")
         Logger.i(
             LOG_TAG,
             "fork sourceId=$currentId turnId=$turnId newId=${result.newConversationId}"
         )
+        transferVirtualDisplay(currentId, result.newConversationId)
         val preservedKeys = currentState.userToggledKeys.filterKeys { k ->
             val id = k.substringBefore('_').toLongOrNull() ?: 0L
             id < turnId
@@ -1005,10 +1009,12 @@ class HomeChatViewModel internal constructor(
         val currentId = agent.conversation.value.id?.value ?: return
         val result = conversations.forkAtTurn(currentId, turnId.toInt(), ForkKind.Rewind)
             ?: return
+        Metrics.conversationCreate("rewind")
         Logger.i(
             LOG_TAG,
             "rewind sourceId=$currentId turnId=$turnId newId=${result.newConversationId}"
         )
+        transferVirtualDisplay(currentId, result.newConversationId)
         val preservedKeys = currentState.userToggledKeys.filterKeys { k ->
             val id = k.substringBefore('_').toLongOrNull() ?: 0L
             id < turnId
@@ -1093,6 +1099,10 @@ class HomeChatViewModel internal constructor(
 
     private fun notifyForegroundConversation(conversationId: String?) {
         findService<Screens>()?.bindForegroundConversation(conversationId)
+    }
+
+    private suspend fun transferVirtualDisplay(fromConversationId: String, toConversationId: String) {
+        findService<Screens>()?.transferVirtualScreen(fromConversationId, toConversationId)
     }
 
     companion object {

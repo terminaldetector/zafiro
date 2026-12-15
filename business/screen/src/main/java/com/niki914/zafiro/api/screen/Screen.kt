@@ -36,7 +36,11 @@ interface Screens {
 
     fun get(id: ScreenId, callerConversationId: String? = null): Screen?
 
-    suspend fun open(kind: OpenKind, ownerConversationId: String? = null): OpenResult
+    suspend fun open(
+        kind: OpenKind,
+        ownerConversationId: String? = null,
+        orientation: VirtualDisplayOrientation = VirtualDisplayOrientation.Portrait,
+    ): OpenResult
 
     suspend fun close(id: ScreenId, callerConversationId: String? = null): CloseResult
 
@@ -46,6 +50,8 @@ interface Screens {
     fun launchApp(id: ScreenId, packageName: String) {}
 
     fun bindForegroundConversation(conversationId: String?) {}
+
+    suspend fun transferVirtualScreen(fromConversationId: String, toConversationId: String) {}
 
     fun onConversationDestroyed(conversationId: String) {}
 

@@ -36,8 +36,8 @@ fun SettingsDetailPageContent(
         return
     }
 
-    if (group == ZafiroSettingsGroup.ModelConfig) {
-        ModelConfigSettingsContent(
+    when (group) {
+        ZafiroSettingsGroup.ModelConfig -> ModelConfigSettingsContent(
             onBack = onBack,
             onOpenProviderPick = {
                 onPush(SettingsProviderPickPage)
@@ -49,96 +49,55 @@ fun SettingsDetailPageContent(
                 onPush(PromptEditPage)
             },
         )
-        return
-    }
 
-    if (group == ZafiroSettingsGroup.Tools) {
-        BuiltinToolsSettingsContent(
+        ZafiroSettingsGroup.Tools -> BuiltinToolsSettingsContent(
             onOpenGroupDetail = { groupId ->
                 onPush(BuiltinToolGroupDetailPage(groupId))
             },
         )
-        return
-    }
 
-    if (group == ZafiroSettingsGroup.Skills) {
-        SkillsSettingsContent(
+        ZafiroSettingsGroup.Hook -> HookSettingsContent()
+
+        ZafiroSettingsGroup.Skills -> SkillsSettingsContent(
             onOpenSkillDetail = { id, title ->
                 onPush(SkillDetailPage(id, title))
             },
         )
-        return
-    }
 
-    if (group == ZafiroSettingsGroup.QuickPrompts) {
-        QuickPromptsSettingsContent(
+        ZafiroSettingsGroup.QuickPrompts -> QuickPromptsSettingsContent(
             onOpenPromptDetail = { title, index, isCreating ->
                 onPush(QuickPromptDetailPage(title, index, isCreating))
             },
         )
-        return
-    }
 
-    if (group == ZafiroSettingsGroup.Mcp) {
-        McpSettingsContent(
+        ZafiroSettingsGroup.Mcp -> McpSettingsContent(
             onOpenServerDetail = { name, index, isCreating ->
                 onPush(McpServerDetailPage(name, index, isCreating))
             },
         )
-        return
-    }
 
-    if (group == ZafiroSettingsGroup.Actions) {
-        TextActionsSettingsContent(
+        ZafiroSettingsGroup.Actions -> TextActionsSettingsContent(
             onOpenActionDetail = { title, index, isCreating ->
                 onPush(TextActionDetailPage(title, index, isCreating))
             },
         )
-        return
-    }
 
-    if (group == ZafiroSettingsGroup.SiteCheck) {
-        SiteCheckContent()
-        return
-    }
+        ZafiroSettingsGroup.SiteCheck -> SiteCheckContent()
+        ZafiroSettingsGroup.McpService -> McpServiceSettingsContent()
 
-    if (group == ZafiroSettingsGroup.McpService) {
-        McpServiceSettingsContent()
-        return
-    }
+        ZafiroSettingsGroup.Theme -> ThemeSettingsContent(onPush = onPush)
 
-    if (group == ZafiroSettingsGroup.Theme) {
-        ThemeSettingsContent(onPush = onPush)
-        return
-    }
+        ZafiroSettingsGroup.GeneralSettings -> GeneralSettingsContent(onPush = onPush)
 
-    if (group == ZafiroSettingsGroup.GeneralSettings) {
-        GeneralSettingsContent(onPush = onPush)
-        return
-    }
+        ZafiroSettingsGroup.Backup -> BackupSettingsContent()
 
-    if (group == ZafiroSettingsGroup.Backup) {
-        BackupSettingsContent()
-        return
-    }
+        ZafiroSettingsGroup.Storage -> StorageSettingsContent()
 
-    if (group == ZafiroSettingsGroup.Storage) {
-        StorageSettingsContent()
-        return
-    }
+        ZafiroSettingsGroup.About -> AboutSettingsContent()
 
-    if (group == ZafiroSettingsGroup.About) {
-        AboutSettingsContent()
-        return
-    }
+        ZafiroSettingsGroup.Memory -> MemorySettingsContent()
 
-    if (group == ZafiroSettingsGroup.Memory) {
-        MemorySettingsContent()
-        return
-    }
-
-    if (group == ZafiroSettingsGroup.ContextInjection) {
-        EnvContextSettingsContent(
+        ZafiroSettingsGroup.ContextInjection -> EnvContextSettingsContent(
             onOpenVariableDetail = { key, isCreating ->
                 onPush(
                     EnvContextVariableDetailPage(
@@ -148,21 +107,12 @@ fun SettingsDetailPageContent(
                 )
             },
         )
-        return
-    }
 
-    if (group == ZafiroSettingsGroup.RuntimeControl) {
-        RuntimeControlSettingsContent()
-        return
-    }
+        ZafiroSettingsGroup.RuntimeControl -> RuntimeControlSettingsContent()
 
-    if (group == ZafiroSettingsGroup.GameMode) {
-        GameModeContent()
-        return
-    }
+        ZafiroSettingsGroup.GameMode -> GameModeContent()
 
-    if (group == ZafiroSettingsGroup.Takeover) {
-        TakeoverSettingsContent(
+        ZafiroSettingsGroup.Takeover -> TakeoverSettingsContent(
             onOpenRuleDetail = { id, name, index, isCreating ->
                 onPush(
                     TakeoverRuleDetailPage(
@@ -174,20 +124,14 @@ fun SettingsDetailPageContent(
                 )
             },
         )
-        return
-    }
 
-    if (group == ZafiroSettingsGroup.ExecutionRules) {
-        ExecutionRulesSettingsContent(
+        ZafiroSettingsGroup.ExecutionRules -> ExecutionRulesSettingsContent(
             onOpenRuleDetail = { name, index, isCreating ->
                 onPush(ExecutionRuleDetailPage(name, index, isCreating))
             },
         )
-        return
-    }
 
-    if (group == ZafiroSettingsGroup.MaskingRules) {
-        MaskingRulesSettingsContent(
+        ZafiroSettingsGroup.MaskingRules -> MaskingRulesSettingsContent(
             onOpenRuleDetail = { id, name, index, isCreating ->
                 onPush(
                     MaskingRuleDetailPage(
@@ -199,9 +143,5 @@ fun SettingsDetailPageContent(
                 )
             },
         )
-        return
     }
-
-    TODOPageContent()
-    return
 }

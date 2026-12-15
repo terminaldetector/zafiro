@@ -23,8 +23,8 @@ android {
         applicationId = providers.gradleProperty("zephyr.applicationId").get()
         minSdk = 26
         targetSdk = 34
-        versionName = "2.1.4"
-        versionCode = 25
+        versionName = "2.2.0"
+        versionCode = 26
         buildConfigField("String", "TELEMETRY_BASE_URL", "\"https://zafiro-telemetry.niki27687.workers.dev\"")
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
 
@@ -81,6 +81,9 @@ android {
     }
 
     packaging {
+        jniLibs {
+            useLegacyPackaging = true
+        }
         resources {
             excludes += "META-INF/versions/9/OSGI-INF/MANIFEST.MF"
         }
@@ -99,6 +102,7 @@ dependencies {
     implementation(project(":business:remote"))
     implementation(project(":ui-kit"))
     implementation(project(":xposed-runtime"))
+    implementation(project(":libs:dex-compiler"))
     implementation(project(":store"))
     implementation(project(":xsettings"))
     implementation(project(":libs:logging"))
@@ -144,6 +148,9 @@ dependencies {
     testImplementation("androidx.room:room-testing:2.7.2")
     testImplementation("org.robolectric:robolectric:4.15.1")
     testImplementation("androidx.test:core:1.6.1")
+    androidTestImplementation("androidx.test:runner:1.6.2")
+    androidTestImplementation("androidx.test:core:1.6.1")
+    androidTestImplementation("androidx.test.ext:junit:1.2.1")
 }
 
 fun getAdbPath(): String {

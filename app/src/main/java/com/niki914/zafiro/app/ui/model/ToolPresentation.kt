@@ -6,6 +6,7 @@ import androidx.compose.material.icons.automirrored.filled.MenuBook
 import androidx.compose.material.icons.automirrored.filled.OpenInNew
 import androidx.compose.material.icons.filled.Build
 import androidx.compose.material.icons.filled.CameraAlt
+import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Image
 import androidx.compose.material.icons.filled.Layers
 import androidx.compose.material.icons.filled.Terminal
@@ -38,6 +39,7 @@ object ToolPresentation {
     private val Phone = Icons.Rounded.PhoneAndroid
     private val OpenInNew = Icons.AutoMirrored.Filled.OpenInNew
     private val ImageTool = Icons.Filled.Image
+    private val Pen = Icons.Filled.Edit
 
     // WHY: retains historical phone-use tool IDs so persisted conversations render with the right icon and label.
     val PHONE_USE_TOOLS = setOf(
@@ -62,9 +64,10 @@ object ToolPresentation {
         name in PHONE_USE_TOOLS || name == "screenshot" -> IconSource.Vector(Phone)
         name in OPEN_TOOLS -> IconSource.Vector(OpenInNew)
         name.contains("python", ignoreCase = true) -> IconSource.DrawableRes(R.drawable.python_logo)
-        name.contains("shell", ignoreCase = true) || name.contains("ssh", ignoreCase = true) ->
+        name == "codemode" || name.contains("shell", ignoreCase = true) || name.contains("ssh", ignoreCase = true) ->
             IconSource.Vector(TerminalIcon)
         name == "view_image" -> IconSource.Vector(ImageTool)
+        name == "write" || name == "edit" -> IconSource.Vector(Pen)
         name.contains("skill", ignoreCase = true) -> IconSource.Vector(Skill)
         else -> IconSource.Vector(Default)
     }
@@ -74,6 +77,7 @@ object ToolPresentation {
         "ssh" -> R.string.ui_tool_display_ssh
         "load_skill" -> R.string.ui_tool_display_load_skill
         "execute_python" -> R.string.ui_tool_display_execute_python
+        "codemode" -> R.string.ui_tool_display_codemode
         // WHY: retained so persisted historical messages still resolve a localized tool name.
         "create_custom_tool" -> R.string.ui_tool_display_create_custom_tool
         in PHONE_USE_TOOLS -> R.string.ui_tool_display_phone_use
@@ -141,7 +145,7 @@ object ToolPresentation {
         return when (name) {
             "shell", "ssh" -> args["command"] ?: args["action"]
             "load_skill" -> args["id"]
-            "execute_python" -> args["code"]
+            "execute_python", "codemode" -> args["code"]
             "open" -> args["app_name"] ?: args["package_name"] ?: args["name"] ?: args["uri"] ?: args["url"] ?: args["app"]
             "open_uri" -> args["uri"] ?: args["url"]
             "launch_app" -> args["name"] ?: args["package_name"] ?: args["app"]

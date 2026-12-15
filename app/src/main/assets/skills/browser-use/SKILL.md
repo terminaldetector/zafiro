@@ -25,4 +25,4 @@ Use this route only when the user requests it for an HTTPS address. Zephyr Direc
 
 ## Chrome
 
-For ordinary browsing outside the site check, verify that Chrome (`com.android.chrome`) is installed and use the `phone-use` skill to launch it on the authorized display. Read links and page content through the display’s node tree.
+For ordinary browsing outside the site check, verify that Chrome (`com.android.chrome`) is installed and use the `phone-use` skill to launch it on the authorized display. Use `orientation: "landscape"` when the website needs a wider viewport. Read links and page content through the display’s node tree.

@@ -75,8 +75,9 @@ class AgentImpl(
 
     private val draftFlow = MutableStateFlow(Draft())
     private val conversationFlow = MutableStateFlow(Conversation())
-    private val statusFlow = MutableStateFlow<AgentState>(AgentState.Idle())
-    private val approvalFlow = MutableStateFlow<ApprovalRequest?>(null)
+    @Volatile private var engineState: AgentState = AgentState.Idle()
+    @Volatile private var pendingApproval: ApprovalRequest? = null
+    private val combinedStatus = MutableStateFlow<AgentState>(AgentState.Idle())
 
     private val roundActive = MutableStateFlow(false)
     internal val isRoundActive: Boolean get() = roundActive.value
@@ -87,6 +88,9 @@ class AgentImpl(
     private var turnToolCount = 0
     private var turnHasThinking = false
     private var turnHasUsage = false
+    private var turnStartedAtNs = 0L
+    private var turnSourceForTelemetry = "chat"
+    private var turnFirstTokenReported = false
     private var lastStatusEmitMs = 0L
 
     private var reduced = Reduced(Conversation())
@@ -102,10 +106,18 @@ class AgentImpl(
             }
         }.stateIn(scope, SharingStarted.Eagerly, null)
 
-    override val status: StateFlow<AgentState> =
-        combine(statusFlow, approvalFlow) { engineState, pending ->
-            pending?.let { AgentState.WaitingApproval(it) } ?: engineState
-        }.stateIn(scope, SharingStarted.Eagerly, AgentState.Idle())
+    override val status: StateFlow<AgentState> = combinedStatus.asStateFlow()
+
+    // WHY: status must be synchronously readable immediately after stream()/stop() mutate it; a derived StateFlow (combine+stateIn) lags the mutation and stale reads race with consumers.
+    private fun syncStatus() {
+        combinedStatus.value =
+            pendingApproval?.let { AgentState.WaitingApproval(it) } ?: engineState
+    }
+
+    private fun setEngineState(state: AgentState) {
+        engineState = state
+        syncStatus()
+    }
 
     private val approvalMutex = Mutex()
 
@@ -188,7 +200,7 @@ class AgentImpl(
                     if (roundToken == token) {
                         isCompactRound = false
                     }
-                    if (roundToken == token && statusFlow.value !is AgentState.Stopping) {
+                    if (roundToken == token && engineState !is AgentState.Stopping) {
                         reducedStatus = AgentStateReducer.reset()
                         emitStatus(reducedStatus.status)
                         streamJob = null
@@ -203,6 +215,9 @@ class AgentImpl(
         turnToolCount = 0
         turnHasThinking = false
         turnHasUsage = false
+        turnFirstTokenReported = false
+        turnStartedAtNs = 0L
+        turnSourceForTelemetry = source
 
         val images = draft.images.mapNotNull { image ->
             when (image) {
@@ -256,8 +271,8 @@ class AgentImpl(
                     }
                 }
             } finally {
-                if (roundToken == token && statusFlow.value !is AgentState.Stopping) {
-                    if (statusFlow.value.isRunning) {
+                if (roundToken == token && engineState !is AgentState.Stopping) {
+                    if (engineState.isRunning) {
                         reducedStatus = AgentStateReducer.interrupt(reducedStatus)
                         emitStatus(reducedStatus.status)
                     }
@@ -270,7 +285,7 @@ class AgentImpl(
     }
 
     override fun stop() {
-        if (!roundActive.value || statusFlow.value is AgentState.Stopping) return
+        if (!roundActive.value || engineState is AgentState.Stopping) return
         if (!isCompactRound) {
             notifyTurnEnd(roundToken, stopTurnStatus())
         }
@@ -443,14 +458,16 @@ class AgentImpl(
                     stopRoundAfterDeniedCommand(decision, request)
                 }
                 activeApproval = approval
-                approvalFlow.value = request
+                pendingApproval = request
+                syncStatus()
 
                 approvers.forEach { approval.attach(it) }
 
                 try {
                     deferred.await()
                 } finally {
-                    approvalFlow.value = null
+                    pendingApproval = null
+                    syncStatus()
                     activeApproval = null
                     approval.jobs.values.forEach { it.cancel() }
                 }
@@ -461,12 +478,12 @@ class AgentImpl(
         releaseRound()
         approvers.clear()
         activeApproval = null
-        approvalFlow.value = null
+        pendingApproval = null
         reduced = Reduced(Conversation())
         conversationFlow.value = Conversation()
         draftFlow.value = Draft()
         reducedStatus = AgentStateReducer.reset()
-        statusFlow.value = reducedStatus.status
+        setEngineState(reducedStatus.status)
         lastStatusEmitMs = 0L
         engine.bindConfig("")
     }
@@ -514,23 +531,38 @@ class AgentImpl(
 
     private fun fold(event: LlmStreamEvent) {
         var next = ConversationReducer.reduce(reduced, event)
-        if (event is LlmStreamEvent.Completed || event is LlmStreamEvent.Error) {
-            // WHY: engine snapshot updates before emitting terminal events, so live/history usage already includes this round.
-            next = next.copy(
-                conversation = next.conversation.copy(
-                    contextTokens = contextTokensOf(engine.currentConversation.value)
-                        ?: next.conversation.contextTokens,
-                ),
-            )
+        // WHY: usage only changes when a segment commits, which is observable at tool events (commit precedes tool execution) and terminal events; gating on them mirrors the latest segment mid-turn without scanning history on every delta, and the equality check skips redundant copies within the same segment.
+        if (
+            event is LlmStreamEvent.ToolRunning ||
+            event is LlmStreamEvent.ToolSucceeded ||
+            event is LlmStreamEvent.ToolFailed ||
+            event is LlmStreamEvent.Completed ||
+            event is LlmStreamEvent.Error
+        ) {
+            val latestSegmentTokens = contextTokensOf(engine.currentConversation.value)
+            if (latestSegmentTokens != null && latestSegmentTokens != next.conversation.contextTokens) {
+                next = next.copy(
+                    conversation = next.conversation.copy(contextTokens = latestSegmentTokens),
+                )
+            }
         }
         foldWith(next)
         reducedStatus = AgentStateReducer.reduce(reducedStatus, event)
         publishStatus(reducedStatus.status, event)
 
         when (event) {
-            is LlmStreamEvent.ThinkingStarted,
+            is LlmStreamEvent.RoundStarted -> {
+                turnStartedAtNs = System.nanoTime()
+            }
+            is LlmStreamEvent.ThinkingStarted -> {
+                turnHasThinking = true
+                reportFirstContentForTelemetry()
+            }
             is LlmStreamEvent.ThinkingEnded -> {
                 turnHasThinking = true
+            }
+            is LlmStreamEvent.TextDelta, is LlmStreamEvent.ToolPending -> {
+                reportFirstContentForTelemetry()
             }
             is LlmStreamEvent.Retrying -> {
                 Metrics.llmRetry()
@@ -540,14 +572,14 @@ class AgentImpl(
                 Metrics.toolCall(engine.classifyToolForTelemetry(event.call.name))
             }
             is LlmStreamEvent.ToolFailed -> {
-                if (statusFlow.value !is AgentState.Stopping) {
+                if (engineState !is AgentState.Stopping) {
                     turnToolCount++
                     Metrics.toolFail(engine.classifyToolForTelemetry(event.call.name))
                 }
             }
             LlmStreamEvent.Completed -> {
                 turnHasUsage = true
-                if (statusFlow.value !is AgentState.Stopping) {
+                if (engineState !is AgentState.Stopping) {
                     notifyTurnEnd(roundToken, "success")
                 }
             }
@@ -555,7 +587,7 @@ class AgentImpl(
                 if (event.code == LlmErrorCode.OutputTruncated) {
                     turnHasUsage = true
                 }
-                if (statusFlow.value !is AgentState.Stopping) {
+                if (engineState !is AgentState.Stopping) {
                     notifyTurnEnd(roundToken, errorStatusOf(event.code))
                 }
             }
@@ -563,9 +595,18 @@ class AgentImpl(
         }
     }
 
+    private fun reportFirstContentForTelemetry() {
+        if (turnFirstTokenReported || turnStartedAtNs <= 0L) return
+        turnFirstTokenReported = true
+        Metrics.llmFirstToken(
+            turnSourceForTelemetry,
+            (System.nanoTime() - turnStartedAtNs) / 1_000_000L,
+        )
+    }
+
     private fun stopTurnStatus(): String {
         val hadTool = turnToolCount > 0 ||
-            approvalFlow.value != null ||
+            pendingApproval != null ||
             reduced.conversation.turns.lastOrNull()?.blocks?.any { it is TurnBlock.Tool } == true
         return if (hadTool) "stopped_tool" else "stopped_chat"
     }
@@ -615,31 +656,31 @@ class AgentImpl(
     // WHY: throttling only drops intermediate text updates; state transitions and terminal events emit immediately so StateFlow converges losslessly.
     private fun publishStatus(state: AgentState, event: LlmStreamEvent) {
         val direct = when {
-            state::class != statusFlow.value::class -> true
+            state::class != engineState::class -> true
             event is LlmStreamEvent.Completed || event is LlmStreamEvent.Error -> true
             event is LlmStreamEvent.TextDelta && event.isSegmentStart -> true
             else -> false
         }
         if (direct) {
-            statusFlow.value = state
+            setEngineState(state)
             lastStatusEmitMs = nowMs()
             return
         }
         if (state is AgentState.Generating || state is AgentState.Thinking) {
             if (nowMs() - lastStatusEmitMs >= STATUS_TEXT_THROTTLE_MS) {
-                statusFlow.value = state
+                setEngineState(state)
                 lastStatusEmitMs = nowMs()
             }
             return
         }
-        statusFlow.value = state
+        setEngineState(state)
         lastStatusEmitMs = nowMs()
     }
 
     private fun nowMs(): Long = System.currentTimeMillis()
 
     private fun emitStatus(state: AgentState) {
-        statusFlow.value = state
+        setEngineState(state)
         lastStatusEmitMs = nowMs()
     }
 

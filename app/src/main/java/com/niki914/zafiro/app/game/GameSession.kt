@@ -50,7 +50,6 @@ internal class GameSession {
                 if (open !is OpenResult.Opened) return@withTimeoutOrNull failed("DISPLAY_UNAVAILABLE")
                 val screen = AppScreens.get(open.info.id, owner) as? VirtualDisplayScreen
                     ?: return@withTimeoutOrNull failed("DISPLAY_UNAVAILABLE")
-                screen.setPaused(false)
                 val launch = screen.show(ShowTarget.PackageName(packageName))
                 if (launch is ShowResult.Failed) return@withTimeoutOrNull failed(launch.code)
                 if (launch !is ShowResult.Shown) return@withTimeoutOrNull failed("START_FAILED")

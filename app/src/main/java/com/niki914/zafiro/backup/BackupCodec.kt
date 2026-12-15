@@ -22,6 +22,7 @@ internal const val ONBOARDING_COMPLETED = "onboarding_completed"
 
 internal val neverExportKeys = setOf(
     "phone_use_consent_granted",
+    "app_patch_consent_granted",
     "last_notified_update_version",
 )
 
@@ -71,7 +72,15 @@ internal fun stripModelSecrets(json: String): String {
     val stripped = JsonArray(
         configs.map { element ->
             val obj = element as? JsonObject ?: return@map element
-            if ("api_key" !in obj) element else obj.withKey("api_key", JsonPrimitive(""))
+            var cleared = if ("api_key" !in obj) obj else obj.withKey("api_key", JsonPrimitive(""))
+            val headers = cleared["headers"] as? JsonObject
+            if (headers != null) {
+                cleared = cleared.withKey(
+                    "headers",
+                    JsonObject(headers.mapValues { JsonPrimitive("") }),
+                )
+            }
+            cleared
         },
     )
     return root.withKey("configs", stripped).toString()

@@ -16,11 +16,11 @@ Write actions automatically settle the UI and return the refreshed tree with a n
 Always prioritize non-intrusive execution:
 
 1. **Default to virtual display (`vd-*`)**:
-   - Open or reuse a virtual display using `screens`. It runs the app in the background and displays a floating preview card so the user can observe without interruption.
+   - Open or reuse a virtual display using `screens`. It runs the target app on a separate display. The floating preview is optional and can be opened by the user when they need to inspect the session.
    - Launch the target app onto the virtual display with `open` after `find_installed_apps` returns its package name.
    - **Keep alive**: Leave the virtual display open when the task finishes so subsequent turns or user actions can continue on it. Only release it via `screens` if the user explicitly asks to close it.
 2. **Fallback to physical screen (`phone`)**:
-   - Use the main screen only when the user explicitly requests it or when virtual display creation fails.
+   - Use the main screen only when the user explicitly requests it. If the target is already in use on the phone or cannot launch on the virtual display, stop and report the reason.
 
 ## Multi-app workflows
 
@@ -35,7 +35,7 @@ Always prioritize non-intrusive execution:
 ### 1. Semantic Tree vs. Visual Coordinates
 
 - **Tree-first**: Prefer targeting nodes by `token` (`{version}_{index}`). The framework automatically handles node clicks and gesture fallbacks.
-- **Dense trees**: Use `search` with keywords rather than scanning huge hierarchy dumps.
+- **Dense trees**: Use `search` with keywords. For an initial overview, use `read` with `max_chars: 2500` and request the full tree only when you need it.
 - **Custom-drawn apps (Canvas / Flutter / Unity)**: If the tree is empty or root-only, switch to visual mode immediately: capture a `screenshot` and act via physical coordinates.
 - **Coordinate scaling**: Screenshots may be downscaled. Screen dimensions are in the tree header (`screen: [w, h]`) or `screens` list. Always scale image coordinates to screen pixels:
    $$\text{screen\_x} = \text{image\_x} \times \frac{\text{screen\_w}}{\text{image\_w}}$$

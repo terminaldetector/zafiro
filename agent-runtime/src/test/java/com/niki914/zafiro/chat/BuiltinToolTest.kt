@@ -15,6 +15,9 @@ class BuiltinToolTest {
     fun defaultRegistry_offersOneScreenSurface() {
         assertEquals(
             listOf(
+                "app_patch",
+                "codemode",
+                "edit",
                 "execute_python",
                 "find_installed_apps",
                 "load_skill",
@@ -28,6 +31,7 @@ class BuiltinToolTest {
                 "shell",
                 "ssh",
                 "view_image",
+                "write",
             ),
             BuiltinToolRegistry.default().all().map { it.name }.sorted(),
         )

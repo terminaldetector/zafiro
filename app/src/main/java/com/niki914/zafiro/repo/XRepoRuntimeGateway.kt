@@ -3,6 +3,8 @@ package com.niki914.zafiro.repo
 import com.niki914.zafiro.app.ui.model.EndpointInference
 import com.niki914.zafiro.settings.model.LlmProtocol
 import com.niki914.logging.Logger
+import com.niki914.zafiro.api.AppPatchService
+import com.niki914.zafiro.service.findService
 import com.niki914.zafiro.settings.MemoryMutationResult
 import com.niki914.zafiro.settings.RuntimeSettingsGateway
 import com.niki914.zafiro.settings.model.DEFAULT_CONTEXT_WINDOW_TOKENS
@@ -118,7 +120,12 @@ class XRepoRuntimeGateway(
     }
 
     override suspend fun loadSkill(id: String): RuntimeLoadedSkill? {
-        return repo.skills.getDetail(id)
+        val detail = repo.skills.getDetail(id)
+        // WHY: the agent writes Java right after loading app-patch, so warming the dex compiler here hides its cold start in that window; other skills skip it.
+        if (id == "app-patch" && detail?.enabled == true) {
+            findService<AppPatchService>()?.warmUpCompiler()
+        }
+        return detail
     }
 
     override suspend fun addMemory(value: String) {
