@@ -36,6 +36,9 @@ interface Okia {
         onEvent: suspend (TurnEvent) -> Unit
     ): TurnResult
 
+    // Publish both parts together so a normal tool turn can never split the exchange.
+    suspend fun appendDialogue(user: Message.User, answer: Message.Assistant): Boolean = false
+
     suspend fun append(message: Message): ConversationEntry
 
     suspend fun stop(): Unit

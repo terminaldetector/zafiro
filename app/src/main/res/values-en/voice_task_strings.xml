@@ -1,0 +1,37 @@
+<resources>
+    <string name="voice_task_title">Zephyr · Voice chat</string>
+    <string name="voice_task_record">Start listening</string>
+    <string name="voice_task_open_summary">Talk and type in the same chat. Russian and English speech are recognized on this device.</string>
+    <string name="voice_task_active_count">Active tasks: %1$d</string>
+    <string name="voice_consent">Audio stays on this device. After a pause, the text goes to your chat provider automatically. Listening and speech continue when locked. People nearby can give commands or hear replies.\n\nStop from the notification. Tap RU or EN to end the session and reopen this guide and language settings. Sessions last up to an hour and end after 10 idle minutes.</string>
+    <string name="voice_stop">Stop listening</string>
+    <string name="voice_loading">Preparing speech model…</string>
+    <string name="voice_download">Downloading model · %1$d%%</string>
+    <string name="voice_listening">Listening · RU</string>
+    <string name="voice_working">Task running · You can talk</string>
+    <string name="voice_approval">Approval required in chat</string>
+    <string name="voice_speaking">Speaking · Tap to resume listening</string>
+    <string name="voice_skip">Skip reply</string>
+    <string name="voice_mic_error">Check microphone permission, close other recording apps and tap the mic again.</string>
+    <string name="voice_model_error">Model download failed. Check access to GitHub and free storage. Tap the mic to retry.</string>
+    <string name="voice_engine_error">Voice engine failed to load. Install the arm64 build.</string>
+    <string name="voice_tts_error">Install an offline voice for the selected language in Android text-to-speech settings.</string>
+    <string name="voice_too_long">Command exceeds 8,000 characters. Microphone stopped.</string>
+    <string name="bubble_listen">Listening</string>
+    <string name="bubble_speak">Speaking</string>
+    <string name="bubble_work">Working</string>
+    <string name="bubble_approve">Review</string>
+    <string name="bubble_load">Preparing</string>
+    <string name="bubble_voice">Voice chat</string>
+    <string name="bubble_skip">Skip reply</string>
+    <string name="bubble_open">Open Zephyr controls</string>
+    <string name="voice_consent_russian">Russian speech models download once from GitHub (45 MB). Keep talking while a task runs. Start a command with “После задачи” to queue it. Say “Выключи микрофон” to stop.</string>
+    <string name="voice_consent_english">The English model downloads once (57 MB). Replies use an offline Android voice. Keep talking while a task runs. Start a command with “After the task” to queue it. Say “Turn off the microphone” to stop.</string>
+    <string name="voice_hide_hint">Do not show again</string>
+    <string name="voice_language_hint">Stop listening and reopen language options and help</string>
+    <string name="voice_listening_en">Listening · EN</string>
+    <string name="voice_ru">RU</string>
+    <string name="voice_en">EN</string>
+    <string name="voice_russian">Русский</string>
+    <string name="voice_english">English</string>
+</resources>

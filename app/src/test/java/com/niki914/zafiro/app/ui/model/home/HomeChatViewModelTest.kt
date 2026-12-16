@@ -1,9 +1,11 @@
 // githooks:ignore-file file-token-limit
+// 保护：语音输入继续当前会话，保留已有草稿，并拒绝来自其他会话的识别结果。
 package com.niki914.zafiro.app.ui.model.home
 
 import com.niki914.okia.message.AssistantMessage
 import com.niki914.okia.message.ContentBlock
 import com.niki914.okia.message.Message
+import com.niki914.zafiro.app.trigger.VoiceTurns
 import com.niki914.zafiro.api.TurnStart
 import com.niki914.zafiro.api.model.AgentState
 import com.niki914.zafiro.api.model.ApprovalDecision
@@ -72,6 +74,60 @@ class HomeChatViewModelTest {
             fixture.vm.uiStateFlow.value.turns.single().blocks
         )
         assertFalse(fixture.vm.uiStateFlow.value.isGenerating)
+    }
+
+    @Test
+    fun backgroundSpeechUsesTheOpenChatAndLeavesTypingUntouched() = runTest {
+        val fixture = fixture()
+        fixture.vm.sendIntent(HomeChatIntent.InputChanged("unfinished"))
+        runCurrent()
+        val turns = VoiceTurns(fixture.agent)
+        turns.append("weather")
+        turns.flush(fixture.agent)
+        advanceUntilIdle()
+        assertEquals("weather", fixture.vm.uiStateFlow.value.turns.single().userText)
+        assertEquals("unfinished", fixture.agent.draft.value.text)
+        assertEquals("unfinished", fixture.vm.uiStateFlow.value.input)
+    }
+
+    @Test
+    fun voiceDuringAnActiveTurnWaitsAndCombinesFragmentsOnlyOnce() = runTest {
+        val agent = fixture().agent
+        val turns = VoiceTurns(agent)
+        agent.mutableStatus.value = AgentState.Thinking(null)
+        turns.append("please")
+        assertFalse(turns.flush(agent))
+        turns.append("continue")
+        agent.mutableStatus.value = AgentState.Idle()
+        assertTrue(turns.flush(agent))
+        turns.flush(agent)
+        assertEquals("please continue", agent.sentDrafts.single().text)
+    }
+
+    @Test
+    fun pendingSpeechCannotFollowTheUserToAnotherChat() = runTest {
+        val agent = fixture().agent
+        agent.mutableConversation.value = Conversation(id = ConversationId("chat-one"))
+        val turns = VoiceTurns(agent)
+        turns.append("update it")
+        assertFalse(turns.flush(FakeHomeAgent(FakeHomeConversationStore())))
+        agent.mutableConversation.value = Conversation(id = ConversationId("chat-two"))
+        assertFalse(turns.flush(agent))
+        assertTrue(agent.sentDrafts.isEmpty())
+    }
+
+    @Test
+    fun busyStreamPreservesTheCommandAndTheUnsentDraft() = runTest {
+        val agent = fixture().agent
+        agent.updateDraft { it.copy(text = "draft") }
+        val turns = VoiceTurns(agent)
+        turns.append("show status")
+        agent.streamResult = TurnStart.Busy
+        assertFalse(turns.flush(agent))
+        assertEquals("draft", agent.draft.value.text)
+        agent.streamResult = TurnStart.Started
+        turns.flush(agent)
+        assertEquals("show status", agent.sentDrafts.single().text)
     }
 
     @Test

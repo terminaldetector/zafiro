@@ -1,5 +1,7 @@
 package com.niki914.zafiro.app.screen
 
+import android.app.KeyguardManager
+import android.os.PowerManager
 import com.niki914.zafiro.accessibility.port.A11yDisplayScreen
 import com.niki914.zafiro.accessibility.port.DefaultDisplayPort
 import com.niki914.zafiro.accessibility.table.DisplayNodeTable
@@ -26,6 +28,7 @@ class PhoneDisplayScreen(
     port: DefaultDisplayPort = DefaultDisplayPort(),
     nodes: DisplayNodeTable = DisplayNodeTable(),
     private val access: PhoneScreenAccess = PhoneScreenAccess(),
+    private val locked: () -> Boolean = ::isPhoneLocked,
 ) : A11yDisplayScreen(PhoneScreenId, ScreenKind.Phone, port, nodes) {
 
     private val pointer: PhonePointerPlay = PhonePointer.play
@@ -35,14 +38,16 @@ class PhoneDisplayScreen(
         return ScreenInfo(id, kind, width, height)
     }
 
-    override suspend fun snapshot(): ScreenSnapshot {
+    override suspend fun captureSnapshot(afterAction: Boolean): ScreenSnapshot {
+        if (locked()) throw ScreenTreeUnavailable("DEVICE_LOCKED: unlock the phone to read the main screen.")
         access.prepare(PhoneScreenAccess.Need.Control)?.let { denied ->
             throw ScreenTreeUnavailable(denied.message)
         }
-        return super.snapshot()
+        return super.captureSnapshot(afterAction)
     }
 
     override suspend fun image(): ImageFrame {
+        if (locked()) throw ScreenImageUnavailable("DEVICE_LOCKED", "Unlock the phone first.")
         access.prepare(PhoneScreenAccess.Need.Capture)?.let { denied ->
             throw ScreenImageUnavailable(denied.code, denied.message)
         }
@@ -50,6 +55,7 @@ class PhoneDisplayScreen(
     }
 
     override suspend fun act(action: ScreenAction): ActResult {
+        if (locked()) return ActResult.Failed("DEVICE_LOCKED", null)
         access.prepare(PhoneScreenAccess.Need.Control)?.let { denied ->
             return ActResult.Failed(denied.code, null)
         }
@@ -95,6 +101,7 @@ class PhoneDisplayScreen(
     }
 
     override suspend fun show(target: ShowTarget): ShowResult {
+        if (locked()) return ShowResult.Failed("DEVICE_LOCKED")
         access.prepare(PhoneScreenAccess.Need.OpenApp)?.let { denied ->
             return ShowResult.Failed(denied.code)
         }
@@ -113,4 +120,10 @@ class PhoneDisplayScreen(
         InAppPreviewBridge.open(trimmed)
         return ShowResult.Shown("Preview opened.")
     }
+}
+
+private fun isPhoneLocked(): Boolean {
+    val context = applicationContext()
+    return context.getSystemService(KeyguardManager::class.java).isKeyguardLocked ||
+        !context.getSystemService(PowerManager::class.java).isInteractive
 }

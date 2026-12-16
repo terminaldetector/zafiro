@@ -13,6 +13,7 @@ import android.os.IBinder
 import android.os.RemoteException
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
+import androidx.core.content.ContextCompat
 import androidx.core.net.toUri
 import com.niki914.logging.Logger
 import com.niki914.store.HostApp
@@ -54,6 +55,7 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeoutOrNull
+import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicReference
 import kotlin.time.Duration.Companion.milliseconds
 import com.niki914.zafiro.app.R as AppR
@@ -97,10 +99,13 @@ class AgentRuntimeService : Service() {
 
             ACTION_STOP_RESIDENT -> {
                 isResidentRequested = false
-                if (boundClientsCount == 0 && activeTurn.get() == null) {
-                    stopForeground(STOP_FOREGROUND_REMOVE)
-                    stopSelf()
-                }
+                stopIfUnused()
+            }
+
+            ACTION_RETAIN_VOICE_TASK -> {
+                val id = intent.getStringExtra(EXTRA_VOICE_TASK_ID)
+                if (id != null && pendingTasks.remove(id)) watchTask(id)
+                else stopIfUnused()
             }
         }
         return START_STICKY
@@ -117,11 +122,44 @@ class AgentRuntimeService : Service() {
 
     override fun onUnbind(intent: Intent?): Boolean {
         boundClientsCount = (boundClientsCount - 1).coerceAtLeast(0)
-        if (boundClientsCount == 0 && !isResidentRequested && activeTurn.get() == null) {
+        stopIfUnused()
+        return super.onUnbind(intent)
+    }
+
+    private fun stopIfUnused() {
+        if (boundClientsCount == 0 && !isResidentRequested && activeTurn.get() == null &&
+            taskJobs.isEmpty() && pendingTasks.isEmpty()
+        ) {
             stopForeground(STOP_FOREGROUND_REMOVE)
             stopSelf()
         }
-        return super.onUnbind(intent)
+    }
+
+    private fun watchTask(conversationId: String) {
+        if (taskJobs.containsKey(conversationId)) return
+        val job = scope.launch(Dispatchers.Main.immediate, start = CoroutineStart.LAZY) {
+            try {
+                val states = agentManager.activeStates
+                val started = withTimeoutOrNull(10_000) {
+                    states.first { state ->
+                        val task = state[conversationId]
+                        task?.isRunning == true || (task as? AgentState.Idle)?.lastOutcome != null
+                    }
+                }
+                if (started != null) {
+                    states.first { state -> state[conversationId]?.isRunning != true }
+                }
+            } finally {
+                taskJobs.remove(conversationId)
+                if (instance === this@AgentRuntimeService) {
+                    updateResidentNotification()
+                    stopIfUnused()
+                }
+            }
+        }
+        taskJobs[conversationId] = job
+        updateResidentNotification()
+        job.start()
     }
 
     override fun onDestroy() {
@@ -143,6 +181,7 @@ class AgentRuntimeService : Service() {
     private var statusJob: Job? = null
     private var boundClientsCount = 0
     private var isResidentRequested = false
+    private val taskJobs = ConcurrentHashMap<String, Job>()
 
     private data class ActiveTurn(
         val callback: IRenderFrameCallback,
@@ -154,12 +193,29 @@ class AgentRuntimeService : Service() {
         private const val LOG_TAG = "niki914_zafiro_AgentRuntimeService"
         const val ACTION_START_RESIDENT = "com.niki914.zafiro.action.START_RESIDENT"
         const val ACTION_STOP_RESIDENT = "com.niki914.zafiro.action.STOP_RESIDENT"
+        private const val ACTION_RETAIN_VOICE_TASK = "com.niki914.zafiro.action.RETAIN_VOICE_TASK"
+        private const val EXTRA_VOICE_TASK_ID = "voice_task_id"
         private const val MAX_QUERY_LENGTH = 8192
         private const val FRAME_THROTTLE_MS = 80L
         private const val STORE_CHANNEL_ID = "nexus_xservice_default_channel"
         private const val STORE_CHANNEL_NAME = "Zafiro"
 
         private var instance: AgentRuntimeService? = null
+        private val pendingTasks = ConcurrentHashMap.newKeySet<String>()
+
+        internal fun retainForAgentTask(context: Context, conversationId: String) {
+            val intent = Intent(context, AgentRuntimeService::class.java).apply {
+                action = ACTION_RETAIN_VOICE_TASK
+                putExtra(EXTRA_VOICE_TASK_ID, conversationId)
+            }
+            pendingTasks.add(conversationId)
+            try {
+                ContextCompat.startForegroundService(context, intent)
+            } catch (error: RuntimeException) {
+                pendingTasks.remove(conversationId)
+                throw error
+            }
+        }
 
         fun notifyUpdate() {
             instance?.updateResidentNotification()
@@ -172,6 +228,7 @@ class AgentRuntimeService : Service() {
             context = this,
             channelManager = notificationChannelManager,
             status = status,
+            backgroundVoiceTasks = taskJobs.size,
         )
         val manager = getSystemService(NotificationManager::class.java)
         manager.notify(ResidentNotificationBuilder.NOTIFICATION_ID, notification)
@@ -237,9 +294,19 @@ class AgentRuntimeService : Service() {
                 currentHostAgent = null
                 agentManager.main
             }
-            targetAgent.updateDraft { it.copy(text = q, images = emptyList(), files = emptyList()) }
-            when (targetAgent.stream("takeover")) {
+            val previousDraft = targetAgent.draft.value
+            val turnStart = try {
+                targetAgent.updateDraft { it.copy(text = q, images = emptyList(), files = emptyList()) }
+                targetAgent.stream("takeover")
+            } finally {
+                if (!isIsolated) targetAgent.updateDraft { previousDraft }
+            }
+            when (turnStart) {
                 TurnStart.Busy -> {
+                    if (!isIsolated) {
+                        rejectBusy(cb)
+                        return
+                    }
                     Logger.i(LOG_TAG, "submit preempting activeTurn isolated=$isIsolated")
                     // WHY: register activeTurn before starting job so a fast failure cleanup cannot race and clear it first.
                     val job = scope.launch(start = CoroutineStart.LAZY) {

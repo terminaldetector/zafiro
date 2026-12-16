@@ -104,6 +104,8 @@ sealed interface HomeVirtualDisplayStage {
 }
 
 data class HomeVirtualDisplayUiState(
+    val windowCount: Int = 1,
+    val windowNumber: Int = 1,
     val stage: HomeVirtualDisplayStage = HomeVirtualDisplayStage.AppPicker,
     val isOverlayExpanded: Boolean = false,
 )
@@ -189,6 +191,7 @@ sealed interface HomeChatIntent {
     data class SelectModel(val configId: String, val modelId: String) : HomeChatIntent
     data class UpdateThinkingLevel(val configId: String, val wireValue: String) : HomeChatIntent
     data object RefreshConfigs : HomeChatIntent
+    data object NextWindow : HomeChatIntent
     data object OpenVirtualDisplay : HomeChatIntent
     data object RequestTerminateVirtualDisplay : HomeChatIntent
     data object DismissTerminateVirtualDisplay : HomeChatIntent

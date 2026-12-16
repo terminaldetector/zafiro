@@ -1,0 +1,17 @@
+<resources>
+    <string name="voice_unavailable">Voice unavailable</string>
+    <string name="voice_paused">Paused</string>
+    <string name="voice_hearing">Hearing you</string>
+    <string name="voice_live_work">Working · Listening</string>
+    <string name="voice_resume_hint">Recording paused. Tap ▶ to resume.</string>
+    <string name="voice_queued">Queued · %1$s</string>
+    <string name="voice_work_hint">Ask “What is the task status?”</string>
+    <string name="voice_hint">Speak anytime, even during a reply</string>
+    <string name="voice_resume">Resume recording</string>
+    <string name="voice_pause">Pause microphone</string>
+    <string name="voice_work_hint_en">Ask “Task status”</string>
+    <string name="voice_hint_en">Speak anytime, even during a reply</string>
+    <string name="voice_line_message">Message Zephyr…</string>
+    <string name="voice_line_send">Send</string>
+    <string name="voice_line_busy">Agent busy. Start voice chat or wait for a reply.</string>
+</resources>

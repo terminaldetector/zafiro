@@ -57,6 +57,21 @@ class RealOkiaAppendTest {
         turnScope = scope
     )
 
+    private fun answer() = Message.Assistant(com.niki914.okia.message.AssistantMessage(
+        listOf(ContentBlock.Text("Reply")), com.niki914.okia.message.StopReason.Stop,
+    ))
+
+    @Test
+    fun appendsDialogueAsOnePair() = runTest {
+        val okia = openOkia(CoroutineScope(SupervisorJob() + StandardTestDispatcher(testScheduler)))
+        assertEquals(true, okia.appendDialogue(user("Talk"), answer()))
+        val entries = okia.export().entries
+        assertEquals(listOf(user("Talk"), answer()), entries.map { it.message })
+        assertEquals(entries.first().id, entries.last().parentId)
+        okia.close()
+        assertEquals(false, okia.appendDialogue(user("Orphan"), answer()))
+    }
+
     @Test
     fun appendsMessageAndChainsParentIdCorrectly() = runTest {
         val okia = openOkia(CoroutineScope(SupervisorJob() + StandardTestDispatcher(testScheduler)))
@@ -106,6 +121,8 @@ class RealOkiaAppendTest {
         }
 
         try {
+            assertEquals(false, okia.appendDialogue(user("Concurrent"), answer()))
+            assertEquals(1, okia.conversation.value.history.size)
             assertThrows(IllegalStateException::class.java) {
                 kotlinx.coroutines.runBlocking {
                     okia.append(user("concurrent"))

@@ -31,6 +31,7 @@ class BuiltinToolTest {
                 "shell",
                 "ssh",
                 "view_image",
+                "watch",
                 "write",
             ),
             BuiltinToolRegistry.default().all().map { it.name }.sorted(),

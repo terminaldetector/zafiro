@@ -1,3 +1,4 @@
+// 保护：息屏任务保持 CPU 活跃但不会点亮显示屏。
 package com.niki914.zafiro.app.wakelock
 
 import org.junit.Assert.assertEquals
@@ -40,12 +41,17 @@ class WakeDemandTest {
         )
         assertTrue("无需求时必须释放锁", none.isEmpty())
 
+    }
+
+    @Test
+    fun screenOffWorkHoldsOnlyCpu() {
         val bothOff = AgentWakeLockController.demandsOf(
             agentKeepScreenOn = false,
             anyAgentRunning = true,
             mcpKeepScreenOn = false,
             mcpRunning = true,
         )
-        assertTrue("开关关闭时不产生任何需求", bothOff.isEmpty())
+        assertEquals(setOf(WakeDemand.BackgroundWork), bothOff)
+        assertFalse(bothOff.any { it.needsScreenOn })
     }
 }

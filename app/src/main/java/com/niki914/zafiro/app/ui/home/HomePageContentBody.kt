@@ -101,6 +101,7 @@ internal fun HomePageContentBody(
     onContentTap: () -> Unit,
     onInputChange: (String) -> Unit,
     onSendClick: () -> Unit,
+    onVoiceClick: (() -> Unit)? = null,
     onStopClick: () -> Unit,
     pendingImages: List<HomeChatImage>,
     pendingFiles: List<HomeChatFile>,
@@ -123,6 +124,7 @@ internal fun HomePageContentBody(
     onToggleActionKey: (key: String, isExpanded: Boolean) -> Unit = { _, _ -> },
     virtualDisplayState: HomeVirtualDisplayUiState? = null,
     onOpenVirtualDisplay: () -> Unit = {},
+    onNextWindow: () -> Unit = {},
     onTerminateVirtualDisplay: () -> Unit = {},
 ) {
     val restingBottomClearance = composerGap * 2 + composerHeight.value
@@ -357,6 +359,7 @@ internal fun HomePageContentBody(
                 value = uiState.input,
                 onValueChange = onInputChange,
                 onSendClick = onSendClick,
+                onVoiceClick = onVoiceClick,
                 onStopClick = onStopClick,
                 isGenerating = uiState.isGenerating,
                 modifier = Modifier
@@ -386,6 +389,7 @@ internal fun HomePageContentBody(
                         HomeVirtualDisplayDock(
                             state = vdState,
                             onOpen = onOpenVirtualDisplay,
+                            onNext = onNextWindow,
                             onTerminate = onTerminateVirtualDisplay,
                         )
                     }

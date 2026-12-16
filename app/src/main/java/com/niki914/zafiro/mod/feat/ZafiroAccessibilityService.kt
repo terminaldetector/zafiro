@@ -1,7 +1,9 @@
 package com.niki914.zafiro.mod.feat
 
+import android.accessibilityservice.AccessibilityButtonController
 import android.accessibilityservice.AccessibilityService
 import android.accessibilityservice.AccessibilityServiceInfo
+import android.content.Intent
 import android.os.Build
 import android.view.Display
 import android.view.accessibility.AccessibilityEvent
@@ -10,8 +12,18 @@ import com.niki914.zafiro.api.telemetry.Metrics
 import com.niki914.zafiro.app.screen.AppScreens
 import com.niki914.zafiro.app.screen.PhonePointer
 import com.niki914.zafiro.app.screen.VirtualDisplayCard
+import com.niki914.zafiro.app.trigger.VoiceTaskActivity
 
 class ZafiroAccessibilityService : AccessibilityService() {
+
+    private var shortcutController: AccessibilityButtonController? = null
+    private val voiceShortcut = object : AccessibilityButtonController.AccessibilityButtonCallback() {
+        override fun onClicked(controller: AccessibilityButtonController) {
+            startActivity(Intent(this@ZafiroAccessibilityService, VoiceTaskActivity::class.java).apply {
+                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            })
+        }
+    }
 
     override fun onServiceConnected() {
         super.onServiceConnected()
@@ -20,6 +32,10 @@ class ZafiroAccessibilityService : AccessibilityService() {
             flags = flags or AccessibilityServiceInfo.FLAG_RETRIEVE_INTERACTIVE_WINDOWS or
                 AccessibilityServiceInfo.FLAG_INCLUDE_NOT_IMPORTANT_VIEWS or
                 AccessibilityServiceInfo.FLAG_REPORT_VIEW_IDS
+        }
+        shortcutController?.unregisterAccessibilityButtonCallback(voiceShortcut)
+        shortcutController = accessibilityButtonController.also {
+            it.registerAccessibilityButtonCallback(voiceShortcut)
         }
         SystemAccessibilityDriver.attach(this)
         PhonePointer.attach(this)
@@ -47,6 +63,8 @@ class ZafiroAccessibilityService : AccessibilityService() {
     }
 
     override fun onDestroy() {
+        shortcutController?.unregisterAccessibilityButtonCallback(voiceShortcut)
+        shortcutController = null
         VirtualDisplayCard.hideOnMain()
         PhonePointer.detach()
         SystemAccessibilityDriver.detach()

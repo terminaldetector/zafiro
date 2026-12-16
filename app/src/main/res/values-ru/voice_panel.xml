@@ -1,0 +1,17 @@
+<resources>
+    <string name="voice_unavailable">Голос недоступен</string>
+    <string name="voice_paused">Пауза</string>
+    <string name="voice_hearing">Слышу вас</string>
+    <string name="voice_live_work">Работаю · Слушаю</string>
+    <string name="voice_resume_hint">Запись остановлена. Нажмите ▶, чтобы продолжить.</string>
+    <string name="voice_queued">В очереди · %1$s</string>
+    <string name="voice_work_hint">Спросите «Что с задачей?»</string>
+    <string name="voice_hint">Говорите сразу, даже во время ответа</string>
+    <string name="voice_resume">Продолжить запись</string>
+    <string name="voice_pause">Пауза микрофона</string>
+    <string name="voice_work_hint_en">Ask “Task status”</string>
+    <string name="voice_hint_en">Speak anytime, even during a reply</string>
+    <string name="voice_line_message">Написать Zephyr…</string>
+    <string name="voice_line_send">Отправить</string>
+    <string name="voice_line_busy">Агент занят. Включите голосовой чат или дождитесь ответа.</string>
+</resources>

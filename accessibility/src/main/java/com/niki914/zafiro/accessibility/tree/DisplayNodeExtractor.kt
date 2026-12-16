@@ -9,12 +9,19 @@ import com.niki914.zafiro.api.util.tryOrNull
 import java.util.Collections
 import java.util.IdentityHashMap
 
-data class ExtractedScreenTree(
+class ExtractedScreenTree(
     val root: NodeInfo,
     val flatNodes: List<NodeInfo>,
     val rawNodeMap: Map<Int, AccessibilityNodeInfo>,
-    val yaml: String,
-)
+    val appPackage: String,
+    private val version: String,
+    private val depthExceeded: Boolean,
+) {
+    // Intermediate stability probes never need serialization or a second walk of the semantic tree.
+    val yaml: String by lazy(LazyThreadSafetyMode.NONE) {
+        TreeFormatter.toYaml(root, root.bounds.right, root.bounds.bottom, appPackage, version, flatNodes.size, depthExceeded)
+    }
+}
 
 object DisplayNodeExtractor {
 
@@ -138,21 +145,13 @@ object DisplayNodeExtractor {
             moreSummary = emptyList(),
         )
 
-        val yaml = TreeFormatter.toYaml(
-            root = rootNode,
-            screenWidth = screenWidth,
-            screenHeight = screenHeight,
-            appPackage = appPackage,
-            version = version,
-            totalNodesCount = flatNodes.size,
-            depthExceeded = depthExceeded,
-        )
-
         return ExtractedScreenTree(
             root = rootNode,
             flatNodes = flatNodes.sortedBy { it.index },
             rawNodeMap = rawNodeMap,
-            yaml = yaml,
+            appPackage = appPackage,
+            version = version,
+            depthExceeded = depthExceeded,
         )
     }
 

@@ -19,7 +19,8 @@ class ScreensBuiltin : TextResultBuiltinTool() {
         "Manage screen surfaces. Operations: 'list' (list all active screens with their id, " +
             "kind, and dimensions), 'open' (create a new 'virtual_display' or 'browser' screen), " +
             "'close' (destroy an active screen other than 'phone'). Use the returned screen id with " +
-            "screen_operation, screenshot, and open."
+            "screen_operation, screenshot, and open. Use open_window to allocate an independent virtual display " +
+            "for another app in this chat (maximum three). Ordinary open reuses the selected window."
     override val inputSchemaJson: String? = SCHEMA
 
     override suspend fun invokeText(request: BuiltinToolRequest): TextToolResult {
@@ -34,6 +35,19 @@ class ScreensBuiltin : TextResultBuiltinTool() {
         return when (operation) {
             "list" -> TextToolResult.success(screens.list(callerConvId).joinToString("\n") { it.encode() })
             "open" -> open(screens, args.text("kind"), args.text("orientation"), callerConvId)
+            "open_window" -> {
+                val owner = callerConvId ?: return invalidArguments("An active chat is required.")
+                val orientation = when (args.text("orientation")) {
+                    null, "portrait" -> VirtualDisplayOrientation.Portrait
+                    "landscape" -> VirtualDisplayOrientation.Landscape
+                    else -> return invalidArguments("Invalid orientation.")
+                }
+                when (val window = screens.openWindow(owner, orientation)) {
+                    is OpenResult.Opened -> TextToolResult.success(window.info.encode())
+                    is OpenResult.Rejected -> TextToolResult.failure(code = window.code, message = window.code)
+                    is OpenResult.Unsupported -> TextToolResult.failure(code = SCREEN_UNSUPPORTED, message = "Multiple windows unavailable.")
+                }
+            }
             "close" -> close(screens, args, callerConvId)
             else -> TextToolResult.failure(
                 code = SCREEN_INVALID_OPERATION,
@@ -89,7 +103,7 @@ class ScreensBuiltin : TextResultBuiltinTool() {
               "properties": {
                 "operation": {
                   "type": "string",
-                  "description": "Operation to perform: 'list' (list all screens), 'open' (open new screen surface), 'close' (close an existing screen)."
+                  "description": "Operation to perform: 'list' (list all screens), 'open' (open new screen surface), 'open_window' (additional Android window in this chat), 'close' (close an existing screen)."
                 },
                 "kind": {
                   "type": "string",
@@ -102,7 +116,7 @@ class ScreensBuiltin : TextResultBuiltinTool() {
                 },
                 "screen": {
                   "type": "string",
-                  "description": "Screen ID to close (e.g. 'vd_1'). Main device screen 'phone' cannot be closed. Required when operation is 'close'."
+                  "description": "Screen ID to close (e.g. 'vd-1'). Main device screen 'phone' cannot be closed. Required when operation is 'close'."
                 },
                 "ui_intent": {
                   "type": "string"

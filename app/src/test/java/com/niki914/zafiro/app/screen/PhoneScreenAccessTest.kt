@@ -142,11 +142,20 @@ class PhoneScreenAccessTest {
     }
 
     @Test
+    fun lockedPhoneRejectsInputBeforeRequestingAccess() = runTest {
+        val access = StubAccess(PhoneScreenDenial("CONSENT_DENIED", "unexpected"))
+        val screen = PhoneDisplayScreen(access = access, locked = { true })
+        assertEquals(ActResult.Failed("DEVICE_LOCKED", null), screen.act(ScreenAction.Key(4)))
+        assertEquals(ShowResult.Failed("DEVICE_LOCKED"), screen.show(ShowTarget.PackageName("app")))
+        assertEquals(0, access.needs.size)
+    }
+
+    @Test
     fun screenReadAndTapStopAtTheGate() = runTest {
         withTimeout(2_000) {
             val denial = PhoneScreenDenial("CONSENT_DENIED", "blocked-by-gate")
             val access = StubAccess(denial)
-            val screen = PhoneDisplayScreen(access = access)
+            val screen = PhoneDisplayScreen(access = access, locked = { false })
 
             try {
                 screen.snapshot()

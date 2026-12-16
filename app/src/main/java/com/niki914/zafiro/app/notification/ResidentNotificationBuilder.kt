@@ -12,6 +12,7 @@ import com.niki914.zafiro.api.model.TurnOutcome
 import com.niki914.zafiro.api.text.PreviewMarkers
 import com.niki914.zafiro.app.MainActivity
 import com.niki914.zafiro.app.R
+import com.niki914.zafiro.app.trigger.VoiceTaskActivity
 import com.niki914.zafiro.app.ui.model.ToolPresentation
 import com.niki914.zafiro.business.notification.AppNotificationChannel
 import com.niki914.zafiro.business.notification.NotificationChannelManager
@@ -30,6 +31,7 @@ object ResidentNotificationBuilder {
     private const val REQUEST_CODE_STOP = 102
     private const val REQUEST_CODE_APPROVE = 103
     private const val REQUEST_CODE_DECLINE = 104
+    private const val REQUEST_CODE_VOICE = 105
 
     const val COLOR_RUNNING: Int = 0xFF22C55E.toInt()
     const val COLOR_WAITING_APPROVAL: Int = 0xFFD97706.toInt()
@@ -141,6 +143,7 @@ object ResidentNotificationBuilder {
         stopIntent: PendingIntent? = createStopIntent(context),
         approveIntent: PendingIntent? = createApproveIntent(context),
         declineIntent: PendingIntent? = createDeclineIntent(context),
+        backgroundVoiceTasks: Int = 0,
     ): Notification {
         return channelManager.buildNotification(AppNotificationChannel.Resident) {
             val icon = context.applicationInfo.icon.takeIf { it != 0 }
@@ -158,6 +161,9 @@ object ResidentNotificationBuilder {
 
             if (contentIntent != null) {
                 setContentIntent(contentIntent)
+            }
+            if (backgroundVoiceTasks > 0) {
+                setSubText(context.getString(R.string.voice_task_active_count, backgroundVoiceTasks))
             }
             setOngoing(true)
             setOnlyAlertOnce(true)
@@ -195,9 +201,18 @@ object ResidentNotificationBuilder {
                     }
                 }
 
-                is AgentState.Idle,
-                AgentState.Stopping -> Unit
+                is AgentState.Idle, AgentState.Stopping -> Unit
             }
+            addAction(
+                0,
+                context.getString(R.string.voice_task_title),
+                PendingIntent.getActivity(
+                    context,
+                    REQUEST_CODE_VOICE,
+                    Intent(context, VoiceTaskActivity::class.java),
+                    PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+                ),
+            )
         }
     }
 }

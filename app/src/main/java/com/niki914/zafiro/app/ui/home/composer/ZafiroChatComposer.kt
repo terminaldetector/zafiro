@@ -13,6 +13,14 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Mic
+import androidx.compose.material.icons.rounded.MicOff
+import androidx.compose.runtime.collectAsState
+import com.niki914.zafiro.app.trigger.LiveVoice
+import com.niki914.zafiro.app.ui.home.VoiceStrip
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -93,6 +101,7 @@ fun ZafiroChatComposer(
     topAmbientColors: List<Color> = emptyList(),
     topAmbientAnimating: Boolean = true,
     topContent: (@Composable () -> Unit)? = null,
+    onVoiceClick: (() -> Unit)? = null,
 ) {
     var expandedLatch by remember { mutableStateOf(false) }
     var compactWidth by remember { mutableIntStateOf(0) }
@@ -221,12 +230,15 @@ fun ZafiroChatComposer(
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
                             ComposerAttachButton(onClick = onAttachImageClick)
-                            ComposerSendButton(
-                                isGenerating = isGenerating,
-                                contextProgress = contextProgress,
-                                onSendClick = onSendClick,
-                                onStopClick = onStopClick,
-                            )
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                onVoiceClick?.let { ComposerVoiceButton(it) }
+                                ComposerSendButton(
+                                    isGenerating = isGenerating,
+                                    contextProgress = contextProgress,
+                                    onSendClick = onSendClick,
+                                    onStopClick = onStopClick,
+                                )
+                            }
                         }
                     }
                 } else {
@@ -265,6 +277,7 @@ fun ZafiroChatComposer(
                             }
                             innerTextField()
                         }
+                        onVoiceClick?.let { ComposerVoiceButton(it) }
                         ComposerSendButton(
                             isGenerating = isGenerating,
                             contextProgress = contextProgress,
@@ -315,6 +328,7 @@ fun ZafiroChatComposer(
             }
             Column(modifier = Modifier.fillMaxWidth()) {
                 topContent?.invoke()
+                if (onVoiceClick != null) VoiceStrip()
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -395,5 +409,18 @@ fun ZafiroChatComposer(
                 ComposerBodyWithTopSlot(auroraMaxAlpha = 0.88f)
             }
         }
+    }
+}
+
+
+@Composable
+private fun ComposerVoiceButton(onClick: () -> Unit) {
+    IconButton(onClick = onClick) {
+        val voice by LiveVoice.state.collectAsState()
+        Icon(
+            if (voice.active) Icons.Rounded.MicOff else Icons.Rounded.Mic,
+            contentDescription = stringResource(if (voice.active) R.string.voice_stop else R.string.voice_task_record),
+            tint = if (voice.active) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
+        )
     }
 }

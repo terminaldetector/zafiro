@@ -499,8 +499,8 @@
     <string name="ui_settings_general_group_appearance">Оформление и язык</string>
     <string name="ui_settings_general_group_floating_notification">Плавающий шар и уведомления</string>
     <string name="ui_settings_general_group_conversation">Диалог и взаимодействие</string>
-    <string name="ui_settings_general_floating_ball">Плавающий шар</string>
-    <string name="ui_settings_general_floating_ball_summary">Показывает состояние агента и быстрые действия в фоне</string>
+    <string name="ui_settings_general_floating_ball">Панель агента</string>
+    <string name="ui_settings_general_floating_ball_summary">Голос, состояние агента и управление задачей поверх приложений</string>
     <string name="ui_settings_general_floating_ball_auto_expand">Автораскрытие плавающего шара</string>
     <string name="ui_settings_general_floating_ball_auto_expand_summary">Раскрывать плавающий шар, когда ответ готов или нужно подтверждение</string>
     <string name="ui_settings_floating_ball_enable">Включить плавающий шар</string>

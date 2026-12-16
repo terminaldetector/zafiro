@@ -14,7 +14,7 @@ data class GeneralSettingsUiState(
     val loadLastConversation: Boolean = true,
     val alwaysShowMessageActions: Boolean = true,
     val alwaysShowDetailedToolOutput: Boolean = false,
-    val voiceAssistantIsolatedSession: Boolean = true,
+    val voiceAssistantIsolatedSession: Boolean = false,
     val isLoading: Boolean = false,
 )
 

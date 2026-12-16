@@ -1,0 +1,17 @@
+<resources>
+    <string name="voice_unavailable">语音不可用</string>
+    <string name="voice_paused">已暂停</string>
+    <string name="voice_hearing">正在听</string>
+    <string name="voice_live_work">运行中 · 正在听</string>
+    <string name="voice_resume_hint">录音已暂停。点击 ▶ 继续。</string>
+    <string name="voice_queued">排队中 · %1$s</string>
+    <string name="voice_work_hint">询问 «Статус задачи»</string>
+    <string name="voice_hint">说话即可打断回答</string>
+    <string name="voice_resume">继续录制</string>
+    <string name="voice_pause">暂停麦克风</string>
+    <string name="voice_work_hint_en">Ask “Task status”</string>
+    <string name="voice_hint_en">Speak anytime, even during a reply</string>
+    <string name="voice_line_message">发消息给 Zephyr…</string>
+    <string name="voice_line_send">发送</string>
+    <string name="voice_line_busy">助手正忙。请开始语音聊天或等待回复。</string>
+</resources>

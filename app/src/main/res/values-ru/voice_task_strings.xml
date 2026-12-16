@@ -1,0 +1,37 @@
+<resources>
+    <string name="voice_task_title">Zephyr · Голосовой чат</string>
+    <string name="voice_task_record">Включить микрофон</string>
+    <string name="voice_task_open_summary">Говорите и печатайте в одном чате. Телефон распознаёт русскую и английскую речь локально.</string>
+    <string name="voice_task_active_count">Активных задач: %1$d</string>
+    <string name="voice_consent">Звук обрабатывается на телефоне. После паузы текст автоматически отправляется провайдеру чата. При блокировке микрофон и озвучка остаются включёнными. Окружающие могут дать команду или услышать ответ.\n\nОстановить сеанс можно в уведомлении. Кнопка RU или EN завершит сеанс и снова откроет выбор языка и эту подсказку. Сеанс длится до часа и заканчивается после 10 минут бездействия.</string>
+    <string name="voice_stop">Выключить микрофон</string>
+    <string name="voice_loading">Подготовка голосовой модели…</string>
+    <string name="voice_download">Загрузка модели · %1$d%%</string>
+    <string name="voice_listening">Слушаю · RU</string>
+    <string name="voice_working">Работаю · Можно говорить</string>
+    <string name="voice_approval">Нужно подтверждение в чате</string>
+    <string name="voice_speaking">Читаю · Нажмите, чтобы снова говорить</string>
+    <string name="voice_skip">Пропустить ответ</string>
+    <string name="voice_mic_error">Проверьте доступ Zephyr к микрофону и закройте другие приложения записи. Нажмите микрофон ещё раз.</string>
+    <string name="voice_model_error">Не удалось загрузить модель. Проверьте доступ к GitHub и свободное место. Для повтора нажмите микрофон.</string>
+    <string name="voice_engine_error">Ошибка загрузки голосового движка. Установите сборку для arm64.</string>
+    <string name="voice_tts_error">Установите офлайн-голос для выбранного языка в настройках синтеза речи Android.</string>
+    <string name="voice_too_long">Команда длиннее 8000 символов. Микрофон выключен.</string>
+    <string name="bubble_listen">Слушаю</string>
+    <string name="bubble_speak">Читаю ответ</string>
+    <string name="bubble_work">Работаю</string>
+    <string name="bubble_approve">Нужен ответ</string>
+    <string name="bubble_load">Подготовка</string>
+    <string name="bubble_voice">Голосовой чат</string>
+    <string name="bubble_skip">Пропустить</string>
+    <string name="bubble_open">Открыть панель Zephyr</string>
+    <string name="voice_consent_russian">При первом запуске Zephyr скачает русские модели с GitHub (45 МБ). Пока выполняется задача, можно разговаривать. Чтобы поставить новую команду в очередь, начните с «После задачи». Для остановки скажите «Выключи микрофон».</string>
+    <string name="voice_consent_english">При первом выборе английского Zephyr скачает модель (57 МБ). Для ответов нужен английский офлайн-голос Android. Пока выполняется задача, можно разговаривать. Начните команду с «After the task», чтобы поставить её в очередь. Для остановки скажите «Turn off the microphone».</string>
+    <string name="voice_hide_hint">Больше не показывать</string>
+    <string name="voice_language_hint">Остановить сеанс и открыть выбор языка и подсказку</string>
+    <string name="voice_listening_en">Слушаю · EN</string>
+    <string name="voice_ru">RU</string>
+    <string name="voice_en">EN</string>
+    <string name="voice_russian">Русский</string>
+    <string name="voice_english">English</string>
+</resources>

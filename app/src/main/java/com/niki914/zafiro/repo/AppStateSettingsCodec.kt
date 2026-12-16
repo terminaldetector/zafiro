@@ -66,7 +66,7 @@ internal data class AppStateSettings(
     @SerialName("last_notified_update_version")
     val lastNotifiedUpdateVersion: String = "",
     @SerialName("voice_assistant_isolated_session")
-    val voiceAssistantIsolatedSession: Boolean = true,
+    val voiceAssistantIsolatedSession: Boolean = false,
     @SerialName("pinned_conversations")
     val pinnedConversations: List<PinnedConversation> = emptyList(),
     @SerialName("draft_text")

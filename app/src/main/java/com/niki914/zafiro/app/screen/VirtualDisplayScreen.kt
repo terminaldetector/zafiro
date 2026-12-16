@@ -78,11 +78,11 @@ internal class VirtualDisplayScreen(
         }
     }
 
-    override suspend fun snapshot(): ScreenSnapshot {
+    override suspend fun captureSnapshot(afterAction: Boolean): ScreenSnapshot {
         access.prepare(PhoneScreenAccess.Need.Control)?.let { denied ->
             throw ScreenTreeUnavailable(denied.message)
         }
-        return super.snapshot()
+        return super.captureSnapshot(afterAction)
     }
 
     override suspend fun image(): ImageFrame {

@@ -1,6 +1,7 @@
 // githooks:ignore-file file-token-limit
 package com.niki914.zafiro.app.ui
 
+import com.niki914.zafiro.app.trigger.LiveVoice
 import android.app.Activity
 import android.os.SystemClock
 import androidx.activity.compose.BackHandler
@@ -135,6 +136,13 @@ fun ZafiroApp(
         onPageEntered = { page -> Metrics.pageView(page.toTelemetryName()) },
     )
     val navigator = controller.navigator
+    val voiceShortcut by LiveVoice.shortcut.collectAsState()
+    LaunchedEffect(voiceShortcut) {
+        if (voiceShortcut) {
+            val home = controller.stack.indexOfLast { it.page == HomePage }
+            if (home >= 0 && home < controller.stack.lastIndex) navigator.popMultiple(controller.stack.lastIndex - home)
+        }
+    }
     val saveableStateHolder = rememberSaveableStateHolder()
 
     LaunchedEffect(controller.stack) {

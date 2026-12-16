@@ -58,14 +58,23 @@ internal class VirtualDisplayFrames private constructor(
         handler.post {
             if (released || paused == isPaused) return@post
             paused = isPaused
-            if (!isPaused) {
+            if (isPaused) {
+                fullFrame = null
+                previews.value = null
+                drain()
+            } else {
                 scheduleNext()
             }
         }
     }
 
     init {
-        reader.setOnImageAvailableListener({ scheduleNext() }, handler)
+        reader.setOnImageAvailableListener({ if (paused) drain() else scheduleNext() }, handler)
+    }
+
+    // Keep the producer moving even with no preview. Never convert background frames to bitmaps.
+    private fun drain() {
+        if (!released) runCatching { reader.acquireLatestImage()?.close() }
     }
 
     fun release() {

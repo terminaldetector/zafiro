@@ -24,9 +24,11 @@ open class A11yDisplayScreen(
     override val nodes: DisplayNodeTable = DisplayNodeTable(),
 ) : DisplayScreen {
 
-    override suspend fun snapshot(): ScreenSnapshot {
+    override suspend fun snapshot(): ScreenSnapshot = captureSnapshot(afterAction = false)
+
+    protected open suspend fun captureSnapshot(afterAction: Boolean): ScreenSnapshot {
         val version = nodes.mintVersion()
-        val flatNodes = port.readNodes(version)
+        val flatNodes = if (afterAction) port.readAfterAction(version) else port.readNodes(version)
         if (flatNodes.isEmpty()) {
             throw ScreenTreeUnavailable("No accessibility node tree available on screen '${id.value}'.")
         }
@@ -121,8 +123,7 @@ open class A11yDisplayScreen(
     private suspend fun statusToActResult(status: ActionStatus): ActResult {
         return when (status) {
             is ActionStatus.Done -> {
-                port.settle()
-                ActResult.Done(snapshot(), tabs = null)
+                ActResult.Done(captureSnapshot(afterAction = true), tabs = null)
             }
             is ActionStatus.Failed -> ActResult.Failed(status.code, null)
         }

@@ -87,6 +87,7 @@ fun FloatingBallMorphCard(
     onOpenDetail: () -> Unit = {},
     onCollapseFinished: () -> Unit = {},
     onBallAlphaChanged: (Float) -> Unit = {},
+    agentHeader: (@Composable () -> Unit)? = null,
 ) {
     val colors = MaterialTheme.colorScheme
     val cardBg = colors.primaryContainer
@@ -180,15 +181,24 @@ fun FloatingBallMorphCard(
                 0f
             }
 
-            FloatingBallPreviewSlot(
-                preview = preview,
-                approvalRequest = approvalRequest,
-                isApprovalPending = isApprovalPending,
-                slotHeight = textSlotHeight,
-                alpha = textAlpha,
-                contentColor = cardContentColor,
-                onOpenDetail = onOpenDetail,
-            )
+            if (agentHeader != null && !isApprovalPending) {
+                Box(
+                    Modifier.fillMaxWidth().height(textSlotHeight).clipToBounds()
+                        .graphicsLayer { alpha = textAlpha },
+                ) {
+                    if (textAlpha > 0f) agentHeader()
+                }
+            } else {
+                FloatingBallPreviewSlot(
+                    preview = preview,
+                    approvalRequest = approvalRequest,
+                    isApprovalPending = isApprovalPending,
+                    slotHeight = textSlotHeight,
+                    alpha = textAlpha,
+                    contentColor = cardContentColor,
+                    onOpenDetail = onOpenDetail,
+                )
+            }
 
             val offsets = FloatingBallGeometry.computeCardStackOffsets(dockSide, progress)
             val buttonsAlpha = if (progress > 0.15f) {

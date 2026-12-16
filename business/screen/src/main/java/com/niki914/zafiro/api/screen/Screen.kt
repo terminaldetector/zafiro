@@ -42,6 +42,11 @@ interface Screens {
         orientation: VirtualDisplayOrientation = VirtualDisplayOrientation.Portrait,
     ): OpenResult
 
+    suspend fun openWindow(owner: String, orientation: VirtualDisplayOrientation): OpenResult =
+        OpenResult.Unsupported(OpenKind.VirtualDisplay)
+
+    suspend fun nextWindow(owner: String) {}
+
     suspend fun close(id: ScreenId, callerConversationId: String? = null): CloseResult
 
     suspend fun closeForConversation(conversationId: String): CloseResult =

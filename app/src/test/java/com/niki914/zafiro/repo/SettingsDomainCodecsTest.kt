@@ -456,13 +456,13 @@ class SettingsDomainCodecsTest {
     }
 
     @Test
-    fun appStateVoiceAssistantIsolatedSessionDefaultsEnabledAndRoundTrips() {
-        assertTrue(AppStateSettingsCodec.parse("""{}""").voiceAssistantIsolatedSession)
+    fun appStateVoiceAssistantIsolatedSessionDefaultsDisabledAndRoundTrips() {
+        assertFalse(AppStateSettingsCodec.parse("""{}""").voiceAssistantIsolatedSession)
 
         val json =
-            AppStateSettingsCodec.encode(AppStateSettings(voiceAssistantIsolatedSession = false))
-        assertFalse(jsonObject(json)["voice_assistant_isolated_session"]!!.jsonPrimitive.boolean)
-        assertFalse(AppStateSettingsCodec.parse(json).voiceAssistantIsolatedSession)
+            AppStateSettingsCodec.encode(AppStateSettings(voiceAssistantIsolatedSession = true))
+        assertTrue(jsonObject(json)["voice_assistant_isolated_session"]!!.jsonPrimitive.boolean)
+        assertTrue(AppStateSettingsCodec.parse(json).voiceAssistantIsolatedSession)
     }
 
     @Test

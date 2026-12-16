@@ -1,0 +1,101 @@
+package com.niki914.zafiro.app.trigger
+
+import com.niki914.zafiro.api.Agent
+import com.niki914.zafiro.api.Approver
+import com.niki914.zafiro.api.TurnStart
+import com.niki914.zafiro.api.model.AgentState
+import com.niki914.zafiro.api.model.ApprovalDecision
+import com.niki914.zafiro.api.model.ApprovalRequest
+import com.niki914.zafiro.api.model.ContextUsage
+import com.niki914.zafiro.api.model.Conversation
+import com.niki914.zafiro.api.model.ConversationId
+import com.niki914.zafiro.api.model.ConversationTurn
+import com.niki914.zafiro.api.model.Draft
+import com.niki914.zafiro.api.model.TurnId
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.test.runTest
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Test
+
+class ParallelDialogueTest {
+    private class Running : Agent {
+        override val status = MutableStateFlow<AgentState>(AgentState.ToolRunning("screens", "App", "SECRET"))
+        override val conversation = MutableStateFlow(Conversation(ConversationId("chat"),
+            listOf(ConversationTurn(TurnId("t0"), "Check tickets"))))
+        override val contextUsage = MutableStateFlow<ContextUsage?>(null)
+        override val draft = MutableStateFlow(Draft("UNSENT"))
+        val saved = mutableListOf<Pair<String, String>>()
+        val prompts = mutableListOf<String>()
+        var partial = false
+        var fail = false
+        override fun voiceDialogue(prompt: String) = flow {
+            prompts += prompt
+            if (fail) error("Connection lost")
+            emit("Checking tickets.")
+            assertTrue(partial)
+            emit(" Please wait.")
+        }
+        override fun recordDialogue(question: String, answer: String) { saved += question to answer }
+        override fun stop() = error("unexpected stop")
+        override fun stream(): TurnStart = error("unexpected action")
+        override fun updateDraft(transform: (Draft) -> Draft) = error("draft changed")
+        override fun clearDraft() = error("draft lost")
+        override suspend fun load(id: ConversationId) = Unit
+        override fun discard() = Unit
+        override fun release() = Unit
+        override fun bindConfig(configId: String) = Unit
+        override fun addApprover(approver: Approver) = Unit
+        override fun removeApprover(approver: Approver) = Unit
+        override suspend fun decideApproval(request: ApprovalRequest) = ApprovalDecision.Abstain
+    }
+
+    @Test fun streamsAndSavesWhileToolStaysBusy() = runTest {
+        val agent = Running()
+        val speech = mutableListOf<String>()
+        val lane = ParallelDialogue(agent, true)
+        lane.reply("What is happening?", {}, { speech.add(it); agent.partial = true })
+        assertEquals(listOf("Checking tickets.", "Please wait."), speech)
+        assertTrue(agent.status.value is AgentState.ToolRunning)
+        assertEquals("Checking tickets. Please wait.", agent.saved.single().second)
+        lane.reply("And now?", {}, {})
+        assertTrue("What is happening?" in agent.prompts.last())
+        assertTrue("Check tickets" in agent.prompts.first())
+        assertFalse("SECRET" in agent.prompts.first())
+        assertFalse("UNSENT" in agent.prompts.first())
+    }
+
+    @Test fun localProgressUsesNoModelAndFailureCannotReplayAnAction() = runTest {
+        val agent = Running()
+        val lane = ParallelDialogue(agent, false)
+        lane.reply("Статус задачи?", {}, {})
+        assertTrue(agent.prompts.isEmpty())
+        assertTrue(agent.saved.single().second.contains("screens"))
+        agent.fail = true
+        lane.reply("Продолжай", {}, {})
+        assertEquals(1, agent.prompts.size)
+        assertTrue(agent.saved.last().second.contains("Не удалось"))
+    }
+
+    @Test fun englishAndRussianQueueCommandsAreExplicit() {
+        assertEquals("call me", deferredCommand("After the task, call me"))
+        assertEquals("напомни", deferredCommand("после задачи напомни"))
+        assertEquals("turn off the microphone", spokenCommand("Turn off the microphone."))
+        assertNull(deferredCommand("Сколько времени осталось?"))
+    }
+
+    @Test fun speakOnlyUsefulTextAndShortFirstChunk() {
+        assertEquals("Смотри отчёт", spokenText("**Смотри** [отчёт](https://example.org/) ```sudo stop```"))
+        val text = "Один два три. ".repeat(40).trim()
+        val chunks = speechSegments(text).toList()
+        assertTrue(chunks.first().length <= 76)
+        assertEquals(text, chunks.joinToString(" "))
+        val stream = SpokenStream()
+        assertTrue(stream.push("Подожди").isEmpty())
+        assertEquals(listOf("Подожди немного."), stream.push(" немного. Сейчас"))
+        assertEquals(listOf("Сейчас"), stream.push("", true))
+    }
+}

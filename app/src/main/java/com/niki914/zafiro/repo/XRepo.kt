@@ -96,7 +96,7 @@ object XRepo {
         keepScreenOnField.flow.value = true
         alwaysShowMessageActionsField.flow.value = true
         alwaysShowDetailedToolOutputField.flow.value = false
-        voiceAssistantIsolatedSessionField.flow.value = true
+        voiceAssistantIsolatedSessionField.flow.value = false
         floatingBallEnabledField.flow.value = false
         telemetryEnabledField.flow.value = true
         residentNotificationEnabledField.flow.value = false
@@ -443,7 +443,7 @@ object XRepo {
         alwaysShowDetailedToolOutputField.set(value)
 
     private val voiceAssistantIsolatedSessionField = ReactiveAppStateField(
-        default = true,
+        default = false,
         select = { voiceAssistantIsolatedSession },
         update = { copy(voiceAssistantIsolatedSession = it) },
     )

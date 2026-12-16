@@ -1,4 +1,6 @@
 import java.util.Properties
+import java.net.URI
+import java.security.MessageDigest
 
 plugins {
     id("com.android.application") version "9.1.1"
@@ -23,8 +25,8 @@ android {
         applicationId = providers.gradleProperty("zephyr.applicationId").get()
         minSdk = 26
         targetSdk = 34
-        versionName = "2.2.0"
-        versionCode = 26
+        versionName = "2.2.2"
+        versionCode = 28
         buildConfigField("String", "TELEMETRY_BASE_URL", "\"https://zafiro-telemetry.niki27687.workers.dev\"")
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
 
@@ -92,7 +94,30 @@ android {
     lint { checkReleaseBuilds = false }
 }
 
+// The upstream Android AAR is distributed via GitHub releases.
+val speechVersion = "1.12.39"
+val speechLibrary = layout.buildDirectory.file("local-speech/sherpa-onnx-$speechVersion.aar")
+val prepareSpeechLibrary by tasks.registering {
+    val source = "https://github.com/k2-fsa/sherpa-onnx/releases/download/v$speechVersion/sherpa-onnx-static-link-onnxruntime-$speechVersion.aar"
+    val checksum = "fc2264f9c1bd287ab3a645a8f4941581ba55b110db082f65ba1fe0b6028dc471"
+    inputs.property("checksum", checksum)
+    outputs.file(speechLibrary)
+    doLast {
+        val file = speechLibrary.get().asFile
+        fun verified(f: File) = f.isFile && MessageDigest.getInstance("SHA-256").digest(f.readBytes())
+            .joinToString("") { "%02x".format(it) } == checksum
+        if (!verified(file)) {
+            val tmp = temporaryDir.resolve("speech.aar")
+            URI(source).toURL().openStream().use { input -> tmp.outputStream().use { input.copyTo(it) } }
+            check(verified(tmp)) { "Speech library checksum mismatch" }
+            tmp.copyTo(file, overwrite = true)
+        }
+    }
+}
+
 dependencies {
+    implementation(files(speechLibrary).builtBy(prepareSpeechLibrary))
+    implementation("org.apache.commons:commons-compress:1.27.1")
     implementation(project(":agent-runtime"))
     implementation(project(":business:permission"))
     implementation(project(":libs:shizuku"))

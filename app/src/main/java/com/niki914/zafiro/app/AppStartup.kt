@@ -3,6 +3,9 @@ package com.niki914.zafiro.app
 import android.app.Application
 import com.niki914.logging.Logger
 import com.niki914.zafiro.api.McpService
+import com.niki914.zafiro.api.AgentManager
+import com.niki914.zafiro.api.model.isRunning
+import com.niki914.zafiro.runtime.service.AgentRuntimeService
 import com.niki914.zafiro.api.util.runCatchingCancellable
 import com.niki914.zafiro.app.conversation.ConversationRepo
 import com.niki914.zafiro.app.notification.ResidentNotificationManager
@@ -74,6 +77,17 @@ internal object AppStartup {
         observeMcpService()
         AgentWakeLockController.start(application, ioScope)
         PhonePointer.watch(ioScope)
+        ioScope.launch(Dispatchers.Main.immediate) {
+            var previous = emptySet<String>()
+            requireService<AgentManager>().activeStates.collect { states ->
+                val running = states.filterValues { it.isRunning }.keys
+                for (id in running - previous) {
+                    runCatching { AgentRuntimeService.retainForAgentTask(application, id) }
+                        .onFailure { Logger.w(APP_LOG_TAG, "Task foreground service unavailable", it) }
+                }
+                previous = running
+            }
+        }
         TurnNotificationManager.init(application)
     }
 

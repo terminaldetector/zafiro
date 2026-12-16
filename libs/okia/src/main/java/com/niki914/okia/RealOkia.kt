@@ -158,6 +158,13 @@ internal class RealOkia(
         turn.job.cancelAndJoin()
     }
 
+    override suspend fun appendDialogue(user: Message.User, answer: Message.Assistant): Boolean = mutex.withLock {
+        if (closed || activeTurn != null) return@withLock false
+        tree.appendAll(listOf(user, answer))
+        publish()
+        true
+    }
+
     override suspend fun append(message: Message): ConversationEntry = mutex.withLock {
         check(!closed) { "Okia is closed" }
         check(activeTurn == null) { "cannot append during active turn" }

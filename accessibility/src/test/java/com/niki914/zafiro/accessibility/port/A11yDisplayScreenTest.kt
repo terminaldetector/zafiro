@@ -1,3 +1,4 @@
+// 保护：屏幕操作仅在成功后返回新版本，过期节点不得执行。
 package com.niki914.zafiro.accessibility.port
 
 import com.niki914.zafiro.api.screen.ActResult
@@ -30,8 +31,7 @@ class A11yDisplayScreenTest {
 
         override suspend fun inject(action: PointerAction): ActionStatus = injectStatus
 
-        override suspend fun settle(timeoutMs: Long) {
-        }
+        override suspend fun readAfterAction(version: String): List<NodeInfo> = readNodes(version)
 
         override suspend fun readNodes(): List<NodeInfo> = readNodes("live")
 

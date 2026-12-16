@@ -1,0 +1,10 @@
+<resources>
+    <string name="window_next">Следующее окно</string>
+    <string name="watch_name">Фоновые задачи</string>
+    <string name="watch_stop_all">Остановить все</string>
+    <string name="watch_stop">Остановить</string>
+    <string name="watch_reminder">Напоминание</string>
+    <string name="watch_failed">Проверки остановлены. Проверьте источник и разрешения.</string>
+    <string name="watch_playing">Озвучиваю обновление</string>
+    <string name="voice_queue_full">Очередь занята. Повторите фразу через несколько секунд.</string>
+</resources>

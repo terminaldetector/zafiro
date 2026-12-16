@@ -59,7 +59,7 @@ class AgentSessionEngine {
     var conversationIdProvider: (() -> String?)? = null
     var agentControlProvider: (() -> AgentControl?)? = null
 
-    private var runtimeState: RuntimeState? = null
+    @Volatile private var runtimeState: RuntimeState? = null
 
     private val imageManager = ImageIngestionManager()
     private val toolSynchronizer = ToolRegistrySynchronizer(
@@ -269,6 +269,22 @@ class AgentSessionEngine {
                         "model=${snapshot.config.model}"
             )
         }
+    }
+
+    fun dialogue(prompt: String): Flow<String> {
+        val state = runtimeState ?: return kotlinx.coroutines.flow.emptyFlow()
+        return voiceDialogue(state.sessionProtocol ?: LlmProtocol.Default, state.snapshot.config, prompt)
+    }
+
+    suspend fun recordDialogue(id: String, question: String, answer: String): Boolean {
+        val session = okia ?: return false
+        if (session.conversation.value.id != id) return false
+        return session.appendDialogue(
+            Message.User(listOf(ContentBlock.Text(question))),
+            Message.Assistant(com.niki914.okia.message.AssistantMessage(
+                listOf(ContentBlock.Text(answer)), com.niki914.okia.message.StopReason.Stop,
+            )),
+        )
     }
 
     suspend fun snapshot(): LlmRuntimeSnapshot? = runtimeState?.snapshot

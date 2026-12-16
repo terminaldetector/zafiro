@@ -1,9 +1,11 @@
 package com.niki914.zafiro.app.ui.content
 
+import android.content.Intent
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import com.niki914.uikit.infra.component.settings.SettingsPageSpec
 import com.niki914.uikit.infra.component.settings.SettingsRowAction
@@ -13,11 +15,13 @@ import com.niki914.uikit.infra.component.settings.SettingsSectionSpec
 import com.niki914.uikit.infra.component.settings.SettingsSpecPageContent
 import com.niki914.uikit.infra.nav.pageViewModel
 import com.niki914.zafiro.app.R
+import com.niki914.zafiro.app.trigger.VoiceTaskActivity
 import com.niki914.zafiro.app.ui.model.GeneralSettingsIntent
 import com.niki914.zafiro.app.ui.model.GeneralSettingsViewModel
 import com.niki914.zafiro.app.ui.nav.FloatingBallSettingsPage
 import com.niki914.zafiro.app.ui.nav.ZafiroPage
 
+private const val VOICE_TASK_ROW_ID = "general.voice_task"
 private const val FLOATING_BALL_NAV_ROW_ID = "general.floating_ball_nav"
 private const val RESIDENT_NOTIFICATION_ROW_ID = "general.resident_notification"
 private const val TURN_NOTIFICATION_ROW_ID = "general.turn_notification"
@@ -34,6 +38,7 @@ fun GeneralSettingsContent(
     onPush: (ZafiroPage) -> Unit = {},
 ) {
     val uiState by viewModel.uiStateFlow.collectAsState()
+    val context = LocalContext.current
 
     LaunchedEffect(Unit) {
         viewModel.sendIntent(GeneralSettingsIntent.Load)
@@ -46,6 +51,11 @@ fun GeneralSettingsContent(
                 title = stringResource(R.string.ui_settings_general_group_floating_notification),
                 layout = SettingsSectionLayout.GroupedCard,
                 rows = listOf(
+                    SettingsRowSpec.Navigation(
+                        id = VOICE_TASK_ROW_ID,
+                        title = stringResource(R.string.voice_task_title),
+                        summary = stringResource(R.string.voice_task_open_summary),
+                    ),
                     SettingsRowSpec.Navigation(
                         id = FLOATING_BALL_NAV_ROW_ID,
                         title = stringResource(R.string.ui_settings_general_floating_ball),
@@ -102,6 +112,7 @@ fun GeneralSettingsContent(
             when (action) {
                 is SettingsRowAction.Navigate ->
                     when (action.id) {
+                        VOICE_TASK_ROW_ID -> context.startActivity(Intent(context, VoiceTaskActivity::class.java))
                         FLOATING_BALL_NAV_ROW_ID -> onPush(FloatingBallSettingsPage)
                     }
 

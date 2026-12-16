@@ -257,6 +257,9 @@ class HomeChatViewModel internal constructor(
                 refreshSlashSuggestions()
             }
 
+            HomeChatIntent.NextWindow -> {
+                currentState.currentConversationId?.let { findService<Screens>()?.nextWindow(it) }
+            }
             HomeChatIntent.OpenVirtualDisplay -> handleOpenVirtualDisplay()
 
             HomeChatIntent.RequestTerminateVirtualDisplay -> {
@@ -295,6 +298,8 @@ class HomeChatViewModel internal constructor(
                             copy(
                                 virtualDisplay = HomeVirtualDisplayUiState(
                                     stage = uiStage,
+                                    windowNumber = fg.windowNumber,
+                                    windowCount = fg.windowCount,
                                     isOverlayExpanded = expanded,
                                 ),
                             )

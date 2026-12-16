@@ -148,14 +148,14 @@ class GeneralSettingsViewModelTest {
     fun toggleVoiceAssistantIsolatedSession_updatesStateAndRepo() = runTest {
         val viewModel = GeneralSettingsViewModel()
 
-        assertTrue(viewModel.uiStateFlow.value.voiceAssistantIsolatedSession)
-        assertTrue(XRepo.voiceAssistantIsolatedSession())
-
-        viewModel.sendIntent(GeneralSettingsIntent.ToggleVoiceAssistantIsolatedSession(false))
-        advanceUntilIdle()
-
         assertFalse(viewModel.uiStateFlow.value.voiceAssistantIsolatedSession)
         assertFalse(XRepo.voiceAssistantIsolatedSession())
+
+        viewModel.sendIntent(GeneralSettingsIntent.ToggleVoiceAssistantIsolatedSession(true))
+        advanceUntilIdle()
+
+        assertTrue(viewModel.uiStateFlow.value.voiceAssistantIsolatedSession)
+        assertTrue(XRepo.voiceAssistantIsolatedSession())
     }
 
     private class FakePermissionManager(

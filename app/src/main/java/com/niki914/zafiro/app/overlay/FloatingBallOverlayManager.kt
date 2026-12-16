@@ -35,7 +35,6 @@ import com.niki914.zafiro.app.MainActivity
 import com.niki914.zafiro.app.ui.model.ThemeController
 import com.niki914.zafiro.app.ui.model.ToolPresentation
 import com.niki914.zafiro.remoteview.floatingball.DockSide
-import com.niki914.zafiro.remoteview.floatingball.FloatingBallCollapsedBall
 import com.niki914.zafiro.remoteview.floatingball.FloatingBallDetailMorphCard
 import com.niki914.zafiro.remoteview.floatingball.FloatingBallEffect
 import com.niki914.zafiro.remoteview.floatingball.FloatingBallIntent
@@ -61,6 +60,7 @@ object FloatingBallOverlayManager {
     private val mainHandler = Handler(Looper.getMainLooper())
 
     private var windowManager: WindowManager? = null
+    private var line: FloatingTextLine? = null
     private var ballRootView: FloatingBallTouchLayout? = null
     private var cardRootView: FloatingCardTouchLayout? = null
     private var detailRootView: View? = null
@@ -314,7 +314,9 @@ object FloatingBallOverlayManager {
                         themeStyle = themePrefs.themeStyle,
                         uiStyleLookup = ThemeController.uiStyleLookup(),
                     ) {
-                        FloatingBallCollapsedBall(
+                        val agent by vmInstance.uiStateFlow.collectAsState()
+                        AgentBubble(
+                            agent = agent,
                             onClick = {
                                 Metrics.featureUse("floating_ball")
                                 vmInstance.sendIntent(FloatingBallIntent.RequestExpand)
@@ -388,6 +390,11 @@ object FloatingBallOverlayManager {
                             approvalRequest = uiState.approvalRequest,
                             isApprovalPending = uiState.isApprovalPending,
                             isStopEnabled = uiState.isStopEnabled,
+                            agentHeader = {
+                                AgentHeader(uiState) {
+                                    vmInstance.sendIntent(FloatingBallIntent.RequestCollapse())
+                                }
+                            },
                             onBallClick = {},
                             onMinimize = {
                                 vmInstance.sendIntent(FloatingBallIntent.RequestCollapse())
@@ -429,7 +436,11 @@ object FloatingBallOverlayManager {
             try {
                 wm.addView(ballLayout, ballLp)
                 wm.addView(cardLayout, cardLp)
-                Logger.i(TAG, "FloatingBall 2 windows added to WindowManager (ball, card)")
+                findService<com.niki914.zafiro.api.AgentManager>()?.let { manager ->
+                    val caption = FloatingTextLine(appContext, wm, ballLayout, manager)
+                    line = caption
+                    caption.attach(owner, vmInstance)
+                }
             } catch (e: Exception) {
                 Logger.e(TAG, "Failed to add FloatingBall windows", e)
                 dismiss()
@@ -448,6 +459,8 @@ object FloatingBallOverlayManager {
             removeDetailWindow()
 
             val wm = windowManager
+            runCatching { line?.detach() }
+            line = null
 
             ballRootView?.let {
                 try {

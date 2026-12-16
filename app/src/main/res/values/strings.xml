@@ -543,8 +543,8 @@
     <string name="ui_settings_general_group_appearance">外观与语言</string>
     <string name="ui_settings_general_group_floating_notification">悬浮与通知</string>
     <string name="ui_settings_general_group_conversation">对话与交互</string>
-    <string name="ui_settings_general_floating_ball">悬浮球</string>
-    <string name="ui_settings_general_floating_ball_summary">后台运行时展示 Agent 状态与快捷操作</string>
+    <string name="ui_settings_general_floating_ball">智能体悬浮窗</string>
+    <string name="ui_settings_general_floating_ball_summary">在其他应用上方查看状态、语音和任务控制</string>
     <string name="ui_settings_general_floating_ball_auto_expand">悬浮球自动展开</string>
     <string name="ui_settings_general_floating_ball_auto_expand_summary">回答结束或需要授权时自动展开悬浮球</string>
     <string name="ui_settings_floating_ball_enable">启用悬浮球</string>

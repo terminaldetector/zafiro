@@ -116,3 +116,6 @@
     java.lang.Object writeReplace();
     java.lang.Object readResolve();
 }
+
+# Native sherpa-onnx resolves config fields and result constructors by name.
+-keep class com.k2fsa.sherpa.onnx.** { *; }

@@ -12,6 +12,7 @@ import com.niki914.zafiro.accessibility.driver.AccessibilityDriver
 import com.niki914.zafiro.accessibility.driver.SystemAccessibilityDriver
 import com.niki914.zafiro.accessibility.shell.ShellPointerDriver
 import com.niki914.zafiro.accessibility.tree.DisplayNodeExtractor
+import com.niki914.zafiro.accessibility.tree.ExtractedScreenTree
 import com.niki914.zafiro.api.screen.ActionStatus
 import com.niki914.zafiro.api.screen.DisplayPort
 import com.niki914.zafiro.api.screen.ImageFrame
@@ -56,88 +57,77 @@ open class A11yDisplayPort(
     override suspend fun readNodes(): List<NodeInfo> = readNodes(version = "live")
 
     open suspend fun readNodes(version: String): List<NodeInfo> {
-        var root = driver.getActiveWindowRoot(displayId)
-        if (root == null) {
-            // WHY: window transitions transiently return null root while reattaching.
-            for (i in 1..3) {
-                delay(50L)
-                root = driver.getActiveWindowRoot(displayId)
-                if (root != null) break
-            }
+        repeat(4) { attempt ->
+            if (attempt > 0) delay(50L)
+            sample(version)?.let { return publish(it) }
         }
-        if (root == null) {
-            Logger.w(TAG, "readNodes: No active window root on displayId=$displayId")
-            recycleOldNodes()
-            lastYamlSnapshot = ""
-            return emptyList()
-        }
-
-        val (width, height) = driver.getDisplayMetrics(displayId)
-        val appPkg = root.packageName?.toString().orEmpty()
-
-        val extracted = DisplayNodeExtractor.extract(
-            root = root,
-            screenWidth = width,
-            screenHeight = height,
-            appPackage = appPkg,
-            version = version,
-        )
-
         recycleOldNodes()
-        rawNodeCache.putAll(extracted.rawNodeMap)
-        lastYamlSnapshot = extracted.yaml
-
-        return extracted.flatNodes
+        lastYamlSnapshot = ""
+        return emptyList()
     }
 
-    open suspend fun settle(timeoutMs: Long = DEFAULT_SETTLE_TIMEOUT_MS) {
-        val startTime = uptime()
-        val initialDwell = minOf(INITIAL_DWELL_MS, timeoutMs)
-        if (initialDwell > 0) {
-            delay(initialDwell)
-        }
-
-        var previousHash: Int? = computeTreeHash()
-        var previousSampleTime = uptime()
-
-        while (true) {
-            val now = uptime()
-            if (now - startTime >= timeoutMs) {
-                Logger.d(TAG, "settle reached timeout (${timeoutMs}ms) on displayId=$displayId")
-                break
-            }
-            delay(SETTLE_SAMPLE_INTERVAL_MS)
-            val currentHash = computeTreeHash()
-            val sampleTime = uptime()
-            val lastEventTime = driver.getLastUiEventTime(displayId)
-
-            if (currentHash != null && currentHash == previousHash &&
-                lastEventTime <= previousSampleTime &&
-                sampleTime - lastEventTime >= EVENT_QUIET_PERIOD_MS
-            ) {
-                Logger.d(TAG, "settle achieved on displayId=$displayId in ${sampleTime - startTime}ms")
-                break
-            }
-
-            previousHash = currentHash
-            previousSampleTime = sampleTime
-        }
+    private fun publish(tree: ExtractedScreenTree): List<NodeInfo> {
+        recycleOldNodes()
+        rawNodeCache.putAll(tree.rawNodeMap)
+        lastYamlSnapshot = tree.yaml
+        return tree.flatNodes
     }
 
-    protected open fun computeTreeHash(): Int? {
+    protected open fun sample(version: String): ExtractedScreenTree? {
         val root = driver.getActiveWindowRoot(displayId) ?: return null
         val (width, height) = driver.getDisplayMetrics(displayId)
-        val appPkg = root.packageName?.toString().orEmpty()
-        val extracted = DisplayNodeExtractor.extract(
-            root = root,
-            screenWidth = width,
-            screenHeight = height,
-            appPackage = appPkg,
-            version = "settle",
-        )
-        val hash = extracted.flatNodes.hashCode()
-        recycleNodes(extracted.rawNodeMap.values)
-        return hash
+        return DisplayNodeExtractor.extract(root, width, height, root.packageName?.toString().orEmpty(), version)
+    }
+
+    // Keep the interactive snapshot and its action tokens intact while a watch is sampling.
+    fun observeLabels(packageName: String): List<String>? {
+        val tree = sample("watch") ?: return null
+        try {
+            if (tree.appPackage != packageName) return null
+            return tree.flatNodes.mapNotNull { node ->
+                val raw = tree.rawNodeMap[node.index] ?: return@mapNotNull null
+                if (node.isEditable || raw.isPassword || !raw.isVisibleToUser) return@mapNotNull null
+                node.text.ifBlank { node.contentDesc }.takeIf { it.isNotBlank() }
+            }
+        } finally {
+            recycleNodes(tree.rawNodeMap.values)
+        }
+    }
+
+    // Hold only immutable nodes between probes. The last matching sample becomes the action result.
+    open suspend fun readAfterAction(version: String): List<NodeInfo> {
+        val start = uptime()
+        val deadline = start + DEFAULT_SETTLE_TIMEOUT_MS
+        delay(100L)
+        if (driver.getLastUiEventTime(displayId) < start) delay(100L)
+        var previousRoot: NodeInfo? = null
+        var previousPackage: String? = null
+        var previousTime = start
+        while (uptime() < deadline) {
+            val now = uptime()
+            val event = driver.getLastUiEventTime(displayId)
+            // Avoid walking large lists while scroll events continue.
+            val wait = event + EVENT_QUIET_PERIOD_MS - SETTLE_SAMPLE_INTERVAL_MS - now
+            if (wait > 0 && event >= start) {
+                delay(minOf(wait, (deadline - now).coerceAtLeast(1L)))
+                continue
+            }
+            val tree = sample(version)
+            val lastEvent = driver.getLastUiEventTime(displayId)
+            if (tree != null) {
+                if (previousPackage == tree.appPackage && previousRoot == tree.root &&
+                    lastEvent <= previousTime && (lastEvent < start || uptime() - lastEvent >= EVENT_QUIET_PERIOD_MS)
+                ) {
+                    return publish(tree)
+                }
+                recycleNodes(tree.rawNodeMap.values)
+            }
+            previousRoot = tree?.root
+            previousPackage = tree?.appPackage
+            previousTime = now
+            delay(SETTLE_SAMPLE_INTERVAL_MS)
+        }
+        return readNodes(version)
     }
 
     private fun recycleNodes(nodes: Collection<AccessibilityNodeInfo>) {
@@ -149,7 +139,7 @@ open class A11yDisplayPort(
         }
     }
 
-    private fun uptime(): Long = tryOrNull { SystemClock.elapsedRealtime() } ?: System.currentTimeMillis()
+    protected open fun uptime(): Long = SystemClock.elapsedRealtime().takeIf { it > 0 } ?: System.nanoTime() / 1_000_000L
 
     override suspend fun frame(): ImageFrame {
         val bitmap = driver.takeScreenshot(displayId)
@@ -342,9 +332,8 @@ open class A11yDisplayPort(
     companion object {
         private const val TAG = "niki914_zafiro_A11yDisplayPort"
         const val DEFAULT_SETTLE_TIMEOUT_MS = 2_000L
-        const val INITIAL_DWELL_MS = 200L
         const val SETTLE_SAMPLE_INTERVAL_MS = 50L
-        const val EVENT_QUIET_PERIOD_MS = 300L
+        const val EVENT_QUIET_PERIOD_MS = 180L
 
         // WHY: AOSP routes global keys to DEFAULT_DISPLAY or whole-device hardware, so virtual displays fast-fail them to avoid disrupting the main screen.
         // WHY: HOME=3, APP_SWITCH=187, RECENT_APPS=312, NOTIFICATION=83, QUICK_SETTINGS=84, POWER=26, SLEEP=223, WAKEUP=224, SOFT_SLEEP=276, ASSIST=219, VOICE_ASSIST=231, VOLUME=24/25/164.

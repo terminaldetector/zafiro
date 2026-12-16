@@ -1,233 +1,85 @@
-<div align="right">
+![Zephyr для Android](docs/zephyr.svg)
 
-[中文](README_CN.md) | [Release](https://github.com/terminaldetector/zafiro/releases/latest)
+# Zephyr для Android
 
-</div>
+Говори с агентом, пока он работает в приложениях. Задай вопрос о ходе работы, переключись на текст или попроси озвучить изменение статуса. Всё остаётся в одном чате.
 
-<p align="center">
-  <img src="https://github.com/niki914/zafiro/blob/main/res/brand/zafiro_social_preview_with_g2.png?raw=true" alt="zafiro"/>
-</p>
+**[Скачать подписанный APK для ARM64](https://github.com/terminaldetector/zafiro/releases/latest/download/Zephyr-2.2.2-arm64-v8a.apk)** · [Все релизы](https://github.com/terminaldetector/zafiro/releases) · [Сообщить об ошибке](https://github.com/terminaldetector/zafiro/issues)
 
-<p align="center">
-  <a href="https://github.com/terminaldetector/zafiro/releases/latest">
-    <img src="https://img.shields.io/github/v/release/niki914/zafiro?color=a1168e&include_prereleases&logo=github&style=for-the-badge&labelColor=700f63" alt="release"/>
-  </a>
-  <a href="https://github.com/terminaldetector/zafiro/releases">
-    <img src="https://img.shields.io/github/downloads/niki914/zafiro/total?color=ff9500&style=for-the-badge&logo=github&labelColor=a6660d" alt="downloads"/>
-  </a>
-  <a href="https://github.com/terminaldetector/zafiro/stargazers">
-    <img src="https://img.shields.io/github/stars/niki914/zafiro?color=ffff00&style=for-the-badge&labelColor=a1a116&logo=github" alt="stars"/>
-  </a>
-  <a href="https://deepwiki.com/niki914/zafiro">
-    <img src="https://img.shields.io/badge/Ask-DeepWiki-2563EB?style=for-the-badge&logo=data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAyNCAyNCIgZmlsbD0id2hpdGUiPjxwYXRoIGQ9Ik0xMiAyQzYuNDggMiAyIDYuNDggMiAxMnM0LjQ4IDEwIDEwIDEwIDEwLTQuNDggMTAtMTBTMTcuNTIgMiAxMiAyem0xIDE3aC0ydi0yaDJ2MnptMi4wNy03Ljc1bC0uOS45MkMxMy40NSAxMi45IDEzIDEzLjUgMTMgMTV2MWgtMnYtMWMwLTEuMS40NS0yLjEgMS4wNy0yLjczbDEuMi0xLjJjLjM3LS4zNi41OS0uODYuNTktMS40MSA0IDAtMS43OS0xLjc5LTQuMTRzLTMuOTUgMS41MS00LjA4IDMuNTloLTEuOTRDNS4yIDcgOC4yNCA1IDEyIDVzNi45OCAyLjggNyA2YzAgMS4xMy0uNDUgMi4xNi0xLjkzIDMuMjV6Ii8+PC9zdmc+&labelColor=1d4ed8" alt="Ask DeepWiki"/>
-  </a>
-  <br/>
-  <img src="https://img.shields.io/badge/Kotlin-113.9k-a503fc?logo=kotlin&logoColor=white&style=for-the-badge&labelColor=6b02a3" alt="kotlin lines"/>
-  <a href="https://app.codacy.com/gh/niki914/zafiro/dashboard?utm_source=gh&utm_medium=referral&utm_content=&utm_campaign=Badge_grade">
-    <img src="https://img.shields.io/badge/Codacy-Grade%20A-50f270?style=for-the-badge&logo=codacy&logoColor=white&labelColor=07ab4e" alt="Codacy"/>
-  </a>
-</p>
+Zephyr — независимый форк [Zafiro](https://github.com/niki914/zafiro) с отдельным пакетом `com.terminaldetector.zephyr` и собственным ключом подписи. Приложение устанавливается рядом с Zafiro. Версию 2.2.2 можно поставить поверх Zephyr 2.2.1 с той же подписью. Чтобы сохранить данные, не удаляй предыдущую версию перед обновлением.
 
-## What is Zephyr?
+## Первый запуск
 
-Zephyr is an intelligent [BYOK](https://www.ibm.com/think/topics/byok) Agent with elegant UI design, running on Android.
+1. Установи APK из **Assets** на устройстве с Android 8.0 или новее и процессором ARM64.
+2. Выбери провайдера, введи адрес API, ключ и точный идентификатор модели. Проверь соединение. Для работы в приложениях нужна модель с поддержкой инструментов. Для анализа снимков экрана также нужна поддержка изображений.
+3. Нажми микрофон в чате, выбери **RU** или **EN** и разреши запись звука. При первом запуске загружаются модели выбранного языка. Галочка **Больше не показывать** скрывает подсказку после успешного запуска. Кнопка **RU / EN** возвращает выбор языка.
+4. Для работы поверх других приложений включи **Общие настройки → Панель агента** и разреши отображение поверх окон. Кнопку можно перетащить к краю экрана. Нажми на строку рядом с ней, чтобы написать в текущий чат.
 
-Zephyr is more than just a chatbot—it can perform tasks across apps through Phone-Use, with full support for Skills, MCP, and memory. It can also run Shell and Python 3 natively and wrap tools on its own to perform tasks such as web search and file downloads, or connect to a remote dev machine via SSH.
+## Разговор во время работы
 
-### Background and voice workflows
+| Скажи или сделай | Что произойдёт |
+| --- | --- |
+| «Статус задачи» | Zephyr назовёт текущий этап без обращения к модели. |
+| «Сколько задач?» | Услышишь число активных задач и наблюдений в этом чате. |
+| Задай вопрос во время выполнения | Отдельный поток отвечает через провайдера чата. Основная задача продолжает работу. |
+| Начни говорить поверх ответа | Zephyr попробует распознать перебивание и остановить озвучку. Если мешает эхо, скажи «Подожди» или нажми кнопку пропуска. |
+| «После задачи проверь почту» | Команда встанет в очередь текущего голосового сеанса. |
+| «Останови задачу» | Остановится текущий ход агента. |
+| «Выключи микрофон» | Завершится голосовой сеанс. Запущенные задачи останутся активными. |
 
-Zephyr runs authorized app sessions on a conversation-owned virtual display. The user can open its preview when needed. Accessibility reads and requested screenshots use that display even when Zephyr is in the background. An app must be running on the virtual display before Zephyr can read it. Apps already active on the main display can reject the launch.
+Для параллельной беседы провайдер должен принимать одновременные запросы. Диалог получает краткий контекст работы, расходует токены и не вызывает инструменты. Во время выполнения реплики видны в голосовой панели. После завершения основного хода они добавляются в историю этой же ветки.
 
-Voice requests from supported Android assistants enter the resident agent service. The notification provides a stop control and approval prompts. For app workflows, the agent can search the accessibility tree, request a bounded snapshot with `max_chars`, or take a screenshot on demand. Long conversations use the runtime's context compaction.
+Микрофон запускается из открытого приложения и может продолжать работу после блокировки экрана. Сеанс заканчивается при смене чата, после десяти минут простоя или через час. Пауза останавливает запись. Для продолжения нажми ▶ в чате или кнопку в уведомлении. Учитывай, что окружающие могут слышать ответы и отдавать голосовые команды.
 
-### Demo
+## Фоновые наблюдения
 
-https://github.com/user-attachments/assets/4e8ca8cd-87db-4c41-9804-42c254d71ea7
+Встроенный инструмент [watch](app/src/main/assets/skills/background-tasks/SKILL.md) использует готовые сценарии. Модель задаёт условие один раз. Дальше Zephyr проверяет источник локально, без генерации скрипта и отдельного запроса к модели на каждом шаге.
 
-<p align="middle">
-  <img src="https://github.com/niki914/zafiro/blob/main/res/screenshots/1.png?raw=true" width="13%" />
-  <img src="https://github.com/niki914/zafiro/blob/main/res/screenshots/2.png?raw=true" width="13%" />
-  <img src="https://github.com/niki914/zafiro/blob/main/res/screenshots/3.png?raw=true" width="13%" />
-  <img src="https://github.com/niki914/zafiro/blob/main/res/screenshots/4.png?raw=true" width="13%" />
-  <img src="https://github.com/niki914/zafiro/blob/main/res/screenshots/5.png?raw=true" width="13%" />
-  <img src="https://github.com/niki914/zafiro/blob/main/res/screenshots/6.png?raw=true" width="13%" />
-  <img src="https://github.com/niki914/zafiro/blob/main/res/screenshots/7.png?raw=true" width="13%" />
-</p>
+| Источник | Пример запроса |
+| --- | --- |
+| RSS или Atom | «Два часа следи за этой лентой и читай вслух только новые заголовки про поезда». Добавь ссылку. |
+| JSON | «Проверяй поле `request.status` по этому адресу раз в минуту и сообщи, когда появится `ready`». |
+| Виртуальное окно | «Следи за строкой “Заказ 724” в этом окне. Озвучивай изменения». |
+| Таймер | «Через 15 минут напомни вслух проверить духовку». |
 
-## Installation
+Первая проверка задаёт исходное состояние. Уведомления появляются при изменениях. Попроси показать список наблюдений, включить озвучку или остановить одно из них. Кнопка в постоянном уведомлении останавливает все наблюдения. Явно запрошенные голосовые обновления могут звучать и после выключения микрофона.
 
-[Download here](https://github.com/terminaldetector/zafiro/releases/latest) or [build from source](#build-from-source)
+- До восьми наблюдений одновременно. Интервал от 15 секунд до часа. Срок до 24 часов.
+- Сетевые источники требуют публичного HTTPS-адреса без авторизации, перенаправлений и явного прокси. Размер ответа ограничен 512 КиБ.
+- Три последовательные ошибки останавливают проверку. Android может задержать опрос при энергосбережении. Задачи хранятся в памяти до остановки службы.
 
-## Core Capabilities
+## Работа в приложениях
 
-### Agent System
+Для [управления приложениями](app/src/main/assets/skills/phone-use/SKILL.md) включи службу специальных возможностей Zephyr. Для виртуальных экранов нужен Shizuku. В одном чате можно открыть до трёх виртуальных окон. Нажатие на счётчик окон переключает предпросмотр.
 
-- **Out-of-the-Box** - built-in BYOK support for OpenAI, Anthropic, Google Gemini, DeepSeek, OpenRouter, etc.
-- **Extend as Needed** - full support for Skills, MCP, memory and a workspace — extend it your way
-- **CodeMode** - advanced progressive tool discovery on demand and chained tool calls, at lower cost
-- **Safety & Privacy** - sensitive data masking and per-command safety checks
-- **Agentic** - inspect context window usage, rewind, fork, "/" recommendations and more
-- **Local-first** - keep your sessions local with safe backup & restore
-- **Expose as MCP** - expose Zephyr as an MCP server to your coding agents
+Zephyr видит доступный интерфейс приложений в своих виртуальных окнах, даже когда предпросмотр свёрнут. Обычное свёрнутое приложение на основном экране может быть недоступно. Часть приложений запрещает запуск на дополнительном дисплее. Для действий на заблокированном основном экране потребуется разблокировка пользователем.
 
-### Phone-Use
+В форке также есть каталог провайдеров и шлюзов, включая OpenRouter и Token Harbor, локальные MCP-серверы, игровой режим и проверка сайтов через Android WebView или GeckoView. Для отдельного сетевого маршрута требуется дополнительный модуль [Zephyr Direct](direct-browser) и поддержка исключений в VPN-клиенте. В релиз входит только основной клиент.
 
-- **Screen Interaction** - open apps, pick music, order food — all done for you, in the background
-- **Virtual Display ([Shizuku](https://github.com/rikkaapps/shizuku) required)** - tasks run silently in the background while your foreground stays untouched
-- **Stability** - leverages a11y trees, screenshots and many other ways to get the job done
+## Данные и голосовые модели
 
-### Tooling
+Звук распознаётся на телефоне. Текст обращений, контекст диалога и запрошенные агентом данные приложений могут передаваться выбранному провайдеру. Выдавай разрешения только для нужных сценариев. Перед первой работой с закрытыми данными проверь настройки провайдера и телеметрии.
 
-- **Shell & SSH** - run shell commands and connect to a machine like [Termux](https://github.com/termux/termux-app)
-- **Dynamic Hooks (Root required)** - write Xposed code for your apps to easily remove ads and customize as needed
-- **Python** - run Python 3 natively on your device
-- **Quick text actions** - let Zephyr handle tasks for you in just one click
-- **Android** - send notifications, launch apps, and open URLs smoothly
-- **Extendable tool set** - web search, web page reading, and more tools built by Py-Meta-Tool
+| Язык | Распознавание | Озвучка |
+| --- | --- | --- |
+| Русский | [Zipformer от Alpha Cephei](https://huggingface.co/alphacep/vosk-model-small-streaming-ru), 24 МБ | [Piper Denis](https://huggingface.co/rhasspy/piper-voices/tree/main/ru/ru_RU/denis/medium), 21 МБ, с резервным голосом Android |
+| Английский | [Kroko ASR от Banafo](https://huggingface.co/Banafo/Kroko-ASR), 57 МБ | Установленный английский офлайн-голос Android |
 
-### Modern UI Design Language
+Модели скачиваются из [релизов sherpa-onnx](https://github.com/k2-fsa/sherpa-onnx/releases) с проверкой SHA-256. Для общественных моделей Kroko автор указывает CC BY-SA. Условия использования моделей определяют их авторы.
 
-- **[Material 3 Expressive](https://m3.material.io/) & Apple Liquid Glass** - your customized UI
-- **Multilingual Support** - English, 中文, 日本語, Español, Русский and RTL languages
-- **Background Interaction** - sleek floating bubble and notification tray UI to follow up on every task
+## Сборка из исходников
 
-### Voice Assistant Takeover (Root required)
-
-Through the [LSPosed](https://github.com/lsposed/lsposed) framework, Zephyr can take over your system voice assistant — wake Breeno or XiaoAi, and Zephyr answers the questions.
-
-Flexible settings let you decide when to invoke Zephyr and when to fall back to your default assistant.
-
-<details>
-<summary>Demos</summary>
-
-<table align="center" width="100%">
-  <tr>
-    <th width="50%" align="center">Breeno</th>
-    <th width="50%" align="center">XiaoAi</th>
-  </tr>
-  <tr>
-    <td width="50%" align="center"><img src="https://github.com/niki914/zafiro/blob/main/res/takeover/breeno__termux.gif?raw=true" alt="ColorOS Breeno voice assistant takeover demo" width="80%" /></td>
-    <td width="50%" align="center"><img src="https://github.com/niki914/zafiro/blob/main/res/takeover/hyper__intro.gif?raw=true" alt="HyperOS XiaoAi voice assistant takeover demo" width="80%" /></td>
-  </tr>
-</table>
-
-</details>
-
-## Community
-
-- [Telegram](https://t.me/+ZPX2xtSl6RwyZGNl) — discuss, ask questions, give feedback
-- [GitHub Issues](https://github.com/terminaldetector/zafiro/issues) — report bugs or request features
-
-When reporting an issue, please include as much detail as possible: phone model and Android version, system voice assistant and its version, Zephyr version, steps to reproduce, and screenshots or screen recordings.
-
-## Sponsorship
-
-We welcome sponsorships through the following channels:
-
-- [Afdian](https://afdian.com/a/niki914)
-
-## Tech Stack
-
-| Category         | Technology                                                                   |
-|------------|----------------------------------------------------------------------|
-| Language         | [Kotlin](https://kotlinlang.org/)                                    |
-| UI Framework      | [Jetpack Compose](https://developer.android.com/jetpack/compose)     |
-| Design Language       | [Material Design 3 Expressive](https://m3.material.io/)              |
-| Liquid Glass       | [Android Liquid Glass](https://github.com/Kyant0/AndroidLiquidGlass) |
-| Agent Runtime  | [Okia](https://github.com/niki914/okia)                              |
-| Python Runtime | [Chaquopy](https://chaquo.com/chaquopy/)                             |
-| System Takeover       | [LSPosed](https://github.com/lsposed/lsposed) + [Xposed API](https://api.xposed.info/reference/packages.html)           |
-| Terminal / SSH   | [libterm](https://github.com/niki914/libterm)                        |
-| G2 Rounded Corners | [Capsule](https://github.com/Kyant0/Capsule)                         |
-
-## Site checks and direct routing
-
-Open **Settings → Site check** in Zephyr and choose Chromium (Android WebView) or Firefox (GeckoView). To open an HTTPS site using a separate direct route, build and install both apps with the same signing key:
+Понадобятся JDK 17, Python 3.11 и Android SDK с платформами 36 и 37 и соответствующими Build Tools.
 
 ```bash
-./gradlew :app:assembleDebug :direct-browser:assembleDebug
+git clone https://github.com/terminaldetector/zafiro.git
+cd zafiro
+./gradlew :app:assembleDebug
+./gradlew :app:assembleRelease -x :app:adbForward
 ```
 
-In your VPN app, exclude only **Zephyr Direct** (`com.terminaldetector.zephyr.direct`) from the tunnel. Keep the VPN enabled, open Site check, and select **Open in Zephyr Direct**. Zephyr Direct asks you to confirm the host before loading it. If the VPN client cannot exclude apps, or Android blocks connections outside the VPN, the direct route is unavailable.
+Результат появится в `app/build/outputs/apk/`. Для собственной сборки используй свой ключ подписи и сохраняй его для следующих обновлений. Инструкция сборки в GitHub Actions находится в [zephyr-build.yml](.github/workflows/zephyr-build.yml).
 
-## Build from Source
+## Проект и лицензия
 
-> [!NOTE]
->
-> Requirements
-> 
-> - Android Studio or Android SDK (platforms 36 and 37) with JDK 17
-> - Python 3.11 available on the build machine
-> - An Android 8+ device
-
-1. Clone this repo: `git clone https://github.com/terminaldetector/zafiro.git`
-2. Enter the project directory: `cd zafiro`
-3. Build the debug APK: `./gradlew assembleDebug` (or install to device: `./gradlew installDebug`)
-<details>
-<summary>Release signing</summary>
-
-Zephyr uses `com.terminaldetector.zephyr` and installs alongside Zafiro. Use a dedicated Zephyr release key for both Zephyr and Zephyr Direct. Keep the same key for future updates.
-
-```bash
-./gradlew :app:assembleRelease :direct-browser:assembleRelease -x :app:adbForward
-```
-
-Sign both APKs with the same key and verify them with `apksigner verify --print-certs`.
-
-</details>
-
-## Project Structure
-
-```
-./
-├── accessibility/       # Accessibility screen driver: node tree extraction, gesture dispatch, virtual display
-├── app/                 # Main app: Compose UI, AgentRuntimeService, Xposed hooks
-├── business/            # Core business layer (separation of contracts and implementations)
-│   ├── api/             # Public business contract interfaces
-│   ├── agent/           # Agent core logic, conversation orchestration & state flow
-│   ├── files/           # File attachments, document path resolution
-│   ├── notification/    # Resident notification, foreground service & channel management
-│   ├── permission/      # Unified permission manager (Root / Shizuku auto-granting, tool approval)
-│   ├── application/     # Application management & lifecycle
-│   ├── screen/          # Screen interaction contracts & DisplayPort abstraction
-│   └── remote/          # Telemetry reporting & device profile
-├── agent-runtime/       # Agent runtime: LLM invocation, Tool/Skill/MCP execution, Python runtime
-├── xsettings/           # Lightweight configuration module (depended on by modules as needed)
-├── store/               # Store persistence, IPC bridge (XIpcBridge)
-├── ui-kit/              # Shared Compose components (Zafiro* primitives), ZafiroScreen shell, navigation
-├── remote-view/         # Cross-process / floating RemoteView components
-├── xposed-api/          # Xposed event types, shared constants (shared by main app and host process)
-├── xposed-runtime/      # Xposed runtime, hook base classes
-└── libs/
-    ├── codemode/        # CodeMode sandbox (QuickJS) and progressive tool discovery engine
-    ├── dex-compiler/    # On-device dex compiler (Java sources compiled to dex instantly)
-    ├── logging/         # Logging library
-    ├── okia/            # Okia Agent runtime base library
-    ├── shizuku/         # Shizuku privileged API bindings & display service encapsulation
-    └── libterm/         # Terminal library (multiple backends: libsu, shizuku, ssh, etc.)
-```
-
-## Contributing
-
-Pull requests are welcome!
-
-### Steps
-
-1. Fork this project
-2. Create a feature branch (`git checkout -b feat/your-feature`)
-3. Commit your changes (`git commit -m 'feat: add your feature'`, following [Conventional Commits](https://www.conventionalcommits.org/en/))
-4. Make sure all Git hooks pass
-5. Push to the branch (`git push origin feat/your-feature`)
-6. Open a Pull Request
-
-### Using Your Coding Agent
-
-Before contributing using coding agents like Codex, make sure they have read the project's [AGENTS.md](AGENTS.md).
-
-## License
-
-MIT — see [LICENSE](LICENSE).
-
-<p align="center">
-  Made with ❤️‍🔥 by <a href="https://github.com/niki914">niki914</a>
-</p>
+Основа форка — [Zafiro 2.2.0](https://github.com/niki914/zafiro/commit/6cd59a9) от niki914 и участников проекта. Исходный код распространяется по [лицензии MIT](LICENSE). Благодарим разработчиков Zafiro, Okia, sherpa-onnx и Shizuku.

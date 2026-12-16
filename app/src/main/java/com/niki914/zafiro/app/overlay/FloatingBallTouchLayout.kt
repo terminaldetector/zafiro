@@ -32,6 +32,8 @@ internal class FloatingBallTouchLayout(
     private val dockSide: DockSide get() = dockSideProvider()
     private val isSubmerged: Boolean get() = isSubmergedProvider()
 
+    var onBallMoved: (() -> Unit)? = null
+
     var ballX: Int = initialBallX
         private set
     var ballY: Int = initialBallY
@@ -71,6 +73,7 @@ internal class FloatingBallTouchLayout(
         }
         if (isAttachedToWindow) {
             wm.updateViewLayout(this, lp)
+            onBallMoved?.invoke()
         }
     }
 
@@ -89,6 +92,7 @@ internal class FloatingBallTouchLayout(
         lp.x = ballX
         if (isAttachedToWindow) {
             wm.updateViewLayout(this, lp)
+            onBallMoved?.invoke()
         }
     }
 
@@ -105,6 +109,7 @@ internal class FloatingBallTouchLayout(
             alpha = newAlpha
             if (isAttachedToWindow) {
                 wm.updateViewLayout(this, lp)
+                onBallMoved?.invoke()
             }
         }
     }
@@ -187,6 +192,7 @@ internal class FloatingBallTouchLayout(
 
                 if (isAttachedToWindow) {
                     wm.updateViewLayout(this, lp)
+                    onBallMoved?.invoke()
                 }
                 return true
             }
@@ -284,6 +290,7 @@ internal class FloatingBallTouchLayout(
                 lp.y = ballY
                 if (isAttachedToWindow) {
                     wm.updateViewLayout(this@FloatingBallTouchLayout, lp)
+                    onBallMoved?.invoke()
                 }
             }
             doOnEnd {

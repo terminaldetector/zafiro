@@ -84,6 +84,7 @@ object ToolPresentation {
         in OPEN_TOOLS -> R.string.ui_tool_display_open
         "memory" -> R.string.ui_tool_display_memory
         "notify" -> R.string.ui_tool_display_notify
+        "watch" -> R.string.watch_name
         "read_custom_tool" -> R.string.ui_tool_display_read_custom_tool
         "find_installed_apps" -> R.string.ui_tool_display_find_installed_apps
         "screenshot" -> R.string.ui_tool_display_screenshot
@@ -127,6 +128,7 @@ object ToolPresentation {
             "screen_operation", "screens" -> args["operation"] ?: args["action"]
             "find_installed_apps" -> args["query"] ?: args["keyword"]
             "notify" -> args["content"] ?: args["title"]
+            "watch" -> args["title"] ?: args["operation"]
             "memory" -> args["content"] ?: args["query"]
             "view_image" -> args["path"] ?: args["uri"]
             "screenshot" -> args["screen"]
@@ -151,6 +153,7 @@ object ToolPresentation {
             "launch_app" -> args["name"] ?: args["package_name"] ?: args["app"]
             "find_installed_apps" -> args["query"] ?: args["keyword"]
             "notify" -> args["content"] ?: args["title"]
+            "watch" -> args["title"] ?: args["operation"]
             "memory" -> args["content"] ?: args["query"]
             "view_image" -> args["path"] ?: args["uri"]
             "screenshot" -> args["screen"]

@@ -1,3 +1,4 @@
+// 保护：通知须保留停止与审批操作，并允许从通知发起独立语音任务。
 package com.niki914.zafiro.app.notification
 
 import android.app.Notification
@@ -9,6 +10,7 @@ import com.niki914.zafiro.api.model.AgentState
 import com.niki914.zafiro.api.model.ApprovalRequest
 import com.niki914.zafiro.api.model.TurnOutcome
 import com.niki914.zafiro.app.R
+import com.niki914.zafiro.app.trigger.VoiceTaskActivity
 import com.niki914.zafiro.business.notification.NotificationChannelManagerImpl
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
@@ -18,6 +20,7 @@ import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.Shadows.shadowOf
 import com.niki914.zafiro.remoteview.R as RemoteViewR
 
 @RunWith(RobolectricTestRunner::class)
@@ -239,7 +242,7 @@ class ResidentNotificationBuilderTest {
         )
 
         assertNotNull(notification)
-        assertEquals(1, notification.actions?.size)
+        assertEquals(2, notification.actions?.size)
         assertEquals(
             context.getString(R.string.agent_resident_action_stop),
             notification.actions[0].title.toString()
@@ -278,7 +281,7 @@ class ResidentNotificationBuilderTest {
         )
 
         assertNotNull(notification)
-        assertEquals(2, notification.actions?.size)
+        assertEquals(3, notification.actions?.size)
         assertEquals(
             context.getString(R.string.agent_resident_action_approve),
             notification.actions[0].title.toString()
@@ -290,7 +293,7 @@ class ResidentNotificationBuilderTest {
     }
 
     @Test
-    fun build_forIdle_showsLastTextWithNoActions() {
+    fun build_forIdle_showsLastTextAndLaunchesVoiceTask() {
         val status = AgentState.Idle(lastOutcome = TurnOutcome.Completed, lastText = "最终回答")
         val notification = ResidentNotificationBuilder.build(
             context = context,
@@ -303,11 +306,15 @@ class ResidentNotificationBuilderTest {
             "最终回答",
             notification.extras.getCharSequence(Notification.EXTRA_TEXT).toString()
         )
-        assertTrue(notification.actions == null || notification.actions.isEmpty())
+        val voiceAction = notification.actions.single()
+        assertEquals(
+            VoiceTaskActivity::class.java.name,
+            shadowOf(voiceAction.actionIntent).savedIntent.component?.className,
+        )
     }
 
     @Test
-    fun build_forStopping_hasNoActions() {
+    fun build_forStopping_keepsVoiceTaskAvailable() {
         val dummyIntent = PendingIntent.getBroadcast(
             context,
             1,
@@ -323,7 +330,11 @@ class ResidentNotificationBuilderTest {
         )
 
         assertNotNull(notification)
-        assertTrue(notification.actions == null || notification.actions.isEmpty())
+        val voiceAction = notification.actions.single()
+        assertEquals(
+            VoiceTaskActivity::class.java.name,
+            shadowOf(voiceAction.actionIntent).savedIntent.component?.className,
+        )
     }
 
     @Test

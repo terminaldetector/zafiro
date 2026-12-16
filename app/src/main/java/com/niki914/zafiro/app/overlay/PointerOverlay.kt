@@ -155,7 +155,8 @@ class PointerOverlay {
         val t = PointerCurveMath.buildTrajectory(
             curX, curY, curHeading, x, y, mode, screenW, screenH,
         )
-        animateAlong(t)
+        // Cursor travel precedes dispatch. Keep the visual cue short without shortening the actual gesture.
+        animateAlongRaw(t, t.totalDurationMs.coerceAtMost(120L))
         handler.post { if (isShowing) scheduleAutoHide() }
     }
 

@@ -42,6 +42,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
@@ -282,6 +283,38 @@ class AgentImpl(
             }
         }
         return TurnStart.Started
+    }
+
+    private val dialogueGate = Mutex()
+
+    override fun voiceDialogue(prompt: String) = engine.dialogue(prompt)
+
+    // A side conversation never touches the draft or appends between tool calls and their results.
+    override fun recordDialogue(question: String, answer: String) {
+        val id = conversation.value.id ?: return
+        scope.launch {
+            dialogueGate.withLock {
+                while (true) {
+                    roundActive.first { !it }
+                    if (conversation.value.id != id) return@launch
+                    if (roundActive.compareAndSet(false, true)) break
+                }
+                val token = roundToken
+                try {
+                    if (!engine.recordDialogue(id.value, question, answer)) return@launch
+                    if (conversation.value.id != id || token != roundToken) return@launch
+                    val current = conversation.value
+                    val index = current.turns.size
+                    val exchange = com.niki914.zafiro.api.model.ConversationTurn(
+                        id = turnIdAt(index), userText = question,
+                        blocks = listOf(TurnBlock.Text(blockIdAt(index, 0), answer)),
+                    )
+                    foldWith(Reduced(current.copy(turns = current.turns + exchange)))
+                } finally {
+                    if (token == roundToken) roundActive.value = false
+                }
+            }
+        }
     }
 
     override fun stop() {

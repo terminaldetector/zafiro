@@ -1,0 +1,75 @@
+package com.niki914.zafiro.app.trigger
+
+/** A playback reference only lives for the current utterance. No audio samples are stored. */
+internal class PlaybackReference(text: String) {
+    val words = wordsOf(text).toHashSet()
+    private val stems = words.filter { it.length >= 4 }.map { it.take(4) }.toHashSet()
+
+    // Streaming hypotheses often truncate the last word or change a Russian inflection.
+    fun resembles(word: String) = word in words || (word.length >= 4 && word.take(4) in stems)
+    val line = wordsOf(text).joinToString(" ")
+}
+
+private val tokens = Regex("[\\p{L}\\p{N}]+")
+private fun wordsOf(text: String) = tokens.findAll(text.lowercase().replace('ё', 'е')).map { it.value }.toList()
+
+internal class BargeIn(private val echoCancellation: Boolean) {
+    private val cues = setOf("зефир", "zephyr", "стоп", "stop", "погоди", "подожди", "пауза", "wait", "pause")
+    private var echoWords = 0
+    private var candidate = ""
+    private var hits = 0
+
+    fun reset() {
+        candidate = ""
+        hits = 0
+    }
+
+    // Some vendors do not expose an acoustic echo canceller. Require more stable frames there.
+    // Partial ASR can contain the end of the spoken answer followed by the user's interruption.
+    fun accepts(reference: PlaybackReference, hypothesis: String, final: Boolean): Boolean {
+        val all = wordsOf(hypothesis)
+        if (all.isEmpty() || reference.line.contains(all.joinToString(" "))) {
+            reset()
+            return false
+        }
+        var prefix = 0
+        while (prefix < all.size && all[prefix] in reference.words) prefix++
+        val skip = if (prefix >= 2 && reference.line.contains(all.take(prefix).joinToString(" "))) prefix else 0
+        val words = all.drop(skip)
+        val first = words.firstOrNull().orEmpty()
+        val cue = first in cues && !reference.resembles(first)
+        val distinct = words.filter { it.length >= 2 && !reference.resembles(it) }.distinct()
+        val short = first in shortReplies && !reference.resembles(first)
+        val novel = distinct.size >= 2 && distinct.size * 2 >= words.size &&
+            words.take(2).any { it in distinct } && distinct.any { it.length >= 3 }
+        if (!cue && !novel && !short) {
+            reset()
+            return false
+        }
+        val key = if (cue || short) first else distinct.take(2).joinToString(" ")
+        if (candidate == key) hits++ else {
+            candidate = key
+            hits = 1
+        }
+        val accepted = final || hits >= if (cue || echoCancellation) 2 else 4
+        if (accepted) echoWords = skip
+        return accepted
+    }
+
+    private val shortReplies = setOf("нет", "хватит", "постой", "отмена", "тише",
+        "слушай", "no", "cancel", "enough", "sorry", "actually", "hold", "why", "почему")
+
+    fun command(text: String): String {
+        val first = tokens.findAll(text).drop(echoWords).firstOrNull() ?: return ""
+        return if (first.value.lowercase() in cues) text.substring(first.range.last + 1)
+            .trimStart(' ', '.', ',', '!', '?', '—') else text.substring(first.range.first)
+    }
+}
+
+internal fun stripWakeWord(text: String): String {
+    val first = tokens.find(text) ?: return ""
+    return when (first.value.lowercase()) {
+        "зефир", "zephyr" -> text.substring(first.range.last + 1).trimStart(' ', '.', ',', '!', '?', '—')
+        else -> text
+    }
+}

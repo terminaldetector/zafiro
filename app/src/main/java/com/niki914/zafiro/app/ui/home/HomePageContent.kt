@@ -86,6 +86,7 @@ fun HomePageContent(
     val latestOnActiveConversationChanged by rememberUpdatedState(onActiveConversationChanged)
     val uiState by viewModel.uiStateFlow.collectAsState()
     val latestUiState by rememberUpdatedState(uiState)
+    val voiceClick = rememberVoiceClick(isCurrentPage && !uiState.isLoadingConversation)
 
     LaunchedEffect(viewModel) {
         viewModel.uiEffect.collect { effect ->
@@ -423,6 +424,11 @@ fun HomePageContent(
                 viewModel.sendIntent(HomeChatIntent.Send)
             }
         },
+        onVoiceClick = if (uiState.isLoadingConversation) null else {
+            {
+                voiceClick()
+            }
+        },
         onStopClick = {
             viewModel.sendIntent(HomeChatIntent.StopGenerating)
         },
@@ -490,6 +496,7 @@ fun HomePageContent(
         onOpenVirtualDisplay = {
             viewModel.sendIntent(HomeChatIntent.OpenVirtualDisplay)
         },
+        onNextWindow = { viewModel.sendIntent(HomeChatIntent.NextWindow) },
         onTerminateVirtualDisplay = {
             viewModel.sendIntent(HomeChatIntent.RequestTerminateVirtualDisplay)
         },

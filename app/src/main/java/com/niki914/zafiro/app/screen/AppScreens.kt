@@ -36,6 +36,8 @@ internal data class ForegroundVirtualDisplayState(
     val screenId: ScreenId,
     val stage: StateFlow<VirtualDisplayStage>,
     val isOverlayShowing: Boolean,
+    val windowCount: Int,
+    val windowNumber: Int,
 )
 
 internal const val PRIVATE_GAME_DISPLAY_OWNER_PREFIX = "game-session:"
@@ -79,12 +81,45 @@ object AppScreens : Screens {
         }
     }
 
+    private fun windows(key: String?) = virtualScreens.values
+        .filter { key != null && it.ownerConversationId == key }.sortedBy { it.port.displayId }
+
+    override suspend fun openWindow(owner: String, orientation: VirtualDisplayOrientation): OpenResult {
+        if (owner.isBlank() || owner.startsWith(PRIVATE_GAME_DISPLAY_OWNER_PREFIX)) {
+            return OpenResult.Rejected("NO_CONVERSATION")
+        }
+        access.prepare(PhoneScreenAccess.Need.VirtualDisplay)?.let { return OpenResult.Rejected(it.code) }
+        return gate.withLock {
+            if (windows(owner).size >= 3) return@withLock OpenResult.Rejected("WINDOW_LIMIT")
+            openVirtualLocked(owner, orientation, additional = true)
+        }
+    }
+
+    override suspend fun nextWindow(owner: String) {
+        gate.withLock {
+            if (foregroundConversationId != owner) return@withLock
+            val all = windows(owner)
+            if (all.size < 2) return@withLock
+            val current = all.indexOfFirst { it.id == conversationScreens[owner] }
+            val next = all[(current + 1) % all.size]
+            conversationScreens[owner] = next.id
+            if (owner in overlayVisibleConversations) {
+                all.forEach { it.setPaused(it.id != next.id) }
+                bindOverlay(next)
+            }
+            refreshForegroundState()
+        }
+    }
+
     private fun refreshForegroundState() {
         val key = bindingKey(foregroundConversationId)
         val screenId = key?.let { conversationScreens[it] }
         val screen = screenId?.let { virtualScreens[it] }
         _foregroundState.value = screen?.let {
+            val all = windows(key)
             ForegroundVirtualDisplayState(
+                windowCount = all.size,
+                windowNumber = all.indexOf(it) + 1,
                 screenId = it.id,
                 stage = it.stage,
                 isOverlayShowing = activeOverlayScreenId == it.id && VirtualDisplayCard.isShowing,
@@ -93,21 +128,10 @@ object AppScreens : Screens {
     }
 
     override fun list(callerConversationId: String?): List<ScreenInfo> {
-        val extra = if (callerConversationId != null) {
-            val targetScreenId = conversationScreens[callerConversationId]
-            targetScreenId?.let { virtualScreens[it]?.info() }
-        } else {
-            null
-        }
-        return if (extra != null) {
-            listOf(phone.info(), extra)
-        } else if (callerConversationId == null) {
-            listOf(phone.info()) + virtualScreens.values
-                .filterNot { it.isGameDisplay() }
-                .map { it.info() }
-        } else {
-            listOf(phone.info())
-        }
+        val available = if (callerConversationId == null) {
+            virtualScreens.values.filterNot { it.isGameDisplay() }
+        } else windows(callerConversationId)
+        return listOf(phone.info()) + available.map { it.info() }
     }
 
     override fun get(id: ScreenId, callerConversationId: String?): Screen? {
@@ -284,10 +308,10 @@ object AppScreens : Screens {
         gate.withLock {
             val screenId = conversationScreens[fromKey] ?: return@withLock
             if (conversationScreens.containsKey(toKey)) return@withLock
-            val screen = virtualScreens[screenId] ?: return@withLock
+            if (virtualScreens[screenId] == null) return@withLock
             conversationScreens.remove(fromKey, screenId)
             conversationScreens[toKey] = screenId
-            screen.ownerConversationId = toKey
+            windows(fromKey).forEach { it.ownerConversationId = toKey }
             if (overlayVisibleConversations.remove(fromKey)) {
                 overlayVisibleConversations.add(toKey)
             }
@@ -298,11 +322,9 @@ object AppScreens : Screens {
     }
 
     override fun onConversationDestroyed(conversationId: String) {
-        val targetScreenId = conversationScreens[conversationId] ?: return
-        val screen = virtualScreens[targetScreenId] ?: return
         cardScope.launch {
             gate.withLock {
-                dismiss(screen)
+                windows(conversationId).forEach { dismiss(it) }
             }
         }
     }
@@ -381,10 +403,11 @@ object AppScreens : Screens {
     private suspend fun openVirtualLocked(
         key: String,
         orientation: VirtualDisplayOrientation,
+        additional: Boolean = false,
     ): OpenResult {
         val existingId = conversationScreens[key]
         val existing = existingId?.let { virtualScreens[it] }
-        if (existing != null) {
+        if (!additional && existing != null) {
             if (key == bindingKey(foregroundConversationId)) {
                 refreshForegroundState()
             }
@@ -410,7 +433,7 @@ object AppScreens : Screens {
                 ownerConversationId = key,
             )
             virtualScreens[screen.id] = screen
-            conversationScreens[key] = screen.id
+            conversationScreens.putIfAbsent(key, screen.id)
             // WHY: new virtual displays start paused (0 FPS) until explicitly opened by the user.
             screen.setPaused(true)
             refreshForegroundState()
@@ -429,8 +452,10 @@ object AppScreens : Screens {
     private suspend fun dismiss(screen: VirtualDisplayScreen) {
         if (virtualScreens.remove(screen.id) == null) return
         bindingKey(screen.ownerConversationId)?.let { key ->
-            conversationScreens.remove(key, screen.id)
-            overlayVisibleConversations.remove(key)
+            if (conversationScreens.remove(key, screen.id)) {
+                overlayVisibleConversations.remove(key)
+                windows(key).firstOrNull()?.let { conversationScreens[key] = it.id }
+            }
         }
         if (activeOverlayScreenId == screen.id) {
             activeOverlayScreenId = null

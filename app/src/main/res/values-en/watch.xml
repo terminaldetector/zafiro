@@ -1,0 +1,10 @@
+<resources>
+    <string name="window_next">Next window</string>
+    <string name="watch_name">Background tasks</string>
+    <string name="watch_stop_all">Stop all</string>
+    <string name="watch_stop">Stop</string>
+    <string name="watch_reminder">Reminder</string>
+    <string name="watch_failed">Checks stopped. Check the source and permissions.</string>
+    <string name="watch_playing">Reading an update</string>
+    <string name="voice_queue_full">Queue full. Repeat in a few seconds.</string>
+</resources>

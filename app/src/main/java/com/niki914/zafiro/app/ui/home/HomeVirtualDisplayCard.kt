@@ -108,6 +108,7 @@ internal fun rememberVirtualDisplayAmbientColors(
 internal fun HomeVirtualDisplayDock(
     state: HomeVirtualDisplayUiState,
     onOpen: () -> Unit,
+    onNext: () -> Unit,
     onTerminate: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -208,6 +209,18 @@ internal fun HomeVirtualDisplayDock(
 
         Spacer(modifier = Modifier.width(4.dp))
 
+        if (state.windowCount > 1) {
+            Box(
+                modifier = Modifier.size(48.dp).clickable(
+                    role = Role.Button,
+                    onClickLabel = stringResource(R.string.window_next),
+                    onClick = onNext,
+                ),
+                contentAlignment = Alignment.Center,
+            ) {
+                Text("${state.windowNumber}/${state.windowCount}", color = colors.primary, style = MaterialTheme.typography.labelLarge)
+            }
+        }
         BorderlessDockIconAction(
             icon = Icons.Rounded.PowerSettingsNew,
             contentDescription = "Terminate virtual display",

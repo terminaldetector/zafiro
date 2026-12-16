@@ -12,6 +12,7 @@ import com.niki914.zafiro.api.AgentManager
 import com.niki914.zafiro.api.McpService
 import com.niki914.zafiro.api.McpServiceStatus
 import com.niki914.zafiro.api.model.isRunning
+import com.niki914.zafiro.api.model.AgentState
 import com.niki914.zafiro.repo.XRepo
 import com.niki914.zafiro.service.findService
 import kotlinx.coroutines.CoroutineScope
@@ -22,6 +23,8 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import java.lang.ref.WeakReference
@@ -51,8 +54,8 @@ object AgentWakeLockController {
         mcpKeepScreenOn: Boolean,
         mcpRunning: Boolean,
     ): Set<WakeDemand> = buildSet {
-        if (agentKeepScreenOn && anyAgentRunning) {
-            add(WakeDemand.AgentRunning)
+        if (anyAgentRunning) {
+            add(if (agentKeepScreenOn) WakeDemand.AgentRunning else WakeDemand.BackgroundWork)
         }
         if (mcpKeepScreenOn && mcpRunning) {
             add(WakeDemand.McpServing)
@@ -111,21 +114,24 @@ object AgentWakeLockController {
             ) { agentKeepOn, mainStatus, activeStates, mcpConfig, mcpStatus ->
                 demandsOf(
                     agentKeepScreenOn = agentKeepOn,
-                    anyAgentRunning = mainStatus.isRunning ||
-                            activeStates.values.any { it.isRunning },
+                    anyAgentRunning = (mainStatus.isRunning && mainStatus !is AgentState.WaitingApproval) ||
+                            activeStates.values.any { it.isRunning && it !is AgentState.WaitingApproval },
                     mcpKeepScreenOn = mcpService != null && mcpConfig.keepScreenOn,
                     mcpRunning = mcpStatus is McpServiceStatus.Running,
                 )
             }
                 .distinctUntilChanged()
-                .collect { demands ->
+                .collectLatest { demands ->
                     val holdCpu = demands.isNotEmpty()
                     val keepScreenOn = demands.any { it.needsScreenOn }
-                    isKeepAliveActive = holdCpu
+                    isKeepAliveActive = keepScreenOn
                     _shouldKeepScreenOn.value = keepScreenOn
                     applyWindowKeepScreenOn(currentForegroundActivity?.get(), keepScreenOn)
                     if (holdCpu) {
-                        acquireCpuWakeLock()
+                        while (true) {
+                            acquireCpuWakeLock()
+                            delay(MAX_WAKE_LOCK_TIMEOUT_MS - 60_000L)
+                        }
                     } else {
                         releaseCpuWakeLock()
                     }
@@ -153,13 +159,11 @@ object AgentWakeLockController {
         runCatching {
             mutex.withLock {
                 val lock = wakeLock ?: return
-                if (!lock.isHeld) {
-                    Logger.i(
-                        LOG_TAG,
-                        "acquiring partial wake lock (timeout=${MAX_WAKE_LOCK_TIMEOUT_MS}ms)"
-                    )
-                    lock.acquire(MAX_WAKE_LOCK_TIMEOUT_MS)
-                }
+                Logger.i(
+                    LOG_TAG,
+                    "acquiring partial wake lock (timeout=${MAX_WAKE_LOCK_TIMEOUT_MS}ms)"
+                )
+                lock.acquire(MAX_WAKE_LOCK_TIMEOUT_MS)
             }
         }.onFailure { e ->
             Logger.e(LOG_TAG, "failed to acquire wake lock: ${e.message}")
