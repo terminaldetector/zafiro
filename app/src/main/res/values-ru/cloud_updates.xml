@@ -1,0 +1,21 @@
+<resources>
+    <string name="cloud_check">Проверить обновления</string>
+    <string name="cloud_summary">Zephyr %1$s · Без входа в GitHub</string>
+    <string name="cloud_checking">Проверяем релизы на GitHub…</string>
+    <string name="cloud_current">Установлена последняя версия Zephyr.</string>
+    <string name="cloud_offline">Не удалось проверить релизы на GitHub. Повтори попытку позже.</string>
+    <string name="cloud_failed">Загрузка не удалась. Проверь соединение и свободное место.</string>
+    <string name="cloud_invalid">APK не прошёл проверку. Установка отменена.</string>
+    <string name="cloud_install_error">Не удалось открыть установщик. Проверь разрешение на установку из Zephyr.</string>
+    <string name="cloud_ready">Файл и подпись проверены. Подтверди обновление в Android.</string>
+    <string name="cloud_permission">Подпись проверена. Разреши установку из Zephyr в настройках Android, затем подтверди обновление.</string>
+    <string name="cloud_loading">Загрузка и проверка APK · %1$d%%</string>
+    <string name="cloud_preview">Zephyr %1$s · Предварительная версия · %2$.1f МиБ</string>
+    <string name="cloud_stable">Zephyr %1$s · Стабильная версия · %2$.1f МиБ</string>
+    <string name="cloud_cancel">Отменить</string>
+    <string name="cloud_close">Закрыть</string>
+    <string name="cloud_download">Скачать APK</string>
+    <string name="cloud_install">Установить</string>
+    <string name="cloud_allow">Разрешить</string>
+    <string name="cloud_retry">Повторить</string>
+</resources>

@@ -42,7 +42,7 @@ internal object AppStartup {
 
     private fun launchWarmups() {
         ioScope.launch(Dispatchers.IO) {
-            UpdateCheckHolder.runOnce(BuildConfig.VERSION_NAME)
+            UpdateCheckHolder.check(manual = false)
         }
         StartupWrites.track(
             ioScope,

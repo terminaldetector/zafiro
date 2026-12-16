@@ -1,144 +1,195 @@
 package com.niki914.zafiro.repo
 
-import com.niki914.zafiro.api.util.tryIgnore
-import com.niki914.zafiro.api.util.tryOrNull
+import android.content.Context
+import android.content.pm.PackageInfo
+import android.content.pm.PackageManager
+import android.os.Build
+import com.niki914.zafiro.api.util.runCatchingCancellable
+import com.niki914.zafiro.app.BuildConfig
+import java.io.File
+import java.io.IOException
+import java.security.MessageDigest
+import java.util.concurrent.TimeUnit
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
-import kotlinx.serialization.json.Json
-import kotlinx.serialization.json.JsonArray
-import kotlinx.serialization.json.JsonObject
-import kotlinx.serialization.json.booleanOrNull
-import kotlinx.serialization.json.contentOrNull
-import kotlinx.serialization.json.jsonPrimitive
+import okhttp3.Call
 import okhttp3.Request
 
-data class UpdateCheckResult(
-    val hasUpdate: Boolean,
-    val remoteVersion: String?,
-    val releaseUrl: String?,
-    val releaseNotes: String?,
+internal enum class UpdateStep { Checking, Current, Available, Loading, Ready, Offline, Failed, Invalid, InstallError }
+
+internal data class UpdateState(
+    val manual: Boolean,
+    val step: UpdateStep,
+    val release: ZephyrRelease? = null,
+    val progress: Int = 0,
+    val apk: File? = null,
 )
 
-object UpdateCheckHolder {
-    private val _result = MutableStateFlow<UpdateCheckResult?>(null)
-    val result: StateFlow<UpdateCheckResult?> = _result.asStateFlow()
-
-    private var fired = false
-
-    suspend fun runOnce(currentVersion: String) {
-        if (fired) return
-        fired = true
-        val r = UpdateCheckApi.check(currentVersion)
-        // WHY: notify at most once per remoteVersion; skip if already dismissed.
-        if (r.remoteVersion != null && r.remoteVersion == XRepo.lastNotifiedUpdateVersion()) return
-        _result.value = r
+// One transfer across rotation and navigation. Never retain the Activity or auto-launch the installer.
+internal object UpdateCheckHolder {
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+    private val state = MutableStateFlow<UpdateState?>(null)
+    val result = state.asStateFlow()
+    private val writer = Mutex()
+    private var job: Job? = null
+    private var activeCall: Call? = null
+    private var started = false
+    private val client by lazy {
+        SharedHttp.client.newBuilder().followSslRedirects(false)
+            .readTimeout(45, TimeUnit.SECONDS).callTimeout(20, TimeUnit.MINUTES).build()
     }
 
-    suspend fun dismiss() {
-        val version = _result.value?.remoteVersion
-        _result.value = null
-        if (version != null) {
-            // WHY: persisting dismissal is best-effort; do not surface disk errors to UI.
-            withContext(Dispatchers.IO) {
-                tryIgnore { XRepo.setLastNotifiedUpdateVersion(version) }
+    private fun call(url: String): Call {
+        val request = Request.Builder().url(url).header("User-Agent", "Zephyr-Android/${BuildConfig.VERSION_NAME}")
+            .header("Accept", if (url == RELEASE_FEED) "application/vnd.github+json" else "application/octet-stream")
+            .build()
+        return client.newCall(request).also { activeCall = it }
+    }
+
+    fun check(manual: Boolean) {
+        scope.launch {
+            if (!manual && started) return@launch
+            started = true
+            if (job?.isActive == true) {
+                if (manual) state.update { it?.copy(manual = true) }
+                return@launch
+            }
+            state.value = UpdateState(manual, UpdateStep.Checking)
+            val request = call(RELEASE_FEED)
+            request.timeout().timeout(20, TimeUnit.SECONDS)
+            job = scope.launch {
+                val check = runCatchingCancellable {
+                    withContext(Dispatchers.IO) {
+                        request.execute().use { response ->
+                            if (!response.isSuccessful) throw IOException("Release feed unavailable")
+                            newestRelease(response.body?.string() ?: throw IOException(), BuildConfig.VERSION_NAME)
+                        }
+                    }
+                }
+                val release = check.getOrNull()
+                val showManual = state.value?.manual == true
+                val step = when {
+                    check.isFailure -> UpdateStep.Offline
+                    release == null -> UpdateStep.Current
+                    else -> UpdateStep.Available
+                }
+                state.value = if (showManual || (release != null && release.version !=
+                        runCatchingCancellable { XRepo.lastNotifiedUpdateVersion() }.getOrNull())) {
+                    UpdateState(state.value?.manual == true, step, release)
+                } else null
             }
         }
     }
-}
 
-private object UpdateCheckApi {
-    private val client = SharedHttp.client
-    private val json = Json { ignoreUnknownKeys = true }
-
-    private const val GITHUB_API_LATEST =
-        "https://api.github.com/repos/terminaldetector/zafiro/releases/latest"
-    private const val GITHUB_API_LATEST_ANY =
-        "https://api.github.com/repos/terminaldetector/zafiro/releases?per_page=1"
-
-    private val semverRe = Regex("""(\d+\.\d+\.\d+)""")
-
-    suspend fun check(currentVersion: String): UpdateCheckResult {
-        return withContext(Dispatchers.IO) {
-            tryOrNull { resolveUpdateOrNull(currentVersion) } ?: noUpdate()
+    fun dismiss() {
+        val old = state.value ?: return
+        state.value = null
+        job?.cancel()
+        activeCall?.cancel()
+        if (!old.manual && old.step == UpdateStep.Available && old.release != null) {
+            scope.launch(Dispatchers.IO) {
+                runCatchingCancellable { XRepo.setLastNotifiedUpdateVersion(old.release.version) }
+            }
         }
     }
 
-    private fun resolveUpdateOrNull(currentVersion: String): UpdateCheckResult {
-        // WHY: check stable /releases/latest first, then fall back to /releases?per_page=1 so preview prereleases are detected.
-        return checkRelease(fetchLatestRelease(), currentVersion, includePrerelease = false)
-            ?: checkRelease(fetchLatestReleaseAny(), currentVersion, includePrerelease = true)
-            ?: noUpdate()
-    }
-
-    private fun checkRelease(
-        body: String?,
-        currentVersion: String,
-        includePrerelease: Boolean,
-    ): UpdateCheckResult? {
-        if (body == null) return null
-        val element = json.parseToJsonElement(body)
-        val obj = when (element) {
-            is JsonObject -> element
-            is JsonArray -> element.firstOrNull() as? JsonObject
-            else -> null
-        } ?: return null
-
-        if (obj["draft"]?.jsonPrimitive?.booleanOrNull == true) return null
-        if (!includePrerelease && obj["prerelease"]?.jsonPrimitive?.booleanOrNull == true) return null
-
-        val tagName = obj["tag_name"]?.jsonPrimitive?.content ?: return null
-        val remoteVersion = semverRe.find(tagName)?.groupValues?.get(1) ?: return null
-
-        if (!isNewer(remoteVersion, currentVersion)) return null
-
-        val releaseUrl = obj["html_url"]?.jsonPrimitive?.content.orEmpty()
-        val releaseNotes = obj["body"]?.jsonPrimitive?.contentOrNull?.trim()
-        return UpdateCheckResult(
-            hasUpdate = true,
-            remoteVersion = remoteVersion,
-            releaseUrl = releaseUrl,
-            releaseNotes = releaseNotes?.takeIf { it.isNotEmpty() },
-        )
-    }
-
-    private fun fetchLatestRelease(): String? = fetch(GITHUB_API_LATEST)
-
-    private fun fetchLatestReleaseAny(): String? = fetch(GITHUB_API_LATEST_ANY)
-
-    private fun fetch(url: String): String? {
-        val request = Request.Builder().url(url).build()
-        return tryOrNull {
-            client.newCall(request).execute().use { response ->
-                if (response.isSuccessful && response.body != null) {
-                    response.body!!.string()
-                } else {
-                    null
+    fun download(context: Context) {
+        val app = context.applicationContext
+        val current = state.value ?: return
+        val release = current.release ?: return
+        if (job?.isActive == true) return
+        state.value = current.copy(step = UpdateStep.Loading, progress = 0)
+        val request = call(release.url)
+        job = scope.launch {
+            val result = runCatchingCancellable {
+                withContext(Dispatchers.IO) {
+                    writer.withLock {
+                        fetch(app, release, request) { percent ->
+                            coroutineContext.ensureActive()
+                            state.update { if (it?.release == release) it.copy(progress = percent) else it }
+                        }
+                    }
                 }
             }
+            val step = when {
+                result.isSuccess -> UpdateStep.Ready
+                result.exceptionOrNull() is InvalidUpdate -> UpdateStep.Invalid
+                else -> UpdateStep.Failed
+            }
+            state.update { it?.copy(step = step, apk = result.getOrNull()) }
         }
     }
 
-    private fun isNewer(remote: String, current: String): Boolean {
-        val r = remote.split(".").map { it.toIntOrNull() ?: 0 }
-        val c = current.split(".").map { it.toIntOrNull() ?: 0 }
-        val len = maxOf(r.size, c.size)
-        for (i in 0 until len) {
-            val rp = r.getOrElse(i) { 0 }
-            val cp = c.getOrElse(i) { 0 }
-            if (rp > cp) return true
-            if (rp < cp) return false
-        }
-        return false
+    fun installFailed() {
+        state.update { it?.copy(step = UpdateStep.InstallError) }
     }
 
-    private fun noUpdate() =
-        UpdateCheckResult(
-            hasUpdate = false,
-            remoteVersion = null,
-            releaseUrl = null,
-            releaseNotes = null,
-        )
+    private fun fetch(app: Context, release: ZephyrRelease, request: Call, progress: (Int) -> Unit): File {
+        val directory = File(app.cacheDir, "zephyr-updates")
+        if (!directory.isDirectory && !directory.mkdirs()) throw IOException("No cache")
+        val apk = File(directory, "${release.sha256}.apk")
+        directory.listFiles()?.filter { it != apk && it.isFile }?.forEach { it.delete() }
+        if (apk.exists()) {
+            try {
+                apk.inputStream().use { verifyTransfer(it, null, release, progress) }
+                verifyPackage(app, apk, release.version)
+                return apk
+            } catch (_: IOException) {
+                apk.delete()
+            }
+        }
+        val part = File(directory, "incoming.part")
+        try {
+            request.execute().use { response ->
+                val url = response.request.url
+                if (response.code != 200 || !url.isHttps ||
+                    url.host !in setOf("github.com", "release-assets.githubusercontent.com", "objects.githubusercontent.com")) {
+                    throw IOException("Download unavailable")
+                }
+                val body = response.body ?: throw IOException()
+                if (body.contentLength() >= 0 && body.contentLength() != release.size) throw InvalidUpdate()
+                part.outputStream().use { verifyTransfer(body.byteStream(), it, release, progress) }
+            }
+            if (!part.renameTo(apk)) throw IOException("Cannot save APK")
+            try {
+                verifyPackage(app, apk, release.version)
+            } catch (error: Exception) {
+                apk.delete()
+                throw error
+            }
+            return apk
+        } finally {
+            part.delete()
+        }
+    }
+
+    @Suppress("DEPRECATION")
+    private fun verifyPackage(context: Context, file: File, expected: String) {
+        val pm = context.packageManager
+        val flags = if (Build.VERSION.SDK_INT >= 28) PackageManager.GET_SIGNING_CERTIFICATES
+            else PackageManager.GET_SIGNATURES
+        val installed = pm.getPackageInfo(context.packageName, flags)
+        val incoming = pm.getPackageArchiveInfo(file.absolutePath, flags) ?: throw InvalidUpdate()
+        if (!isUpgrade(installed.identity(), incoming.identity(), expected)) throw InvalidUpdate()
+    }
+
+    @Suppress("DEPRECATION")
+    private fun PackageInfo.identity(): ApkIdentity {
+        val signers = if (Build.VERSION.SDK_INT >= 28) signingInfo?.apkContentsSigners else signatures
+        val digest = signers?.singleOrNull()?.let { signer ->
+            MessageDigest.getInstance("SHA-256").digest(signer.toByteArray()).joinToString("") { "%02x".format(it) }
+        }
+        return ApkIdentity(packageName, versionName,
+            if (Build.VERSION.SDK_INT >= 28) longVersionCode else versionCode.toLong(), digest)
+    }
 }

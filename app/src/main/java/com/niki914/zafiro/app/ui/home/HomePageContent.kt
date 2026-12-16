@@ -14,7 +14,6 @@ import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.Saver
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -54,12 +53,10 @@ import com.niki914.zafiro.app.ui.model.home.HomeChatViewModel
 import com.niki914.zafiro.app.ui.model.home.MessageActionsDisplay
 import com.niki914.zafiro.app.ui.model.home.ParallelPanelViewModel
 import com.niki914.zafiro.business.application.ApplicationService
-import com.niki914.zafiro.repo.UpdateCheckHolder
 import com.niki914.zafiro.repo.XRepo
 import com.niki914.zafiro.service.findService
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collectLatest
-import kotlinx.coroutines.launch
 
 // WHY: process-level guard so cold-start autofocus runs only on the first Home entry.
 private var composerAutoFocusDone = false
@@ -539,12 +536,7 @@ fun HomePageContent(
         },
     )
 
-    val updateCheckResult by UpdateCheckHolder.result.collectAsState()
-    val dismissUpdateScope = rememberCoroutineScope()
-    UpdateAvailableDialog(
-        update = updateCheckResult,
-        onDismiss = { dismissUpdateScope.launch { UpdateCheckHolder.dismiss() } },
-    )
+    UpdateAvailableDialog(manual = false)
 
     when (val request = uiState.pendingApproval) {
         is ApprovalRequest.ToolExecution -> {

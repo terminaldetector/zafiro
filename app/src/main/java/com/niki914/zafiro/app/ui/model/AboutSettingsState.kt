@@ -33,6 +33,7 @@ data class AboutSettingsUiState(
 )
 
 sealed interface AboutSettingsIntent {
+    data object CheckUpdates : AboutSettingsIntent
     data object Load : AboutSettingsIntent
     data class OpenItem(val id: AboutSettingsItemId) : AboutSettingsIntent
     data class ToggleTelemetry(val enabled: Boolean) : AboutSettingsIntent
@@ -60,6 +61,7 @@ class AboutSettingsViewModel :
     override suspend fun handleIntent(intent: AboutSettingsIntent) {
         when (intent) {
             AboutSettingsIntent.Load -> loadSettings()
+            AboutSettingsIntent.CheckUpdates -> com.niki914.zafiro.repo.UpdateCheckHolder.check(manual = true)
             is AboutSettingsIntent.OpenItem -> openItem(intent.id)
             is AboutSettingsIntent.ToggleTelemetry -> toggleTelemetry(intent.enabled)
             AboutSettingsIntent.ShowPrivacyDialog -> updateState { copy(showPrivacyDialog = true) }
@@ -109,7 +111,7 @@ private fun aboutSettingsItems(): List<AboutSettingsItemUiState> {
         AboutSettingsItemUiState(
             id = AboutSettingsItemId.Github,
             titleRes = R.string.ui_settings_about_github,
-            uri = "https://github.com/niki914/zafiro",
+            uri = "https://github.com/terminaldetector/zafiro",
         ),
         AboutSettingsItemUiState(
             id = AboutSettingsItemId.Afdian,

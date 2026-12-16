@@ -6,4 +6,5 @@
     <cache-path
         name="camera_capture"
         path="capture/" />
+    <cache-path name="zephyr_updates" path="zephyr-updates/" />
 </paths>

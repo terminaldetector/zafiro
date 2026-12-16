@@ -49,6 +49,7 @@ import com.niki914.zafiro.app.ui.model.AboutSettingsUiState
 import com.niki914.zafiro.app.ui.model.AboutSettingsViewModel
 import com.niki914.zafiro.app.ui.model.buildIssueUri
 
+private const val ABOUT_UPDATE = "about.item.check_updates"
 private const val ABOUT_SETTINGS_ROW_ID_PREFIX = "about.item."
 private const val ABOUT_SETTINGS_TELEMETRY_ROW_ID = "about.item.telemetry"
 private const val LOG_TAG = "niki914_zafiro_AboutSettings"
@@ -82,7 +83,9 @@ fun AboutSettingsContent() {
         }
     }
 
+    com.niki914.zafiro.app.ui.home.dialog.UpdateAvailableDialog(manual = true)
     AboutSettingsContentBody(
+        onCheckUpdates = { viewModel.sendIntent(AboutSettingsIntent.CheckUpdates) },
         uiState = uiState,
         onItemClick = { itemId ->
             viewModel.sendIntent(AboutSettingsIntent.OpenItem(itemId))
@@ -106,6 +109,7 @@ fun AboutSettingsContent() {
 private fun AboutSettingsContentBody(
     uiState: AboutSettingsUiState,
     onItemClick: (AboutSettingsItemId) -> Unit,
+    onCheckUpdates: () -> Unit = {},
     onToggleTelemetry: (Boolean) -> Unit = {},
     onShowPrivacyDialog: () -> Unit = {},
     onPrivacyDialogDismiss: () -> Unit = {},
@@ -162,6 +166,10 @@ private fun AboutSettingsContentBody(
         onAction = { action ->
             when (action) {
                 is SettingsRowAction.Navigate -> {
+                    if (action.id == ABOUT_UPDATE) {
+                        onCheckUpdates()
+                        return@SettingsSpecPageContent
+                    }
                     if (action.id == ABOUT_SETTINGS_TELEMETRY_ROW_ID) {
                         onShowPrivacyDialog()
                         return@SettingsSpecPageContent
@@ -193,7 +201,13 @@ private fun aboutSettingsSpec(
     versionName: String,
     description: String,
 ): SettingsPageSpec {
-    val rows = uiState.items.map { item ->
+    val rows = listOf(
+        SettingsRowSpec.Navigation(
+            id = ABOUT_UPDATE,
+            title = stringResource(R.string.cloud_check),
+            summary = stringResource(R.string.cloud_summary, versionName),
+        ),
+    ) + uiState.items.map { item ->
         if (item.canOpen) {
             SettingsRowSpec.Navigation(
                 id = aboutSettingsRowId(item.id),

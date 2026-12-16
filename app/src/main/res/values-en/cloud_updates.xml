@@ -1,0 +1,21 @@
+<resources>
+    <string name="cloud_check">Check for updates</string>
+    <string name="cloud_summary">Zephyr %1$s · No GitHub sign-in</string>
+    <string name="cloud_checking">Checking GitHub releases…</string>
+    <string name="cloud_current">Zephyr is up to date.</string>
+    <string name="cloud_offline">Could not check GitHub releases. Try again later.</string>
+    <string name="cloud_failed">Download failed. Check your connection and free space.</string>
+    <string name="cloud_invalid">APK verification failed. Installation was blocked.</string>
+    <string name="cloud_install_error">Could not start the installer. Check whether Zephyr can install apps.</string>
+    <string name="cloud_ready">APK and signature verified. Confirm the update in Android.</string>
+    <string name="cloud_permission">Signature verified. Allow installs from Zephyr in Android settings, then confirm the update.</string>
+    <string name="cloud_loading">Downloading and verifying APK · %1$d%%</string>
+    <string name="cloud_preview">Zephyr %1$s · Preview · %2$.1f MiB</string>
+    <string name="cloud_stable">Zephyr %1$s · Stable · %2$.1f MiB</string>
+    <string name="cloud_cancel">Cancel</string>
+    <string name="cloud_close">Close</string>
+    <string name="cloud_download">Download APK</string>
+    <string name="cloud_install">Install</string>
+    <string name="cloud_allow">Allow</string>
+    <string name="cloud_retry">Retry</string>
+</resources>
