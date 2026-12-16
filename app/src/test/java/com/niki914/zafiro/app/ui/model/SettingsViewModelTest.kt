@@ -22,7 +22,7 @@ class SettingsViewModelTest {
             )
         )
 
-        assertEquals(5, state.sections.size)
+        assertEquals(6, state.sections.size)
         assertEquals(
             listOf(
                 ZafiroSettingsGroup.ModelConfig,
@@ -43,10 +43,19 @@ class SettingsViewModelTest {
             listOf(
                 ZafiroSettingsGroup.Tools,
                 ZafiroSettingsGroup.Skills,
-                ZafiroSettingsGroup.QuickPrompts,
-                ZafiroSettingsGroup.Actions,
+                ZafiroSettingsGroup.SiteCheck,
+                ZafiroSettingsGroup.Hook,
             ),
             state.sections[2].groups,
+        )
+        assertEquals(
+            listOf(
+                ZafiroSettingsGroup.QuickPrompts,
+                ZafiroSettingsGroup.Mesh,
+                ZafiroSettingsGroup.GameMode,
+                ZafiroSettingsGroup.Actions,
+            ),
+            state.sections[3].groups,
         )
         assertEquals(
             listOf(
@@ -54,11 +63,11 @@ class SettingsViewModelTest {
                 ZafiroSettingsGroup.ExecutionRules,
                 ZafiroSettingsGroup.MaskingRules,
             ),
-            state.sections[3].groups,
+            state.sections[4].groups,
         )
         assertEquals(
             listOf(ZafiroSettingsGroup.Storage),
-            state.sections[4].groups,
+            state.sections[5].groups,
         )
     }
 }

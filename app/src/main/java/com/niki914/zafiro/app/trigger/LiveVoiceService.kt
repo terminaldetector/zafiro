@@ -17,6 +17,7 @@ import com.niki914.zafiro.api.model.AgentState
 import com.niki914.zafiro.api.model.TurnOutcome
 import com.niki914.zafiro.api.model.isRunning
 import com.niki914.zafiro.app.MainActivity
+import com.niki914.zafiro.app.mesh.Mesh
 import com.niki914.zafiro.app.R
 import com.niki914.zafiro.service.requireService
 import kotlinx.coroutines.CancellationException
@@ -53,6 +54,13 @@ internal data class VoiceState(
     val waitingApproval: Boolean = false,
     val error: Int? = null,
 )
+
+private const val MAX_SESSION = 60 * 60 * 1000L
+private const val IDLE_LIMIT = 10 * 60 * 1000L
+
+internal fun voiceExpired(elapsed: Long, idle: Long, state: VoiceState, answering: Boolean): Boolean =
+    elapsed >= MAX_SESSION ||
+        (idle >= IDLE_LIMIT && !state.working && !state.speaking && !answering)
 
 internal object LiveVoice {
     val state = MutableStateFlow(VoiceState())
@@ -121,6 +129,7 @@ class LiveVoiceService : Service() {
     private var wakeLock: PowerManager.WakeLock? = null
     private val state get() = LiveVoice.state
     private var lastInput = 0L
+    private var lastReply = 0L
     private var failure: Int? = null
     private var stopping = false
 
@@ -150,7 +159,10 @@ class LiveVoiceService : Service() {
             notifications.createNotificationChannel(NotificationChannel(CHANNEL, getString(R.string.voice_task_title), NotificationManager.IMPORTANCE_LOW))
             startForeground(ID, notification(R.string.voice_loading))
             wakeLock = getSystemService(PowerManager::class.java)
-                .newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "Zephyr:voice").apply { acquire(MAX_SESSION + 5000) }
+                .newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "Zephyr:voice").apply {
+                    setReferenceCounted(false)
+                    acquire(MAX_SESSION + 5000)
+                }
             session = scope.launch {
                 try {
                     withTimeoutOrNull(MAX_SESSION) { runSession(agent) }
@@ -172,6 +184,7 @@ class LiveVoiceService : Service() {
     }
 
     private suspend fun runSession(agent: Agent) = coroutineScope {
+        val started = SystemClock.elapsedRealtime()
         val turns = VoiceTurns(agent)
         launch {
             LiveVoice.skipReply.collect { if (state.value.speaking) skip() }
@@ -196,8 +209,10 @@ class LiveVoiceService : Service() {
         val dialogue = ParallelDialogue(agent, english)
         val questions = Channel<String>(8)
         LiveVoice.ask = { message ->
-            !stopping && state.value.ready && message.length <= 2000 && turns.matches(manager.main) &&
+            val accepted = !stopping && state.value.ready && message.length <= 2000 && turns.matches(manager.main) &&
                 questions.trySend(message).isSuccess
+            if (accepted) lastInput = SystemClock.elapsedRealtime()
+            accepted
         }
         val models = VoiceModels(applicationContext)
         val model = models.prepare(if (english) VoiceModels.Pack.English else VoiceModels.Pack.Speech) { progress ->
@@ -211,11 +226,13 @@ class LiveVoiceService : Service() {
         } catch (_: IOException) {
             // Android offline TTS remains available if only the optional voice failed to download.
         }
-        speaker = runCatching { VoiceReplies(applicationContext, english) }.getOrNull()
+        // Coroutine delays count uptime. A suspended phone can resume past the actual session limit.
         lastInput = SystemClock.elapsedRealtime()
+        if (lastInput - started >= MAX_SESSION) return@coroutineScope finishSession()
+        speaker = runCatching { VoiceReplies(applicationContext, english) }.getOrNull()
         LiveVoice.announce = { text ->
             while (!stopping && (answering || state.value.partial.isNotBlank() || (turns.pending.isNotBlank() && !agent.status.value.isRunning))) delay(120)
-            if (turns.matches(manager.main)) play(text)
+            if (turns.matches(manager.main)) play(text, watchUpdate = true)
         }
         launch {
             for (question in questions) {
@@ -235,6 +252,7 @@ class LiveVoiceService : Service() {
                     }
                     reader.join()
                 } finally {
+                    lastReply = SystemClock.elapsedRealtime()
                     answering = false
                 }
             }
@@ -265,11 +283,13 @@ class LiveVoiceService : Service() {
             while (true) {
                 delay(100)
                 if (!turns.matches(manager.main)) return@launch finishSession()
-                val idle = SystemClock.elapsedRealtime() - lastInput
-                if (idle > 600000 && !state.value.working && !state.value.speaking) return@launch finishSession()
+                val now = SystemClock.elapsedRealtime()
+                if (voiceExpired(now - started, now - maxOf(lastInput, lastReply), state.value, answering)) {
+                    return@launch finishSession()
+                }
                 if (turns.pending.isEmpty() || state.value.partial.isNotEmpty() || state.value.speaking) continue
                 val wait = if (' ' in turns.pending) 160 else 850
-                if (idle < wait) continue
+                if (now - lastInput < wait) continue
                 if (turns.flush(manager.main)) state.update { it.copy(queued = "") }
             }
         }
@@ -305,6 +325,16 @@ class LiveVoiceService : Service() {
                     if (command.isBlank()) return@withContext
                     when (spokenCommand(command)) {
                         "приостанови микрофон", "пауза микрофона", "pause the microphone", "pause microphone" -> LiveVoice.togglePause()
+                        "статус сети агентов", "сколько агентов в сети", "mesh status", "agent network status" -> {
+                            val network = Mesh.state.value
+                            val peers = if (network.connected) network.peers.size else 0
+                            val waiting = network.inbox.count { it.pending }
+                            val replies = network.inbox.count { it.id.startsWith("answer:") && it.kind == "result" }
+                            val summary = if (english) "Connected peers: $peers. Pending approvals: $waiting. Replies: $replies."
+                                else "Устройств на связи: $peers. Ждут подтверждения: $waiting. Ответов в ленте: $replies."
+                            state.update { it.copy(dialogue = summary) }
+                            launch { play(summary) }
+                        }
                         "сколько задач", "сколько активных задач", "how many tasks", "how many active tasks" -> {
                             val active = manager.activeStates.value.values.count { it.isRunning }
                             val watches = com.niki914.zafiro.app.watch.WatchService.tasks.values.count {
@@ -336,7 +366,7 @@ class LiveVoiceService : Service() {
         }
     }
 
-    private suspend fun play(raw: String) = audioGate.withLock {
+    private suspend fun play(raw: String, watchUpdate: Boolean = false) = audioGate.withLock {
         val text = spokenText(raw)
         if (text.isBlank() || stopping) return@withLock
         while (state.value.partial.isNotBlank() && !stopping) delay(100)
@@ -363,6 +393,8 @@ class LiveVoiceService : Service() {
                 state.update { it.copy(error = R.string.voice_tts_error) }
             } finally {
                 speaker?.stop()
+                // An autonomous watch announcement must not renew microphone access.
+                if (!watchUpdate) lastReply = SystemClock.elapsedRealtime()
                 playbackRef = null
                 state.update { it.copy(speaking = false) }
                 if (!stopping) getSystemService(NotificationManager::class.java).notify(ID, notification(listening))
@@ -425,6 +457,5 @@ class LiveVoiceService : Service() {
         const val STOP = "zephyr.voice.STOP"
         const val CHANNEL = "zephyr_live_voice"
         const val ID = 42017
-        const val MAX_SESSION = 60 * 60 * 1000L
     }
 }

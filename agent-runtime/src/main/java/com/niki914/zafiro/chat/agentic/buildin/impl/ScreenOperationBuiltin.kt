@@ -3,6 +3,7 @@ package com.niki914.zafiro.chat.agentic.buildin.impl
 import com.niki914.zafiro.api.screen.NodeInfo
 import com.niki914.zafiro.api.screen.Screen
 import com.niki914.zafiro.api.screen.ScreenAction
+import com.niki914.zafiro.api.screen.ScreenInfo
 import com.niki914.zafiro.api.screen.ScreenSnapshot
 import com.niki914.zafiro.api.screen.Target
 import com.niki914.zafiro.chat.agentic.buildin.BuiltinToolRequest
@@ -34,13 +35,16 @@ class ScreenOperationBuiltin : TextResultBuiltinTool() {
         val callerConvId = currentAgentConversationId()
         val (screen, failure) = resolveScreenOrFailure(screens, id, callerConvId)
         if (failure != null || screen == null) return failure ?: unknownScreen(id)
-        return dispatch(screen, operation, args)
+        return dispatch(screen, operation, args) {
+            screens.list(callerConvId).firstOrNull { it.id == id }
+        }
     }
 
     private suspend fun dispatch(
         screen: Screen,
         operation: String,
         args: JsonObject,
+        screenInfo: () -> ScreenInfo?,
     ): TextToolResult {
         return when (operation) {
             "read" -> read(screen, args.int("max_chars"))
@@ -50,7 +54,7 @@ class ScreenOperationBuiltin : TextResultBuiltinTool() {
             "scroll_forward" -> actOnTarget(screen, args) { ScreenAction.Scroll(it, forward = true) }
             "scroll_backward" -> actOnTarget(screen, args) { ScreenAction.Scroll(it, forward = false) }
             "set_text" -> setText(screen, args)
-            "swipe" -> swipe(screen, args)
+            "swipe" -> swipe(screen, args, screenInfo)
             "key" -> key(screen, args)
             "history_back" -> actToText(screen.act(ScreenAction.History(forward = false)))
             "history_forward" -> actToText(screen.act(ScreenAction.History(forward = true)))
@@ -81,15 +85,43 @@ class ScreenOperationBuiltin : TextResultBuiltinTool() {
         return actToText(screen.act(ScreenAction.SetText(Target.Node(token), text)))
     }
 
-    private suspend fun swipe(screen: Screen, args: JsonObject): TextToolResult {
+    private suspend fun swipe(
+        screen: Screen,
+        args: JsonObject,
+        screenInfo: () -> ScreenInfo?,
+    ): TextToolResult {
+        val duration = args.long("duration") ?: 300L
+        if ("direction" in args) {
+            if (args.keys.any { it in SWIPE_COORDINATES }) {
+                return invalidArguments("Use direction or all four swipe coordinates.")
+            }
+            val direction = args.text("direction")
+            if (direction !in SWIPE_DIRECTIONS) {
+                return invalidArguments("direction must be up, down, left, or right.")
+            }
+            val info = screenInfo()?.takeIf { it.width >= 4 && it.height >= 4 }
+                ?: return invalidArguments("Target screen dimensions are unavailable.")
+            val middleX = info.width / 2
+            val middleY = info.height / 2
+            val nearX = info.width / 4
+            val nearY = info.height / 4
+            val farX = info.width - nearX - 1
+            val farY = info.height - nearY - 1
+            val action = when (direction) {
+                "up" -> ScreenAction.Swipe(middleX, farY, middleX, nearY, duration)
+                "down" -> ScreenAction.Swipe(middleX, nearY, middleX, farY, duration)
+                "left" -> ScreenAction.Swipe(farX, middleY, nearX, middleY, duration)
+                else -> ScreenAction.Swipe(nearX, middleY, farX, middleY, duration)
+            }
+            return actToText(screen.act(action))
+        }
         val x1 = args.int("start_x")
         val y1 = args.int("start_y")
         val x2 = args.int("end_x")
         val y2 = args.int("end_y")
         if (x1 == null || y1 == null || x2 == null || y2 == null) {
-            return invalidArguments("swipe requires start_x, start_y, end_x, end_y.")
+            return invalidArguments("swipe requires direction or start_x, start_y, end_x, end_y.")
         }
-        val duration = args.long("duration") ?: 300L
         return actToText(screen.act(ScreenAction.Swipe(x1, y1, x2, y2, duration)))
     }
 
@@ -153,6 +185,9 @@ class ScreenOperationBuiltin : TextResultBuiltinTool() {
     }
 
     private companion object {
+        private val SWIPE_COORDINATES = setOf("start_x", "start_y", "end_x", "end_y")
+        private val SWIPE_DIRECTIONS = setOf("up", "down", "left", "right")
+
         private val SCHEMA = """
             {
               "type": "object",
@@ -199,9 +234,14 @@ class ScreenOperationBuiltin : TextResultBuiltinTool() {
                   "type": "number",
                   "description": "Maximum number of search results to return (default 10)."
                 },
+                "direction": {
+                  "type": "string",
+                  "enum": ["up", "down", "left", "right"],
+                  "description": "Finger movement for a centered swipe. Use instead of coordinates. Use up to scroll down a typical list."
+                },
                 "start_x": {
                   "type": "number",
-                  "description": "Swipe start X in screen pixels. Required for swipe."
+                  "description": "Swipe start X in screen pixels. Required for a coordinate swipe."
                 },
                 "start_y": {
                   "type": "number",
@@ -209,7 +249,7 @@ class ScreenOperationBuiltin : TextResultBuiltinTool() {
                 },
                 "end_x": {
                   "type": "number",
-                  "description": "Swipe end X in screen pixels. Required for swipe."
+                  "description": "Swipe end X in screen pixels. Required for a coordinate swipe."
                 },
                 "end_y": {
                   "type": "number",

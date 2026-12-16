@@ -53,6 +53,27 @@ class ActionRefreshTest {
     }
 
     @Test
+    fun stableChangeWithoutEventsSkipsExtraDwell() = runTest {
+        val driver = Mockito.mock(AccessibilityDriver::class.java)
+        val port = Probe({ currentTime }, listOf("old", "new", "new"), driver)
+        port.readNodes("before")
+
+        assertEquals("new", port.readAfterAction("after").single().text)
+        assertEquals(3, port.reads)
+        assertTrue(currentTime < 200)
+    }
+
+    @Test
+    fun unchangedEarlySampleDoesNotHideDelayedUpdate() = runTest {
+        val driver = Mockito.mock(AccessibilityDriver::class.java)
+        val port = Probe({ currentTime }, listOf("old", "old", "old", "new", "new"), driver)
+        port.readNodes("before")
+
+        assertEquals("new", port.readAfterAction("after").single().text)
+        assertEquals(5, port.reads)
+    }
+
+    @Test
     fun nonstopEventsBoundWaitingAndOnlyReadAtDeadline() = runTest {
         val driver = Mockito.mock(AccessibilityDriver::class.java)
         Mockito.`when`(driver.getLastUiEventTime(9)).thenAnswer { 1000L + currentTime }

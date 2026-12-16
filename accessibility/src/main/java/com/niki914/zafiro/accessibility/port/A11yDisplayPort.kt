@@ -63,13 +63,20 @@ open class A11yDisplayPort(
         }
         recycleOldNodes()
         lastYamlSnapshot = ""
+        publishedRoot = null
+        publishedPackage = null
         return emptyList()
     }
+
+    private var publishedRoot: NodeInfo? = null
+    private var publishedPackage: String? = null
 
     private fun publish(tree: ExtractedScreenTree): List<NodeInfo> {
         recycleOldNodes()
         rawNodeCache.putAll(tree.rawNodeMap)
         lastYamlSnapshot = tree.yaml
+        publishedRoot = tree.root
+        publishedPackage = tree.appPackage
         return tree.flatNodes
     }
 
@@ -98,8 +105,10 @@ open class A11yDisplayPort(
     open suspend fun readAfterAction(version: String): List<NodeInfo> {
         val start = uptime()
         val deadline = start + DEFAULT_SETTLE_TIMEOUT_MS
-        delay(100L)
-        if (driver.getLastUiEventTime(displayId) < start) delay(100L)
+        val beforeRoot = publishedRoot
+        val beforePackage = publishedPackage
+        val canProbeEarly = beforeRoot != null || driver.getLastUiEventTime(displayId) >= start
+        delay(if (canProbeEarly) EARLY_PROBE_MS else NO_CHANGE_PROBE_MS)
         var previousRoot: NodeInfo? = null
         var previousPackage: String? = null
         var previousTime = start
@@ -115,12 +124,21 @@ open class A11yDisplayPort(
             val tree = sample(version)
             val lastEvent = driver.getLastUiEventTime(displayId)
             if (tree != null) {
+                val nowChanged = beforeRoot != null &&
+                    (tree.root != beforeRoot || tree.appPackage != beforePackage)
+                val noChangeConfirmation = NO_CHANGE_PROBE_MS + SETTLE_SAMPLE_INTERVAL_MS
+                val ready = lastEvent >= start || nowChanged || now - start >= noChangeConfirmation
                 if (previousPackage == tree.appPackage && previousRoot == tree.root &&
-                    lastEvent <= previousTime && (lastEvent < start || uptime() - lastEvent >= EVENT_QUIET_PERIOD_MS)
+                    ready && lastEvent <= previousTime &&
+                    (lastEvent < start || uptime() - lastEvent >= EVENT_QUIET_PERIOD_MS)
                 ) {
                     return publish(tree)
                 }
                 recycleNodes(tree.rawNodeMap.values)
+                if (!nowChanged && lastEvent < start && now - start < NO_CHANGE_PROBE_MS) {
+                    delay(NO_CHANGE_PROBE_MS - (now - start))
+                    continue
+                }
             }
             previousRoot = tree?.root
             previousPackage = tree?.appPackage
@@ -333,6 +351,8 @@ open class A11yDisplayPort(
         private const val TAG = "niki914_zafiro_A11yDisplayPort"
         const val DEFAULT_SETTLE_TIMEOUT_MS = 2_000L
         const val SETTLE_SAMPLE_INTERVAL_MS = 50L
+        private const val EARLY_PROBE_MS = 100L
+        private const val NO_CHANGE_PROBE_MS = 200L
         const val EVENT_QUIET_PERIOD_MS = 180L
 
         // WHY: AOSP routes global keys to DEFAULT_DISPLAY or whole-device hardware, so virtual displays fast-fail them to avoid disrupting the main screen.

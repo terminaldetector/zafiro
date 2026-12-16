@@ -68,6 +68,28 @@ class ScreenToolsTest {
     }
 
     @Test
+    fun directionalSwipeUsesDisplaySizeWithoutCapturingTheScreen() = runTest {
+        val result = invokeOperation(
+            """{"screen":"phone","operation":"swipe","direction":"up","duration":180}"""
+        )
+
+        assertEquals(TextToolResult.Status.Success, result.status)
+        assertEquals(ScreenAction.Swipe(50, 149, 50, 50, 180), screen.action)
+        assertEquals(0, screen.snapshots)
+        assertEquals(0, screen.images)
+    }
+
+    @Test
+    fun swipeWithMixedCoordinateAndDirectionDoesNotInjectInput() = runTest {
+        val result = invokeOperation(
+            """{"screen":"phone","operation":"swipe","direction":"left","start_x":25}"""
+        )
+
+        assertEquals(TextToolResult.Status.Failure, result.status)
+        assertNull(screen.action)
+    }
+
+    @Test
     fun tapTokenCallsActWithThatNode() = runTest {
         invokeOperation("""{"screen":"phone","operation":"tap","token":"abc_2"}""")
 

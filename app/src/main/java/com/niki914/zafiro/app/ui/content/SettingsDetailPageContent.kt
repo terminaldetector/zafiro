@@ -110,6 +110,8 @@ fun SettingsDetailPageContent(
 
         ZafiroSettingsGroup.RuntimeControl -> RuntimeControlSettingsContent()
 
+        ZafiroSettingsGroup.Mesh -> MeshContent()
+
         ZafiroSettingsGroup.GameMode -> GameModeContent()
 
         ZafiroSettingsGroup.Takeover -> TakeoverSettingsContent(

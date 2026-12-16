@@ -93,6 +93,7 @@ private fun settingsSections(): List<SettingsSectionDefinition> {
             titleRes = R.string.ui_settings_section_extensions,
             groups = listOf(
                 ZafiroSettingsGroup.QuickPrompts,
+                ZafiroSettingsGroup.Mesh,
                 ZafiroSettingsGroup.GameMode,
                 ZafiroSettingsGroup.Actions,
                 ZafiroSettingsGroup.McpService,

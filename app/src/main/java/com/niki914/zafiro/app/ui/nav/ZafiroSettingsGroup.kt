@@ -28,6 +28,11 @@ enum class ZafiroSettingsGroup(
         summaryRes = R.string.ui_settings_runtime_control_summary,
         routeSuffix = "runtime-control",
     ),
+    Mesh(
+        titleRes = R.string.mesh_title,
+        summaryRes = R.string.mesh_summary,
+        routeSuffix = "mesh",
+    ),
     GameMode(
         titleRes = R.string.ui_game_mode,
         summaryRes = R.string.ui_game_mode_summary,
