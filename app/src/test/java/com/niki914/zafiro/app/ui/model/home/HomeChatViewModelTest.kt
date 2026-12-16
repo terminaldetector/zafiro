@@ -59,6 +59,23 @@ class HomeChatViewModelTest {
     }
 
     @Test
+    fun typingAnAppLaunchDuringGenerationUsesAnIndependentAgentWithTheSameModel() = runTest {
+        val fixture = fixture()
+        fixture.agent.bindConfig("qwen")
+        fixture.agent.publishStatus(AgentState.Generating(text = null))
+        fixture.vm.sendIntent(HomeChatIntent.InputChanged("Открой ВкусВилл"))
+        runCurrent()
+        fixture.vm.sendIntent(HomeChatIntent.Send)
+        advanceUntilIdle()
+        val child = fixture.children.single()
+        assertTrue(child.sentDrafts.single().text.startsWith("Открой приложение ВкусВилл"))
+        assertEquals("qwen", child.boundConfigId)
+        assertTrue(fixture.agent.sentDrafts.isEmpty())
+        assertEquals(0, fixture.agent.stopCount)
+        assertEquals("", fixture.vm.uiStateFlow.value.input)
+    }
+
+    @Test
     fun sendMirrorsTextToAgentAndRendersItsConversation() = runTest {
         val fixture = fixture()
         fixture.vm.sendIntent(HomeChatIntent.InputChanged("  hello  "))
@@ -88,6 +105,20 @@ class HomeChatViewModelTest {
         assertEquals("weather", fixture.vm.uiStateFlow.value.turns.single().userText)
         assertEquals("unfinished", fixture.agent.draft.value.text)
         assertEquals("unfinished", fixture.vm.uiStateFlow.value.input)
+    }
+
+    @Test
+    fun twoSpeechFragmentsLaunchThePairOnceAndLeaveTheDraftAlone() = runTest {
+        val agent = fixture().agent
+        agent.updateDraft { it.copy(text = "unsent draft") }
+        val turns = VoiceTurns(agent)
+        turns.append("останови музыку и")
+        turns.append("открой Вкус Вилл")
+        val dispatched = mutableListOf<List<String>>()
+        repeat(2) { turns.flush(agent) { dispatched.add(it.requests) } }
+        assertEquals(listOf(listOf("останови музыку", "Открой приложение ВкусВилл")), dispatched)
+        assertTrue(agent.sentDrafts.isEmpty())
+        assertEquals("unsent draft", agent.draft.value.text)
     }
 
     @Test

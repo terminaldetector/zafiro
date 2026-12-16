@@ -33,8 +33,6 @@ open class PhoneScreenAccess {
             PhoneScreenDenial("CONSENT_REQUIRED", "Authorize screen control in Zephyr first.")
         !connected() ->
             PhoneScreenDenial("SERVICE_NOT_CONNECTED", "Enable Zephyr accessibility first.")
-        permissions.status(Permission.SHIZUKU) != PermissionState.GRANTED ->
-            PhoneScreenDenial("SHIZUKU_PERMISSION_DENIED", "Authorize Shizuku in Zephyr first.")
         else -> null
     }
 
@@ -43,18 +41,14 @@ open class PhoneScreenAccess {
         if (need == Need.OpenApp) return null
         if (connected()) return null
 
-        if (need == Need.Control || need == Need.VirtualDisplay) {
-            ensureOne(Permission.ACCESSIBILITY)
-            ensureOne(Permission.OVERLAY)
-        } else {
-            ensureOne(Permission.ACCESSIBILITY)
-        }
+        // Overlay is only needed for the floating panel, not for Accessibility node or image access.
+        ensureOne(Permission.ACCESSIBILITY)
         if (waitUntilConnected()) return null
         if (permissions.status(Permission.ACCESSIBILITY) != PermissionState.GRANTED) {
             return PhoneScreenDenial(
                 code = "ACCESSIBILITY_UNAVAILABLE",
-                message = "The Zafiro accessibility service is not available. " +
-                    "Enable Zafiro in Settings > Accessibility, then retry.",
+                message = "The Zephyr accessibility service is not available. " +
+                    "Enable Zephyr in Settings > Accessibility, then retry.",
             )
         }
         return PhoneScreenDenial(
@@ -68,8 +62,8 @@ open class PhoneScreenAccess {
         if (askConsent() != ApprovalDecision.Allow) {
             return PhoneScreenDenial(
                 code = "CONSENT_DENIED",
-                message = "User declined screen-control consent (accessibility + overlay). " +
-                    "Tell the user these permissions are required for screen control; " +
+                message = "User declined screen-control consent (accessibility). " +
+                    "Tell the user this permission is required for screen control; " +
                     "they can retry or grant them manually in Settings.",
             )
         }

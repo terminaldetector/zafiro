@@ -6,6 +6,13 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class BargeInTest {
+    @Test fun mediaPauseIsNotMistakenForAnInstructionToStopSpeaking() {
+        val gate = BargeIn(true)
+        assertEquals("stop the music and open Maps", gate.command("stop the music and open Maps"))
+        assertEquals("стоп музыка", gate.command("стоп музыка"))
+        assertEquals("", gate.command("стоп"))
+    }
+
     @Test fun echoAndShortNoiseNeverStopOrResubmitPlayback() {
         val gate = BargeIn(true)
         val audio = PlaybackReference("Зефир, посмотри статус задачи")

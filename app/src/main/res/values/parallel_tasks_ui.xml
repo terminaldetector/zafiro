@@ -47,4 +47,10 @@
     <string name="parallel_game">Game Mode</string>
     <string name="parallel_game_progress">正在运行 · 已完成 %1$d 次操作</string>
     <string name="parallel_minimize">收起</string>
+    <string name="music_paused">音乐已暂停。</string>
+    <string name="music_inactive">目前没有检测到音乐播放。</string>
+    <string name="music_unconfirmed">已发送暂停指令，但仍检测到音频播放。</string>
+    <string name="music_denied">Android 拒绝了暂停请求。</string>
+    <string name="parallel_received">已接收，进度见任务列表。</string>
+    <string name="parallel_wait">暂时无法发送。请稍后重试。</string>
 </resources>

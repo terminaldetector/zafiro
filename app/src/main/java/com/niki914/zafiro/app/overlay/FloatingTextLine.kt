@@ -27,7 +27,8 @@ import com.niki914.zafiro.api.Agent
 import com.niki914.zafiro.api.AgentManager
 import com.niki914.zafiro.api.TurnStart
 import com.niki914.zafiro.api.model.Draft
-import com.niki914.zafiro.api.model.isRunning
+import com.niki914.zafiro.app.parallel.TextDispatch
+import com.niki914.zafiro.app.parallel.dispatchText
 import com.niki914.zafiro.app.R
 import com.niki914.zafiro.app.trigger.LiveVoice
 import com.niki914.zafiro.remoteview.floatingball.FloatingBallTokens
@@ -203,19 +204,25 @@ internal class FloatingTextLine(
         if (!unlocked() || manager.main !== agent) return finish()
         val message = editor.text.toString().trim()
         if (message.isEmpty()) return finish()
-        if (agent.status.value.isRunning) {
-            if (LiveVoice.owner === agent && LiveVoice.ask?.invoke(message) == true) finish()
-            else editor.error = context.getString(R.string.voice_line_busy)
-            return
+        fun handle(forceBusy: Boolean): Boolean {
+            when (dispatchText(agent, message, forceBusy)) {
+                TextDispatch.Main -> return false
+                TextDispatch.Accepted -> finish()
+                TextDispatch.Full -> editor.error = context.getString(R.string.voice_parallel_failed)
+                TextDispatch.DeferredUnavailable -> editor.error = context.getString(R.string.parallel_wait)
+            }
+            return true
         }
+        if (handle(false)) return
         val draft = agent.draft.value
-        val sent = try {
+        val result = try {
             agent.updateDraft { Draft(text = message) }
-            agent.stream("overlay") == TurnStart.Started
+            agent.stream("overlay")
         } finally {
             agent.updateDraft { draft }
         }
-        if (sent) finish() else editor.error = context.getString(R.string.voice_line_busy)
+        if (result == TurnStart.Started) finish()
+        else if (result != TurnStart.Busy || !handle(true)) editor.error = context.getString(R.string.parallel_wait)
     }
 
     private fun finish() {

@@ -1,5 +1,7 @@
 package com.niki914.zafiro.app.trigger
 
+import com.niki914.zafiro.app.parallel.TaskRouting
+
 /** A playback reference only lives for the current utterance. No audio samples are stored. */
 internal class PlaybackReference(text: String) {
     val words = wordsOf(text).toHashSet()
@@ -62,6 +64,8 @@ internal class BargeIn(private val echoCancellation: Boolean) {
     fun command(text: String): String {
         val first = tokens.findAll(text).drop(echoWords).firstOrNull() ?: return ""
         val phrase = text.substring(first.range.first)
+        // "Stop music" is a command even during TTS. "Stop" alone just interrupts it.
+        if (TaskRouting.pauseMusic(phrase) || TaskRouting.containsPausePair(phrase)) return phrase
         if (phrase.lowercase().trimEnd('.', '!', '?') in setOf(
                 "stop the task", "stop recording", "stop the last parallel task", "pause microphone", "pause the microphone",
             )) return phrase

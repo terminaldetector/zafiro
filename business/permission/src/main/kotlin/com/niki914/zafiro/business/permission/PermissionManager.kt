@@ -19,8 +19,11 @@ interface PermissionManager {
     suspend fun exec(command: String): ShellOutcome = ShellOutcome(exitCode = null)
 }
 
-private fun chainOf(permission: Permission, channels: List<Channel>): List<Channel> =
-    channels.ifEmpty { PermissionManagerImpl.defaultChain(permission) }
+internal fun chainOf(permission: Permission, channels: List<Channel>): List<Channel> {
+    val allowed = PermissionManagerImpl.defaultChain(permission)
+    // WHY: A scope may restrict channels, but cannot elevate ordinary permission requests.
+    return if (channels.isEmpty()) allowed else channels.filter { it in allowed }
+}
 
 interface PermissionScope {
     suspend fun request(permission: Permission): PermissionResult
@@ -47,7 +50,11 @@ class PermissionManagerImpl(
     ) }
 
     override fun status(permission: Permission): PermissionState =
-        engine.status(permission, defaultChain(permission))
+        when (permission) {
+            Permission.ROOT, Permission.SHIZUKU -> engine.status(permission, defaultChain(permission))
+            // WHY: UI availability and the permission grant are independent, including in the background.
+            else -> TargetStatus.query(app, permission, accessibilityService)
+        }
 
     override suspend fun request(permission: Permission): PermissionResult =
         engine.request(permission, defaultChain(permission))
@@ -76,24 +83,10 @@ class PermissionManagerImpl(
         internal fun defaultChain(permission: Permission): List<Channel> = when (permission) {
             Permission.OVERLAY, Permission.ACCESSIBILITY,
             Permission.BATTERY_OPTIMIZATION ->
-                listOf(Channel.ROOT_SHELL, Channel.SHIZUKU, Channel.JUMP_SETTINGS)
+                listOf(Channel.JUMP_SETTINGS)
 
-            Permission.NOTIFICATION ->
-                listOf(
-                    Channel.ROOT_SHELL,
-                    Channel.SHIZUKU,
-                    Channel.SYSTEM_DIALOG,
-                    Channel.JUMP_SETTINGS
-                )
-
-            Permission.STORAGE ->
-                // WHY: SYSTEM_DIALOG only handles runtime storage on API < 30; on API 30+ it returns UNAVAILABLE so the chain falls through to JUMP_SETTINGS.
-                listOf(
-                    Channel.ROOT_SHELL,
-                    Channel.SHIZUKU,
-                    Channel.SYSTEM_DIALOG,
-                    Channel.JUMP_SETTINGS
-                )
+            Permission.NOTIFICATION, Permission.STORAGE ->
+                listOf(Channel.SYSTEM_DIALOG, Channel.JUMP_SETTINGS)
 
             Permission.ROOT -> listOf(Channel.ROOT_SHELL)
             Permission.SHIZUKU -> listOf(Channel.SHIZUKU)

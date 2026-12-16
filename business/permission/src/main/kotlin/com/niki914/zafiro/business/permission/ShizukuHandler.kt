@@ -9,9 +9,9 @@ import com.niki914.shizuku.ShizukuClient
 internal class ShizukuHandler(
     private val context: Context,
     private val accessibilityService: ComponentName? = null,
-    private val client: ShizukuClient = ShizukuClient.create(context),
 ) : ChannelHandler {
 
+    private val client by lazy { ShizukuClient.create(context) }
     private val packageName: String = context.packageName
 
     override val channel = Channel.SHIZUKU

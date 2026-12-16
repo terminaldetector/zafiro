@@ -13,7 +13,7 @@ class OpenBuiltin : TextResultBuiltinTool() {
     override val defaultEnabled: Boolean = true
     override val description: String =
         "Open an application or link. Two modes ('kind'):\n" +
-            "1. 'global': Launch an installed app or open a system URI onto an OS display.\n" +
+            "1. 'global': Launch a package on phone via Android or on an allowed private display. On a fresh virtual/browser window use uri with an HTTPS URL for built-in WebView. Never request shell privileges.\n" +
             "2. 'in_app_preview': Display a web page or local HTML report inside Zafiro's built-in viewer. " +
             "This mode is strictly for presenting visual results directly to the user when the user asked to see or view something (not for automated task execution)."
     override val inputSchemaJson: String? = SCHEMA

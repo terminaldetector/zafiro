@@ -309,7 +309,7 @@
     <string name="tool_permission_allow">Разрешить один раз</string>
     <string name="tool_permission_deny">Запретить</string>
     <string name="screen_control_consent_title">Запрос разрешения на управление экраном</string>
-    <string name="screen_control_consent_body">Для управления экраном Zephyr нужны разрешения:\n1. Служба специальных возможностей: чтение интерфейса и нажатия\n2. Показ поверх других приложений: указатель на экране\n\nСледующим шагом появится системный запрос или страница настроек.</string>
+    <string name="screen_control_consent_body">Zephyr использует службу специальных возможностей для чтения интерфейса, разрешённых снимков экрана и жестов. Показ поверх приложений нужен только для плавающих элементов. Дальше могут открыться настройки Android.</string>
     <string name="screen_control_consent_agree">Согласен</string>
     <string name="screen_control_consent_deny">Запретить</string>
     <string name="app_patch_consent_title">Согласие на динамические хуки</string>

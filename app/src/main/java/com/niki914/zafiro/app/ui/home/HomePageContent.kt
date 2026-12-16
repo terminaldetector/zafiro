@@ -101,6 +101,9 @@ fun HomePageContent(
                     }
                 )
 
+                HomeChatEffect.ParallelAccepted -> ZafiroToast.show(R.string.parallel_received)
+                HomeChatEffect.ParallelFull -> ZafiroToast.show(R.string.voice_parallel_failed)
+                HomeChatEffect.ParallelWait -> ZafiroToast.show(R.string.parallel_wait)
                 HomeChatEffect.EmptyInputAttempted -> ZafiroToast.show(R.string.ui_toast_empty_input)
                 HomeChatEffect.NoCompactableHistory -> ZafiroToast.show(R.string.ui_toast_no_compactable_history)
                 HomeChatEffect.VirtualDisplayRequiresConversation ->

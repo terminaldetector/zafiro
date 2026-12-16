@@ -8,6 +8,8 @@ import com.niki914.zafiro.api.Agent
 import com.niki914.zafiro.api.AgentManager
 import com.niki914.zafiro.api.Approver
 import com.niki914.zafiro.api.TurnStart
+import com.niki914.zafiro.app.parallel.TextDispatch
+import com.niki914.zafiro.app.parallel.dispatchText
 import com.niki914.zafiro.api.model.ApprovalDecision
 import com.niki914.zafiro.api.model.ApprovalRequest
 import com.niki914.zafiro.api.model.Conversation
@@ -740,6 +742,26 @@ class HomeChatViewModel internal constructor(
         if (expandedInput != trimmedInput) {
             Metrics.featureUse("quick_prompt")
         }
+        fun handleParallel(forceBusy: Boolean): Boolean {
+            if (hasAttachments || trimmedInput.startsWith("/")) {
+                if (forceBusy || agent.status.value.isRunning) {
+                    sendEffect(HomeChatEffect.ParallelWait)
+                    return true
+                }
+                return false
+            }
+            when (dispatchText(agent, expandedInput, forceBusy)) {
+                TextDispatch.Main -> return false
+                TextDispatch.Accepted -> {
+                    clearInputDraft()
+                    sendEffect(HomeChatEffect.ParallelAccepted)
+                }
+                TextDispatch.Full -> sendEffect(HomeChatEffect.ParallelFull)
+                TextDispatch.DeferredUnavailable -> sendEffect(HomeChatEffect.ParallelWait)
+            }
+            return true
+        }
+        if (handleParallel(false)) return
         agent.updateDraft { it.copy(text = expandedInput) }
         // WHY: wait for all Pending images to finish ingest before synchronous agent.stream() consumes the draft.
         agent.draft.first { draft -> draft.images.none { it is DraftImage.Pending } }
@@ -747,6 +769,7 @@ class HomeChatViewModel internal constructor(
         val result = agent.stream()
         Logger.i(LOG_TAG, "send result=$result")
         if (result != TurnStart.Started) {
+            if (result == TurnStart.Busy) handleParallel(true)
             updateState {
                 copy(isGenerating = agent.status.value.isRunning)
             }

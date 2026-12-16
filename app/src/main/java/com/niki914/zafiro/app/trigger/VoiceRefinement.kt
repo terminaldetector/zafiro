@@ -1,5 +1,8 @@
 package com.niki914.zafiro.app.trigger
 
+import com.niki914.zafiro.app.parallel.TaskRouting
+import com.niki914.zafiro.app.parallel.TaskRoute
+
 import com.k2fsa.sherpa.onnx.OfflineRecognizer
 import com.k2fsa.sherpa.onnx.OfflineRecognizerConfig
 import java.io.File
@@ -72,5 +75,10 @@ internal fun refinedText(first: String, second: String): String {
     if (negation.containsMatchIn(first) && !negation.containsMatchIn(second)) return first
     if (parallelCommand(first) == null && parallelCommand(second) != null) return first
     if (parallelCommand(first) != null && parallelCommand(second) == null) return first
+    if (TaskRouting.route(second, true) is TaskRoute.Parallel && TaskRouting.route(first, true) !is TaskRoute.Parallel) {
+        return first
+    }
+    if ((TaskRouting.pauseMusic(second) || TaskRouting.containsPausePair(second)) &&
+        !TaskRouting.pauseMusic(first) && !TaskRouting.containsPausePair(first)) return first
     return second
 }

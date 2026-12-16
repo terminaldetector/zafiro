@@ -47,4 +47,10 @@
     <string name="parallel_game">Game Mode</string>
     <string name="parallel_game_progress">В работе · Действий выполнено %1$d</string>
     <string name="parallel_minimize">Свернуть</string>
+    <string name="music_paused">Музыка на паузе.</string>
+    <string name="music_inactive">Сейчас музыка не играет.</string>
+    <string name="music_unconfirmed">Пауза отправлена, но звук всё ещё воспроизводится.</string>
+    <string name="music_denied">Android отклонил команду паузы.</string>
+    <string name="parallel_received">Принято. Ход выполнения виден в задачах.</string>
+    <string name="parallel_wait">Пока не удалось отправить. Повторите чуть позже.</string>
 </resources>

@@ -1,0 +1,48 @@
+// 保护：系统拒绝、窗口关闭或目标仍在主屏时，不能误报启动成功或重复启动。
+package com.niki914.zafiro.app.screen
+
+import kotlinx.coroutines.test.runTest
+import org.junit.Assert.assertEquals
+import org.junit.Test
+
+class NativeDisplayLaunchTest {
+    @Test
+    fun appAlreadyOnMainIsNeverMoved() = runTest {
+        val result = launchAndVerify({ NativePresence.Main }) { error("Must leave the user app alone") }
+        assertEquals(StartAppResult.InUseOnMain, result)
+    }
+
+    @Test
+    fun systemDenialEndsTheAttemptImmediately() = runTest {
+        var samples = 0
+        val result = launchAndVerify({ samples++; NativePresence.Pending }) { false }
+        assertEquals(StartAppResult.Failed, result)
+        assertEquals(1, samples)
+    }
+
+    @Test
+    fun acceptedIntentWithoutAnObservedWindowNeverReportsSuccessOrRetries() = runTest {
+        var starts = 0
+        val result = launchAndVerify({ NativePresence.Pending }) { starts++; true }
+        assertEquals(StartAppResult.Failed, result)
+        assertEquals(1, starts)
+    }
+
+    @Test
+    fun onlyAnObservedTargetCompletesAnAsynchronousLaunch() = runTest {
+        val samples = ArrayDeque(listOf(NativePresence.Pending, NativePresence.Pending, NativePresence.Target))
+        var starts = 0
+        val result = launchAndVerify({ samples.removeFirst() }) { starts++; true }
+        assertEquals(StartAppResult.Ok, result)
+        assertEquals(1, starts)
+        assertEquals(0, samples.size)
+    }
+
+    @Test
+    fun windowReleaseStopsPollingBeforeAnotherSessionAppears() = runTest {
+        val samples = ArrayDeque(listOf(NativePresence.Pending, NativePresence.Unavailable, NativePresence.Target))
+        val result = launchAndVerify({ samples.removeFirst() }) { true }
+        assertEquals(StartAppResult.Failed, result)
+        assertEquals(1, samples.size)
+    }
+}

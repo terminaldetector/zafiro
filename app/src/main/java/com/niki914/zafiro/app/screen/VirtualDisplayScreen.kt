@@ -4,8 +4,6 @@ import android.content.Context
 import android.os.Build
 import android.view.MotionEvent
 import android.view.WindowManager
-import com.niki914.shizuku.display.StartAppResult
-import com.niki914.shizuku.display.VirtualDisplayController
 import com.niki914.zafiro.accessibility.port.A11yDisplayPort
 import com.niki914.zafiro.accessibility.port.A11yDisplayScreen
 import com.niki914.zafiro.accessibility.table.DisplayNodeTable
@@ -29,6 +27,9 @@ import com.niki914.zafiro.business.permission.PermissionManager
 import com.niki914.zafiro.business.permission.PermissionState
 import com.niki914.zafiro.chat.agentic.device.AppInfoProvider
 import com.niki914.zafiro.service.requireService
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -41,7 +42,7 @@ internal sealed interface VirtualDisplayStage {
 
 internal class VirtualDisplayScreen(
     private val frames: VirtualDisplayFrames,
-    private val controller: VirtualDisplayController,
+    private val controller: NativeDisplayController,
     private val access: PhoneScreenAccess = PhoneScreenAccess(),
     @Volatile
     var ownerConversationId: String? = null,
@@ -52,6 +53,8 @@ internal class VirtualDisplayScreen(
     A11yDisplayPort(frames.displayId),
     DisplayNodeTable(),
 ) {
+    @Volatile private var browser: WindowBrowser? = null
+    @Volatile private var closed = false
     private val _stage = MutableStateFlow<VirtualDisplayStage>(VirtualDisplayStage.AppPicker())
     val stage: StateFlow<VirtualDisplayStage> = _stage.asStateFlow()
 
@@ -93,7 +96,7 @@ internal class VirtualDisplayScreen(
         prepare(PhoneScreenAccess.Need.Capture)?.let { denied ->
             throw ScreenImageUnavailable(denied.code, denied.message)
         }
-        return super.image()
+        return browser?.frame(id) ?: super.image()
     }
 
     override suspend fun act(action: ScreenAction): ActResult {
@@ -108,10 +111,37 @@ internal class VirtualDisplayScreen(
             return ShowResult.Failed(denied.code)
         }
         return when (target) {
-            is ShowTarget.PackageName -> launch(target.packageName)
-            is ShowTarget.Uri -> ShowResult.Unsupported("uri")
+            is ShowTarget.PackageName -> {
+                if (browser != null) ShowResult.Failed("BROWSER_WINDOW_IN_USE") else launch(target.packageName)
+            }
+            is ShowTarget.Uri -> openWebsite(target.uri)
             is ShowTarget.InAppPreview -> ShowResult.Unsupported("in_app_preview")
         }
+    }
+
+    private suspend fun openWebsite(url: String): ShowResult = withContext(Dispatchers.Main.immediate) {
+        if (!allowedWindowUrl(url)) return@withContext ShowResult.Failed("HTTPS_REQUIRED")
+        if (browser == null && currentContext().packageName != null) return@withContext ShowResult.Failed("WINDOW_IN_USE")
+        val display = controller.display(port.displayId)
+        if (closed || display == null) return@withContext ShowResult.Failed("WINDOW_CLOSED")
+        val app = applicationContext()
+        runCatchingCancellable {
+            val page = browser ?: WindowBrowser(app, display).also { browser = it }
+            page.navigate(url)
+            _stage.value = VirtualDisplayStage.Running(app.packageName, "Zephyr WebView")
+            ShowResult.Shown("HTTPS navigation started. Check the page on this same window before reporting success.")
+        }.getOrElse {
+            browser?.close()
+            browser = null
+            _stage.value = VirtualDisplayStage.AppPicker()
+            ShowResult.Failed("BROWSER_UNAVAILABLE")
+        }
+    }
+
+    suspend fun closeBrowser() = withContext(NonCancellable + Dispatchers.Main.immediate) {
+        closed = true
+        browser?.close()
+        browser = null
     }
 
     fun enterAppPicker() {
@@ -159,7 +189,7 @@ internal class VirtualDisplayScreen(
             }
             StartAppResult.Failed -> {
                 restoreStageAfterLaunchFailure(previous)
-                ShowResult.Failed("START_FAILED")
+                ShowResult.Failed("SECONDARY_DISPLAY_NOT_CONFIRMED")
             }
         }
     }

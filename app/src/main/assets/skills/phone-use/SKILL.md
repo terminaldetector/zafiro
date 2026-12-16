@@ -6,11 +6,12 @@ description: MUST load for Android app or screen tasks. Control one or more virt
 ## Pick the right window
 
 1. Call `screens` with `{"operation":"list"}`. Use the IDs and dimensions it returns. Keep a separate app, expected page and latest node token for each window.
-2. Prefer a virtual display. `screens` with `{"operation":"open","kind":"virtual_display"}` reuses this chat's selected window or creates one. The preview can stay collapsed. If another task needs the current page, use `{"operation":"open_window"}` for an independent display. Add `"orientation":"landscape"` at creation for wide layouts. Up to three virtual windows can belong to one chat.
-3. Find the exact package with `find_installed_apps` using a narrow `query`. Set `include_system` for system apps. Call `open` with `{"kind":"global","screen":"vd-7","package_name":"com.example.app"}`, substituting real values. Virtual displays accept package launches only. Check the page with `screen_operation` before sending input.
-4. Keep a window open for follow-up work. Close only on explicit request with `screens` and `{"operation":"close","screen":"vd-7"}`. At the window limit, reuse a free window or ask which one may be released. Preserve pending forms and watched pages.
+2. For ordinary app launches, taps, reads, swipes and screenshots on an unlocked phone use `phone` via Accessibility. Never use shell commands or request Shizuku or root for screen control. If a gesture fails, check the latest node tree and report the actual failure.
+3. Find the exact package with `find_installed_apps` using a narrow `query`. Set `include_system` for system apps. Call `open` with `{"kind":"global","screen":"phone","package_name":"com.example.app"}`, substituting the actual target and package. Confirm the resulting page with `screen_operation`. A submitted launch request alone does not confirm success.
+4. For background, private, scheduled or explicitly separate work, never touch the phone display. Use `screens` with `{"operation":"open","kind":"virtual_display"}` for this chat's selected private window or `{"operation":"open_window"}` for an independent window. Use its returned ID instead of `phone` in every tool. Keep the preview collapsed. For HTTPS browsing load `browser-use` and use its internal browser. Up to three windows can belong to a chat.
+5. Keep a window open for follow-up work. Close only on explicit request with `screens` and `{"operation":"close","screen":"vd-7"}`. Preserve pending forms and watched pages.
 
-Use `phone` only on explicit request while the phone is awake and unlocked. Never read, capture, launch on, or interact with a locked physical screen. Respect app protections, Android permissions, Accessibility consent and Shizuku requirements. If launch returns `IN_USE_ON_MAIN`, leave the user's app alone. A minimized app on the phone may have no accessible UI. Explain the blocked step and continue independent work.
+Never read, capture, launch on, or interact with a locked physical screen. Respect app protections and permission checks. On `IN_USE_ON_MAIN` or `SECONDARY_DISPLAY_NOT_CONFIRMED`, report the limitation and continue independent work. Do not retry on the main screen or request elevated privileges. A minimized app may have no accessible UI.
 
 ## Act efficiently
 

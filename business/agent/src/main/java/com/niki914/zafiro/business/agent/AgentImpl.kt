@@ -27,6 +27,7 @@ import com.niki914.zafiro.chat.LlmStreamEvent
 import com.niki914.xsettings.XSettings
 import com.niki914.zafiro.service.findService
 import com.niki914.zafiro.api.screen.Screens
+import com.niki914.zafiro.api.screen.ScreenPolicy
 import com.niki914.zafiro.service.requireService
 import com.niki914.zafiro.api.util.runCatchingCancellable
 import kotlinx.coroutines.CancellationException
@@ -255,16 +256,13 @@ class AgentImpl(
                         LOG_TAG,
                         "round started conversationId=${conversationId.value} queryLength=${query.length}"
                     )
-                    val displays = when (source) {
-                        "voice", "overlay", "parallel_task", "recurring_task" -> findService<Screens>()
-                        else -> null
-                    }
-                    displays?.setBackgroundOnly(conversationId.value, true)
+                    val displays = findService<Screens>()
+                    displays?.beginTurn(conversationId.value, ScreenPolicy.backgroundOnly(source, query))
                     try {
                         engine.stream(query = query, images = contentImages, files = files)
                             .collect { event -> fold(event) }
                     } finally {
-                        displays?.setBackgroundOnly(conversationId.value, false)
+                        displays?.endTurn(conversationId.value)
                     }
                 }.onFailure { throwable ->
                     Logger.e(
@@ -299,16 +297,18 @@ class AgentImpl(
 
     // A side conversation never touches the draft or appends between tool calls and their results.
     override fun recordDialogue(question: String, answer: String) {
-        val id = conversation.value.id ?: return
+        val original = conversation.value.id
         scope.launch {
             dialogueGate.withLock {
                 while (true) {
                     roundActive.first { !it }
-                    if (conversation.value.id != id) return@launch
+                    if (original != null && conversation.value.id != original) return@launch
                     if (roundActive.compareAndSet(false, true)) break
                 }
                 val token = roundToken
                 try {
+                    // A local or parallel command may be the very first exchange of a new chat.
+                    val id = conversation.value.id ?: ensureConversation(question, "parallel_task")
                     if (!engine.recordDialogue(id.value, question, answer)) return@launch
                     if (conversation.value.id != id || token != roundToken) return@launch
                     val current = conversation.value
@@ -392,6 +392,8 @@ class AgentImpl(
         }
         scope.cancel()
     }
+
+    override val boundConfigId: String get() = engine.boundConfigId
 
     override fun bindConfig(configId: String) {
         engine.bindConfig(configId)
@@ -554,7 +556,7 @@ class AgentImpl(
                 Logger.i(LOG_TAG, "conversation created id=${sessionId.value}")
                 created = true
             }
-            if (source != "parallel_task" && source != "recurring_task") store().setLastOpened(sessionId)
+            if (source != "parallel_task" && source != "parallel_phone" && source != "recurring_task") store().setLastOpened(sessionId)
         } else {
             created = true
         }

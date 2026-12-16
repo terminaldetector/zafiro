@@ -199,6 +199,9 @@ sealed interface HomeChatIntent {
 }
 
 sealed interface HomeChatEffect {
+    data object ParallelAccepted : HomeChatEffect
+    data object ParallelFull : HomeChatEffect
+    data object ParallelWait : HomeChatEffect
     data class FileAttachFailed(val reason: FileAttachReason) : HomeChatEffect
     data object EmptyInputAttempted : HomeChatEffect
     data object NoCompactableHistory : HomeChatEffect

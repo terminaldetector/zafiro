@@ -47,4 +47,10 @@
     <string name="parallel_game">Game Mode</string>
     <string name="parallel_game_progress">Running · %1$d actions completed</string>
     <string name="parallel_minimize">Minimize</string>
+    <string name="music_paused">Music paused.</string>
+    <string name="music_inactive">No music is playing.</string>
+    <string name="music_unconfirmed">Pause sent, but audio is still playing.</string>
+    <string name="music_denied">Android denied the pause request.</string>
+    <string name="parallel_received">Accepted. See Tasks for progress.</string>
+    <string name="parallel_wait">Could not send yet. Try again shortly.</string>
 </resources>

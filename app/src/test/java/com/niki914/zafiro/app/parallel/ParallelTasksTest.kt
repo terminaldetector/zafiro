@@ -13,6 +13,7 @@ import com.niki914.zafiro.api.model.ConversationId
 import com.niki914.zafiro.api.model.Draft
 import com.niki914.zafiro.api.model.TurnOutcome
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
@@ -23,6 +24,42 @@ import org.junit.Test
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class ParallelTasksTest {
+    @Test
+    fun aSlowMediaPauseAndAnAppLaunchRunIndependently() = runTest {
+        val media = CompletableDeferred<LocalResult>()
+        val agents = mutableListOf<FakeAgent>()
+        val owner = FakeAgent().apply { status.value = AgentState.Generating(null) }
+        val queue = ParallelTaskQueue(backgroundScope, pause = { media.await() }) { FakeAgent().also(agents::add) }
+        val route = TaskRouting.route("останови музыку и включи приложени вкусвилл", true) as TaskRoute.Parallel
+        assertTrue(queue.startBatch(owner, route.requests))
+        runCurrent()
+        assertEquals(2, queue.state.value.count { it.status == "running" })
+        val launch = agents.single()
+        assertTrue(launch.draft.value.text.startsWith("Открой приложение ВкусВилл"))
+        assertTrue(launch.draft.value.text.contains("screen phone"))
+        assertFalse(launch.draft.value.text.contains("Never use the physical phone screen"))
+        media.complete(LocalResult(false, "unconfirmed"))
+        runCurrent()
+        assertEquals("running", queue.state.value.single { it.title.contains("ВкусВилл") }.status)
+        launch.status.value = AgentState.Idle(TurnOutcome.Completed, "launched")
+        runCurrent()
+        assertEquals(listOf("failed", "done"), queue.state.value.map { it.status })
+        assertEquals(0, owner.stopCalls)
+        assertEquals(0, launch.stopCalls)
+    }
+
+    @Test
+    fun insufficientCapacityDoesNotPartiallyDispatchThePair() = runTest {
+        var paused = false
+        val queue = ParallelTaskQueue(backgroundScope, pause = { paused = true; LocalResult(true, "") }) { FakeAgent() }
+        val owner = FakeAgent()
+        repeat(2) { assertTrue(queue.start(owner, "Task $it")) }
+        assertFalse(queue.startBatch(owner, listOf("Pause music", "Open Maps")))
+        runCurrent()
+        assertFalse(paused)
+        assertEquals(2, queue.state.value.size)
+    }
+
     @Test
     fun stoppingKeepsCapacityUntilTaskSettlesAndLeavesOtherAgentsRunning() = runTest {
         val agents = mutableListOf<FakeAgent>()

@@ -3,9 +3,13 @@ name: browser-use
 description: Use for user-requested website checks in Zephyr or ordinary browsing with Chrome.
 ---
 
+## Private HTTPS browsing
+
+For an ordinary background website task load `phone-use`. Call `screens` with `{"operation":"open","kind":"browser"}` to create a private Android WebView window. Call `open` with `{"kind":"global","screen":"vd-7","uri":"https://example.org/"}`, replacing the ID and URL. Read that same display with `screen_operation` or an allowed screenshot and verify the page before reporting success. Reuse that window for subsequent navigation. External intents, local files and non-HTTPS navigation are unavailable. Do not open the phone screen or request shell permissions if this window is unavailable.
+
 ## Site check in Zephyr
 
-Use this scenario for a website the user asks to check. Obtain the HTTP or HTTPS URL and use the requested engine. If the user asks for both engines, repeat the check once with each engine.
+Use this scenario when the user explicitly requests the site check UI or a particular engine. Obtain the HTTP or HTTPS URL and use the requested engine. If the user asks for both engines, repeat the check once with each engine.
 
 1. Load the `phone-use` skill and follow its screen-access instructions.
 2. Open Zephyr’s settings on the authorized display and select **Site check**.

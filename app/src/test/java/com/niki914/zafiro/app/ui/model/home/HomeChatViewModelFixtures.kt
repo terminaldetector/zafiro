@@ -41,6 +41,7 @@ internal fun fixture(
     ),
 ): Fixture {
     val agent = FakeHomeAgent(store)
+    val children = mutableListOf<FakeHomeAgent>()
     val agentFlow = MutableStateFlow<Agent>(agent)
     installService<AgentManager>(object : AgentManager {
         override val main: Agent get() = agentFlow.value
@@ -60,13 +61,14 @@ internal fun fixture(
         }
 
         override val activeStates: StateFlow<Map<String, AgentState>> = MutableStateFlow(emptyMap())
-        override fun createTaskAgent(isPersistent: Boolean): Agent = agent
+        override fun createTaskAgent(isPersistent: Boolean): Agent = FakeHomeAgent(store).also(children::add)
         override fun destroy(conversationId: String) {}
         override val control: AgentControl = agent
     })
     return Fixture(
         store = store,
         agent = agent,
+        children = children,
         vm = HomeChatViewModel(
             conversations = store,
             textPacer = TextPacer(delayFn = {}),
@@ -80,6 +82,7 @@ internal data class Fixture(
     val store: FakeHomeConversationStore,
     val agent: FakeHomeAgent,
     val vm: HomeChatViewModel,
+    val children: List<FakeHomeAgent>,
 )
 
 internal class FakeHomeAgent(private val store: FakeHomeConversationStore) : Agent {
@@ -163,7 +166,7 @@ internal class FakeHomeAgent(private val store: FakeHomeConversationStore) : Age
         releaseCount++
     }
 
-    var boundConfigId: String = ""
+    override var boundConfigId: String = ""
     override fun bindConfig(configId: String) {
         boundConfigId = configId
     }

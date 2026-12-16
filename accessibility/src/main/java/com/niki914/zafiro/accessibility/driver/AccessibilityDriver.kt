@@ -17,6 +17,8 @@ import com.niki914.logging.Logger
 import com.niki914.zafiro.api.util.runCatchingCancellable
 import com.niki914.zafiro.api.util.tryOrNull
 import kotlinx.coroutines.suspendCancellableCoroutine
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withTimeoutOrNull
 import java.util.concurrent.ConcurrentHashMap
 import kotlin.coroutines.resume
@@ -52,6 +54,21 @@ interface AccessibilityDriver {
     fun getLastUiEventTime(displayId: Int): Long = 0L
 }
 
+internal class GestureDispatcher(private val api: Int) {
+    // WHY: Android cancels the current gesture when the service submits the next one.
+    private val gate = Mutex()
+
+    suspend fun dispatch(displayId: Int, send: suspend () -> Boolean): Boolean {
+        // WHY: Before R, omitting setDisplayId silently targets the phone.
+        if (displayId < 0 || (displayId != Display.DEFAULT_DISPLAY && api < Build.VERSION_CODES.R)) {
+            return false
+        }
+        return gate.withLock {
+            runCatchingCancellable { send() }.getOrDefault(false)
+        }
+    }
+}
+
 object SystemAccessibilityDriver : AccessibilityDriver {
     private const val TAG = "niki914_zafiro_SystemAccessibilityDriver"
     private const val GESTURE_TIMEOUT_MS = 5_000L
@@ -60,6 +77,7 @@ object SystemAccessibilityDriver : AccessibilityDriver {
     @Volatile
     private var serviceRef: AccessibilityService? = null
 
+    private val gestures = GestureDispatcher(Build.VERSION.SDK_INT)
     private val lastEventTimes = ConcurrentHashMap<Int, Long>()
 
     val serviceContext: Context? get() = serviceRef
@@ -137,10 +155,10 @@ object SystemAccessibilityDriver : AccessibilityDriver {
         endX: Float,
         endY: Float,
         duration: Long,
-    ): Boolean {
+    ): Boolean = gestures.dispatch(displayId) {
         val service = serviceRef ?: run {
             Logger.w(TAG, "dispatchGesture failed: service not connected")
-            return false
+            return@dispatch false
         }
 
         val path = Path().apply {
@@ -175,7 +193,7 @@ object SystemAccessibilityDriver : AccessibilityDriver {
                 }
             }
         }
-        return result ?: false
+        result ?: false
     }
 
     override suspend fun takeScreenshot(displayId: Int): Bitmap? {
@@ -218,18 +236,20 @@ object SystemAccessibilityDriver : AccessibilityDriver {
         action: Int,
         text: String?,
     ): Boolean {
-        return if (action == AccessibilityNodeInfo.ACTION_SET_TEXT && text != null) {
-            val bundle = Bundle().apply {
-                putCharSequence(AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE, text)
+        return tryOrNull {
+            if (action == AccessibilityNodeInfo.ACTION_SET_TEXT && text != null) {
+                val bundle = Bundle().apply {
+                    putCharSequence(AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE, text)
+                }
+                node.performAction(action, bundle)
+            } else {
+                node.performAction(action)
             }
-            node.performAction(action, bundle)
-        } else {
-            node.performAction(action)
-        }
+        } ?: false
     }
 
     override fun performGlobalAction(action: Int): Boolean {
-        return serviceRef?.performGlobalAction(action) ?: false
+        return tryOrNull { serviceRef?.performGlobalAction(action) } ?: false
     }
 
     private fun firstRoot(windows: List<AccessibilityWindowInfo>): AccessibilityNodeInfo? {

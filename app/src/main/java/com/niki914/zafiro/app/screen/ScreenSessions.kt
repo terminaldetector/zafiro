@@ -2,16 +2,35 @@ package com.niki914.zafiro.app.screen
 
 import com.niki914.zafiro.api.screen.ScreenId
 import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.atomic.AtomicReference
 
-/** Tool access and user-requested preview are independent of the lifetime of the virtual display. */
+/** The first tool touching the phone holds it for its turn. Other owners can keep using their own windows. */
 internal class ScreenSessions {
-    private val background = ConcurrentHashMap.newKeySet<String>()
+    private val turns = ConcurrentHashMap<String, Boolean>()
+    private val phoneOwner = AtomicReference<String?>(null)
 
-    fun setBackgroundOnly(owner: String, enabled: Boolean) {
-        if (enabled) background.add(owner) else background.remove(owner)
+    fun begin(owner: String, background: Boolean) {
+        turns[owner] = background
     }
 
-    fun backgroundOnly(owner: String?): Boolean = owner != null && owner in background
+    fun end(owner: String) {
+        val held = phoneOwner.get()
+        if (held == owner) phoneOwner.compareAndSet(held, null)
+        turns.remove(owner)
+    }
+
+    fun backgroundOnly(owner: String?): Boolean = owner != null && turns[owner] == true
+
+    fun available(owner: String?): Boolean {
+        val held = phoneOwner.get()
+        return !backgroundOnly(owner) && (held == null || held == owner)
+    }
+
+    fun acquire(owner: String?): Boolean {
+        if (!available(owner)) return false
+        if (owner == null || !turns.containsKey(owner)) return true
+        return phoneOwner.compareAndSet(null, owner) || phoneOwner.get() == owner
+    }
 
     fun mayRestore(
         owner: String,

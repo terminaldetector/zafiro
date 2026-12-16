@@ -52,7 +52,7 @@ object ScreenCaptureIngestor {
         }
 
         val screens = findService<Screens>()
-        val screen = screens?.get(PhoneScreenId) ?: run {
+        val screen = screens?.get(PhoneScreenId, currentAgentConversationId()) ?: run {
             Logger.w(TAG, "Screens service or Phone screen not available")
             return ToolCaptureResult.Err(
                 Stage.ACCESSIBILITY_UNAVAILABLE,

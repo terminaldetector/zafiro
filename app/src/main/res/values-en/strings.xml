@@ -325,7 +325,7 @@
     <string name="tool_permission_allow">Allow once</string>
     <string name="tool_permission_deny">Deny</string>
     <string name="screen_control_consent_title">Screen control permission request</string>
-    <string name="screen_control_consent_body">Zephyr needs these permissions to control the screen:\n1. Accessibility service: read the UI and perform taps\n2. Display over other apps: show the pointer indicator\n\nA system prompt or a Settings page may appear next.</string>
+    <string name="screen_control_consent_body">Zephyr uses Accessibility to read the interface, capture permitted screens and perform gestures. Display over other apps is optional for floating controls. Android may open Settings next.</string>
     <string name="screen_control_consent_agree">Agree</string>
     <string name="screen_control_consent_deny">Deny</string>
     <string name="app_patch_consent_title">High-risk consent: dynamic hooks</string>

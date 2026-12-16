@@ -52,7 +52,7 @@ internal class SystemDialogHandler(
         permission: Permission,
         mechanism: GrantMechanism.Runtime,
     ): PermissionState {
-        // WHY: awaitForeground handles the brief delay in resume callback after su/Shizuku prompt dismissal.
+        // WHY: awaitForeground handles the brief delay in resume callback after dialog dismissal.
         if (appService.awaitForeground(FOREGROUND_WAIT_MILLIS) == null) {
             Logger.d(TAG, "request($permission): no foreground -> UNAVAILABLE")
             return PermissionState.UNAVAILABLE

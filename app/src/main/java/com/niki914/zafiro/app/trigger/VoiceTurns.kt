@@ -1,6 +1,8 @@
 package com.niki914.zafiro.app.trigger
 
 import com.niki914.zafiro.api.Agent
+import com.niki914.zafiro.app.parallel.TaskRoute
+import com.niki914.zafiro.app.parallel.TaskRouting
 import com.niki914.zafiro.api.TurnStart
 import com.niki914.zafiro.api.model.Draft
 import com.niki914.zafiro.api.model.TurnBlock
@@ -26,11 +28,21 @@ internal class VoiceTurns(private val owner: Agent) {
         return true
     }
 
-    fun flush(current: Agent): Boolean {
+    fun flush(current: Agent, dispatch: ((TaskRoute.Parallel) -> Unit)? = null): Boolean {
         if (pending.isBlank() || !matches(current) || owner.status.value.isRunning) return false
+        // Two ASR finals can form one command. Consume a batch once even when the queue
+        // rejects it, so it cannot fire unexpectedly after a later task frees a slot.
+        if (dispatch != null) {
+            val route = TaskRouting.route(pending, busy = false)
+            if (route is TaskRoute.Parallel) {
+                pending = ""
+                dispatch(route)
+                return true
+            }
+        }
         val draft = owner.draft.value
         val started = try {
-            owner.updateDraft { Draft(text = pending) }
+            owner.updateDraft { Draft(text = TaskRouting.normalize(pending)) }
             owner.stream("voice") == TurnStart.Started
         } finally {
             owner.updateDraft { draft }

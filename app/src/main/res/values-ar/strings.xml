@@ -333,7 +333,7 @@
     <string name="tool_permission_allow">السماح هذه المرة</string>
     <string name="tool_permission_deny">رفض</string>
     <string name="screen_control_consent_title">طلب إذن التحكم في الشاشة</string>
-    <string name="screen_control_consent_body">يحتاج Zephyr إلى هذه الأذونات ليتحكم في الشاشة:\n1. خدمة إمكانية الوصول: قراءة الواجهة وتنفيذ اللمس\n2. الظهور فوق التطبيقات الأخرى: إظهار مؤشر الشاشة\n\nقد يظهر بعد ذلك مربع إذن من النظام، أو تنتقل إلى صفحة الإعدادات.</string>
+    <string name="screen_control_consent_body">يستخدم Zephyr خدمة تسهيل الاستخدام لقراءة الواجهة والتقاط صور الشاشة المسموح بها وتنفيذ الإيماءات. إذن الظهور فوق التطبيقات مطلوب فقط لعناصر التحكم العائمة. قد تفتح إعدادات النظام الآن.</string>
     <string name="screen_control_consent_agree">موافقة</string>
     <string name="screen_control_consent_deny">رفض</string>
     <string name="app_patch_consent_title">الموافقة على الخطافات الديناميكية</string>

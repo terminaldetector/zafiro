@@ -11,7 +11,6 @@ import android.os.HandlerThread
 import android.os.SystemClock
 import androidx.core.graphics.createBitmap
 import com.niki914.logging.Logger
-import com.niki914.shizuku.display.VirtualDisplayController
 import com.niki914.zafiro.api.util.runCatchingCancellable
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -151,7 +150,7 @@ internal class VirtualDisplayFrames private constructor(
         private const val PREVIEW_MINI_MAX_WIDTH = 360
 
         suspend fun open(
-            controller: VirtualDisplayController,
+            controller: NativeDisplayController,
             width: Int,
             height: Int,
             dpi: Int,
@@ -160,13 +159,14 @@ internal class VirtualDisplayFrames private constructor(
             val handler = Handler(thread.looper)
             val reader = ImageReader.newInstance(width, height, PixelFormat.RGBA_8888, 2)
             val frames = VirtualDisplayFrames(width, height, reader, thread, handler)
-            val id = controller.create(reader.surface, width, height, dpi)
-            if (id <= 0) {
-                frames.release()
-                return null
+            try {
+                val id = controller.create(reader.surface, width, height, dpi)
+                if (id <= 0) return null
+                frames.displayId = id
+                return frames
+            } finally {
+                if (frames.displayId <= 0) frames.release()
             }
-            frames.displayId = id
-            return frames
         }
     }
 }

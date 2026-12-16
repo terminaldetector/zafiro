@@ -323,7 +323,7 @@
     <string name="tool_permission_allow">允许本次</string>
     <string name="tool_permission_deny">拒绝</string>
     <string name="screen_control_consent_title">屏幕控制权限申请</string>
-    <string name="screen_control_consent_body">Zephyr 需要以下权限才能控制屏幕：\n1. 无障碍服务：读取界面、执行点按\n2. 显示在其他应用上层：显示指针指示器\n\n接下来可能会弹出系统授权框或跳转到设置页。</string>
+    <string name="screen_control_consent_body">Zephyr 使用无障碍服务读取界面、截取允许的屏幕并执行手势。仅显示悬浮控件时才需要悬浮窗权限。接下来可能会打开系统设置。</string>
     <string name="screen_control_consent_agree">同意</string>
     <string name="screen_control_consent_deny">拒绝</string>
     <string name="app_patch_consent_title">高风险授权：动态 Hook</string>

@@ -234,6 +234,9 @@ fun ZafiroChatComposer(
                             ComposerAttachButton(onClick = onAttachImageClick)
                             Row(verticalAlignment = Alignment.CenterVertically) {
                                 onVoiceClick?.let { ComposerVoiceButton(it) }
+                                if (isGenerating && value.isNotBlank()) {
+                                    ComposerSendButton(false, null, onSendClick, onStopClick)
+                                }
                                 ComposerSendButton(
                                     isGenerating = isGenerating,
                                     contextProgress = contextProgress,
@@ -280,6 +283,9 @@ fun ZafiroChatComposer(
                             innerTextField()
                         }
                         onVoiceClick?.let { ComposerVoiceButton(it) }
+                        if (isGenerating && value.isNotBlank()) {
+                            ComposerSendButton(false, null, onSendClick, onStopClick)
+                        }
                         ComposerSendButton(
                             isGenerating = isGenerating,
                             contextProgress = contextProgress,

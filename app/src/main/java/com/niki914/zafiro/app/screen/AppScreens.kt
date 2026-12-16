@@ -1,8 +1,7 @@
 package com.niki914.zafiro.app.screen
 
 import com.niki914.logging.Logger
-import com.niki914.shizuku.display.VirtualDisplayController
-import com.niki914.shizuku.display.VirtualDisplayPrepareResult
+import android.os.Build
 import com.niki914.zafiro.api.screen.CloseResult
 import com.niki914.zafiro.api.screen.OpenKind
 import com.niki914.zafiro.api.screen.OpenResult
@@ -62,8 +61,8 @@ object AppScreens : Screens {
     private val _foregroundState = MutableStateFlow<ForegroundVirtualDisplayState?>(null)
     internal val foregroundState: StateFlow<ForegroundVirtualDisplayState?> = _foregroundState.asStateFlow()
 
-    private val vdController: VirtualDisplayController by lazy {
-        VirtualDisplayController.create(applicationContext())
+    private val vdController by lazy {
+        NativeDisplayController(applicationContext())
     }
 
     private fun bindingKey(conversationId: String?): String? {
@@ -85,9 +84,9 @@ object AppScreens : Screens {
     private fun windows(key: String?) = virtualScreens.values
         .filter { key != null && it.ownerConversationId == key }.sortedBy { it.port.displayId }
 
-    override fun setBackgroundOnly(conversationId: String, enabled: Boolean) {
-        sessions.setBackgroundOnly(conversationId, enabled)
-    }
+    override fun beginTurn(conversationId: String, backgroundOnly: Boolean) = sessions.begin(conversationId, backgroundOnly)
+
+    override fun endTurn(conversationId: String) = sessions.end(conversationId)
 
     private suspend fun prepareWindow(owner: String): PhoneScreenDenial? =
         if (sessions.backgroundOnly(owner)) access.backgroundDenial()
@@ -141,11 +140,11 @@ object AppScreens : Screens {
             virtualScreens.values.filterNot { it.isGameDisplay() }
         } else windows(callerConversationId)
         val owned = available.map { it.info() }
-        return if (sessions.backgroundOnly(callerConversationId)) owned else listOf(phone.info()) + owned
+        return if (!sessions.available(callerConversationId)) owned else listOf(phone.info()) + owned
     }
 
     override fun get(id: ScreenId, callerConversationId: String?): Screen? {
-        if (id == PhoneScreenId) return phone.takeUnless { sessions.backgroundOnly(callerConversationId) }
+        if (id == PhoneScreenId) return phone.takeIf { sessions.acquire(callerConversationId) }
         val screen = virtualScreens[id] ?: return null
         if (!screen.canAccess(callerConversationId)) {
             return null
@@ -158,7 +157,10 @@ object AppScreens : Screens {
         ownerConversationId: String?,
         orientation: VirtualDisplayOrientation,
     ): OpenResult {
-        if (kind != OpenKind.VirtualDisplay) return OpenResult.Unsupported(kind)
+        if (kind == OpenKind.Browser) {
+            val owner = ownerConversationId ?: return OpenResult.Rejected("NO_CONVERSATION")
+            return openWindow(owner, orientation)
+        }
         val key = bindingKey(ownerConversationId) ?: return OpenResult.Rejected("NO_CONVERSATION")
         gate.withLock {
             val existingId = conversationScreens[key]
@@ -433,12 +435,7 @@ object AppScreens : Screens {
             }
             return OpenResult.Opened(existing.info())
         }
-        when (vdController.prepare()) {
-            VirtualDisplayPrepareResult.Ready -> Unit
-            VirtualDisplayPrepareResult.Unavailable -> return OpenResult.Rejected("SHIZUKU_UNAVAILABLE")
-            VirtualDisplayPrepareResult.Denied -> return OpenResult.Rejected("SHIZUKU_PERMISSION_DENIED")
-            VirtualDisplayPrepareResult.BindFailed -> return OpenResult.Rejected("SHIZUKU_BIND_FAILED")
-        }
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) return OpenResult.Rejected("WINDOW_REQUIRES_ANDROID_11")
         return runCatchingCancellable {
             val (width, height, dpi) = virtualDisplaySize(applicationContext(), orientation)
             val frames = VirtualDisplayFrames.open(vdController, width, height, dpi)
@@ -481,6 +478,7 @@ object AppScreens : Screens {
             activeOverlayScreenId = null
             runCatchingCancellable { VirtualDisplayCard.hide() }
         }
+        runCatchingCancellable { screen.closeBrowser() }
         runCatchingCancellable { vdController.release(screen.port.displayId) }
         runCatchingCancellable { screen.closeLocal() }
         if (virtualScreens.isEmpty()) {

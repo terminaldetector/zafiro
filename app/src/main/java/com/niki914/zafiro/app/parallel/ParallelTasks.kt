@@ -10,6 +10,8 @@ import com.niki914.zafiro.api.model.Draft
 import com.niki914.zafiro.api.model.TurnBlock
 import com.niki914.zafiro.api.model.TurnOutcome
 import com.niki914.zafiro.service.requireService
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -41,7 +43,13 @@ internal object ParallelTasks {
     val state: StateFlow<List<ParallelTask>> = queue.state
 
     @MainThread
-    fun start(owner: Agent, text: String): Boolean = queue.start(owner, text)
+    fun start(owner: Agent, text: String): Boolean {
+        val route = TaskRouting.route(text, busy = true)
+        return if (route is TaskRoute.Parallel) start(owner, route) else queue.start(owner, text)
+    }
+
+    @MainThread
+    fun start(owner: Agent, route: TaskRoute.Parallel) = queue.startBatch(owner, route.requests)
 
     @MainThread
     fun stop(id: String) = queue.stop(id)
@@ -52,20 +60,29 @@ internal object ParallelTasks {
 
 internal class ParallelTaskQueue(
     private val scope: CoroutineScope,
+    private val pause: suspend () -> LocalResult = ::pauseCurrentMusic,
     private val createAgent: () -> Agent,
 ) {
     private val tasks = MutableStateFlow<List<ParallelTask>>(emptyList())
     val state: StateFlow<List<ParallelTask>> = tasks.asStateFlow()
-    private val active = mutableMapOf<String, Agent>()
+    private val active = mutableMapOf<String, () -> Unit>()
+
+    @MainThread
+    fun startBatch(owner: Agent, requests: List<String>): Boolean {
+        // Check the entire request before the first side effect. Never replay a partially started batch.
+        if (requests.isEmpty() || requests.any(String::isBlank) || requests.size > MAX_ACTIVE - active.size) return false
+        var accepted = false
+        for (query in requests) {
+            if (start(owner, query)) accepted = true
+        }
+        return accepted
+    }
 
     @MainThread
     fun start(owner: Agent, text: String): Boolean {
         val query = text.trim()
         if (query.isEmpty() || active.size >= MAX_ACTIVE) return false
         val id = UUID.randomUUID().toString()
-        val agent = createAgent()
-        agent.updateDraft { Draft(text = "$query\n\n$ISOLATION_INSTRUCTIONS") }
-        active[id] = agent
         tasks.value += ParallelTask(
             id = id,
             title = query.lineSequence().first().take(100),
@@ -74,7 +91,32 @@ internal class ParallelTaskQueue(
             conversationId = null,
             owner = owner,
         )
-        if (agent.stream("parallel_task") != TurnStart.Started) {
+        if (TaskRouting.pauseMusic(query)) {
+            val job = scope.launch(start = CoroutineStart.LAZY) {
+                try {
+                    val result = pause()
+                    complete(id, if (result.confirmed) "done" else "failed", result.message, null)
+                } catch (e: CancellationException) {
+                    complete(id, "cancelled", "", null)
+                    throw e
+                } catch (_: RuntimeException) {
+                    complete(id, "failed", "", null)
+                }
+            }
+            active[id] = {
+                job.cancel()
+                if (id in active) complete(id, "cancelled", "", null)
+            }
+            job.start()
+            return true
+        }
+        val agent = createAgent()
+        owner.boundConfigId.takeIf(String::isNotBlank)?.let(agent::bindConfig)
+        val interactive = TaskRouting.requestsPhone(query)
+        val instructions = if (interactive) PHONE_INSTRUCTIONS else ISOLATION_INSTRUCTIONS
+        agent.updateDraft { Draft(text = "$query\n\n$instructions") }
+        active[id] = agent::stop
+        if (agent.stream(if (interactive) "parallel_phone" else "parallel_task") != TurnStart.Started) {
             complete(id, "failed", "", agent.conversation.value.id?.value)
             return false
         }
@@ -113,10 +155,10 @@ internal class ParallelTaskQueue(
 
     @MainThread
     fun stop(id: String) {
-        val agent = active[id] ?: return
-        if (agent.status.value is AgentState.Idle || task(id)?.status == "stopping") return
+        val cancel = active[id] ?: return
+        if (task(id)?.status == "stopping") return
         update(id) { it.copy(status = "stopping") }
-        agent.stop()
+        cancel()
     }
 
     @MainThread
@@ -131,9 +173,9 @@ internal class ParallelTaskQueue(
     }
 
     private fun complete(id: String, status: String, result: String, conversationId: String?) {
-        active.remove(id)
+        active.remove(id) ?: return
         val finished = task(id)?.copy(status = status, result = result, conversationId = conversationId) ?: return
-        if (status == "done" && result.isNotBlank()) {
+        if ((status == "done" || (status == "failed" && TaskRouting.pauseMusic(finished.title))) && result.isNotBlank()) {
             finished.owner.recordDialogue(finished.title, result.take(8000))
         }
         val remaining = tasks.value.filterNot { it.id == id }
@@ -156,9 +198,18 @@ internal class ParallelTaskQueue(
     private companion object {
         const val MAX_ACTIVE = 3
         const val MAX_COMPLETED = 10
+        const val PHONE_INSTRUCTIONS = """
+            This independent request has its own tools. For a visible app launch, load phone-use, find the exact
+            installed package, and call open with kind global and screen phone. Verify the result using
+            Accessibility on the unlocked display. Do not use shell or elevated permissions. If another task
+            controls the display, leave it alone and report the constraint. Respect all approvals.
+        """
         const val ISOLATION_INSTRUCTIONS = """
-            This task runs in its own conversation. If Android UI interaction is required, use a
-            virtual display owned by this conversation. Never use the physical phone screen or
+            This independent task has its own tools. Execute only this request. Other tasks are already handled separately.
+            To open an app, load phone-use, find the installed app, call screens with operation open and kind virtual_display,
+            then open its package on that display and verify it with screen_operation. Keep the preview collapsed.
+            For HTTPS websites use screens with operation open and kind browser, then open the URI on the returned display.
+            Use a virtual display owned by this conversation. Never use the physical phone screen or
             another conversation's windows. If a virtual display cannot be used, report the
             blocked step. Respect the usual approval and Android permission checks.
         """

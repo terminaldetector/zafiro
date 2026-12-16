@@ -38,6 +38,14 @@ class PhoneScreenAccessTest {
     }
 
     @Test
+    fun authorizedWindowRequiresNoOverlayRootOrShellRequest() {
+        val permissions = permissions(granted = false)
+        val access = access(permissions = permissions, connected = { true })
+        assertNull(access.backgroundDenial())
+        assertTrue(permissions.requested.isEmpty())
+    }
+
+    @Test
     fun connectedServiceSkipsConsentAndRequests() = runTest {
         withTimeout(2_000) {
             val permissions = permissions(granted = false)
@@ -83,7 +91,7 @@ class PhoneScreenAccessTest {
     }
 
     @Test
-    fun allowedConsentRequestsAccessibilityAndOverlay() = runTest {
+    fun allowedConsentOnlyRequestsAccessibility() = runTest {
         withTimeout(2_000) {
             val permissions = permissions(granted = false, grantOnRequest = true)
             val settings = MemorySettings(granted = false)
@@ -97,7 +105,7 @@ class PhoneScreenAccessTest {
 
             assertNull(access.prepare(PhoneScreenAccess.Need.Control))
             assertEquals(
-                listOf(Permission.ACCESSIBILITY, Permission.OVERLAY),
+                listOf(Permission.ACCESSIBILITY),
                 permissions.requested,
             )
             assertTrue(settings.phoneUseConsentGranted.value)
@@ -259,7 +267,7 @@ class PhoneScreenAccessTest {
 
             assertNull(access.prepare(PhoneScreenAccess.Need.VirtualDisplay))
             assertEquals(
-                listOf(Permission.ACCESSIBILITY, Permission.OVERLAY),
+                listOf(Permission.ACCESSIBILITY),
                 permissions.requested,
             )
             assertTrue(settings.phoneUseConsentGranted.value)

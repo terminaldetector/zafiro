@@ -325,7 +325,7 @@
     <string name="tool_permission_allow">اجازه برای این بار</string>
     <string name="tool_permission_deny">رد</string>
     <string name="screen_control_consent_title">درخواست مجوز کنترل صفحه</string>
-    <string name="screen_control_consent_body">Zephyr برای کنترل صفحه به این مجوزها نیاز دارد:\n1. خدمت دسترس‌پذیری: خواندن رابط و انجام لمس\n2. نمایش روی برنامه‌های دیگر: نشان دادن نشانگر\n\nممکن است بعد از این کادر مجوز سیستم باز شود یا به صفحه تنظیمات بروید.</string>
+    <string name="screen_control_consent_body">Zephyr برای خواندن رابط، گرفتن عکس مجاز از صفحه و اجرای حرکات از دسترس‌پذیری استفاده می‌کند. مجوز نمایش روی برنامه‌ها فقط برای کنترل‌های شناور لازم است. ممکن است تنظیمات سیستم باز شود.</string>
     <string name="screen_control_consent_agree">موافقم</string>
     <string name="screen_control_consent_deny">رد</string>
     <string name="app_patch_consent_title">رضایت برای هوک‌های پویا</string>

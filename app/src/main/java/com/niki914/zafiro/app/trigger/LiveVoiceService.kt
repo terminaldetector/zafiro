@@ -19,6 +19,8 @@ import com.niki914.zafiro.api.model.isRunning
 import com.niki914.zafiro.app.MainActivity
 import com.niki914.zafiro.app.mesh.Mesh
 import com.niki914.zafiro.app.parallel.ParallelTasks
+import com.niki914.zafiro.app.parallel.TaskRoute
+import com.niki914.zafiro.app.parallel.TaskRouting
 import com.niki914.zafiro.app.R
 import com.niki914.zafiro.service.requireService
 import kotlinx.coroutines.CancellationException
@@ -211,18 +213,38 @@ class LiveVoiceService : Service() {
         }
         val english = state.value.english
         val dialogue = ParallelDialogue(agent, english)
-        fun startParallel(task: String): Boolean {
-            val startedTask = ParallelTasks.start(agent, task)
-            if (startedTask) {
-                val message = if (english) "Started in parallel." else "Запустил параллельно."
-                state.update { it.copy(dialogue = "$message $task") }
-                launch { play(message) }
+        fun startParallel(route: TaskRoute.Parallel): Boolean {
+            val accepted = ParallelTasks.start(agent, route)
+            if (accepted) {
+                state.update { it.copy(dialogue = route.requests.joinToString(" · "), error = null) }
             } else state.update { it.copy(error = R.string.voice_parallel_failed) }
-            return startedTask
+            return accepted
+        }
+        fun queue(text: String): Boolean {
+            if (!turns.append(text)) {
+                state.update { it.copy(error = R.string.voice_too_long) }
+                return false
+            }
+            state.update { it.copy(queued = turns.pending) }
+            return true
+        }
+        fun submit(message: String): Boolean {
+            val busy = agent.status.value.isRunning || answering
+            return when (val route = TaskRouting.route(message, busy)) {
+                is TaskRoute.Parallel -> startParallel(route)
+                is TaskRoute.Deferred -> queue(route.text)
+                TaskRoute.Main -> queue(message)
+                TaskRoute.Dialogue -> {
+                    val accepted = questions.enqueue(message)
+                    if (!accepted) state.update { it.copy(error = R.string.voice_queue_full) }
+                    else state.update { it.copy(dialogue = message) }
+                    accepted
+                }
+            }
         }
         LiveVoice.ask = { message ->
             val accepted = !stopping && state.value.ready && message.length <= 2000 && turns.matches(manager.main) &&
-                (parallelCommand(message)?.let { startParallel(it) } ?: questions.enqueue(message))
+                submit(message)
             if (accepted) lastInput = SystemClock.elapsedRealtime()
             accepted
         }
@@ -284,13 +306,22 @@ class LiveVoiceService : Service() {
                     if (observed.put(task.id, task.status) == task.status) continue
                     val notice = when (task.status) {
                         "approval" -> if (english) "A parallel task needs approval." else "Параллельная задача ждёт подтверждения."
-                        "done" -> if (english) "Parallel task completed." else "Параллельная задача готова."
-                        "failed" -> if (english) "A parallel task failed." else "Не удалось выполнить параллельную задачу."
+                        "done", "failed" -> if (TaskRouting.pauseMusic(task.title) && task.result.isNotBlank()) {
+                            task.result
+                        } else if (task.status == "done") {
+                            if (english) "Parallel task complete." else "Параллельная задача завершена."
+                        } else if (english) "Parallel task failed." else "Не удалось выполнить параллельную задачу."
                         else -> continue
                     }
                     launch {
-                        while (answering || state.value.partial.isNotBlank()) delay(100)
-                        if (turns.matches(manager.main)) play(notice, watchUpdate = true)
+                        val ticket = questions.generation
+                        // Leave the microphone free for a second instruction before announcing a fast result.
+                        delay(450)
+                        while (answering || state.value.partial.isNotBlank() || refining > 0) delay(100)
+                        if (turns.matches(manager.main) && ticket == questions.generation) {
+                            state.update { it.copy(dialogue = notice) }
+                            play(notice, watchUpdate = true, ticket = ticket)
+                        }
                     }
                 }
             }
@@ -329,7 +360,7 @@ class LiveVoiceService : Service() {
                 if (refining > 0 || turns.pending.isEmpty() || state.value.partial.isNotEmpty() || state.value.speaking) continue
                 val wait = transcriptWaitMs(turns.pending)
                 if (now - lastInput < wait) continue
-                if (turns.flush(manager.main)) state.update { it.copy(queued = "") }
+                if (turns.flush(manager.main) { startParallel(it) }) state.update { it.copy(queued = "") }
             }
         }
         fun dispatchFinal(text: String) {
@@ -371,18 +402,7 @@ class LiveVoiceService : Service() {
                 "останови задачу", "stop the task" -> agent.stop()
                 else -> {
                     val cleaned = cleanTranscript(command, english)
-                    parallelCommand(cleaned)?.let { task ->
-                        startParallel(task)
-                        return
-                    }
-                    val next = deferredCommand(cleaned)
-                    if (next == null && (agent.status.value.isRunning || answering)) {
-                        if (!questions.enqueue(cleaned)) state.update { it.copy(error = R.string.voice_queue_full) }
-                        else state.update { it.copy(dialogue = cleaned) }
-                        return
-                    }
-                    if (!turns.append(next ?: cleaned)) return finishSession(R.string.voice_too_long)
-                    state.update { it.copy(queued = turns.pending) }
+                    submit(cleaned)
                 }
             }
         }

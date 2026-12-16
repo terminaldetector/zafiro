@@ -35,6 +35,7 @@ interface Agent : AgentControl {
     fun release()
 
     // WHY: empty configId clears the session override and falls back to the global active config.
+    val boundConfigId: String get() = ""
     fun bindConfig(configId: String)
 
     fun voiceDialogue(prompt: String): kotlinx.coroutines.flow.Flow<String> = kotlinx.coroutines.flow.emptyFlow()
