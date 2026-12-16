@@ -15,4 +15,13 @@
     <string name="ui_game_mode_action_limit">已达到手势次数上限。</string>
     <string name="ui_game_mode_timeout">游戏测试已超时。</string>
     <string name="ui_game_mode_android_required">游戏测试需要 Android 11 或更高版本。</string>
+    <string name="game_solo">A · 单模型</string>
+    <string name="game_pair">B · 双模型</string>
+    <string name="game_reason">推理模型</string>
+    <string name="game_decision">决策模型</string>
+    <string name="game_solo_help">由同一个模型分析画面并选择手势。</string>
+    <string name="game_pair_help">两个服务商都会收到游戏截图并可能收费。推理模型给出建议，决策模型核对当前画面并选择手势。</string>
+    <string name="game_need_pair">请保存包含另一种视觉模型的第二个配置。</string>
+    <string name="game_decision_ms">上次决策用时 %1$d 毫秒</string>
+    <string name="game_plan_stats">规划用时 %1$d 毫秒 · 已采纳 %2$d · 已跳过 %3$d</string>
 </resources>

@@ -15,4 +15,13 @@
     <string name="ui_game_mode_action_limit">Достигнут лимит жестов.</string>
     <string name="ui_game_mode_timeout">Время проверки истекло.</string>
     <string name="ui_game_mode_android_required">Для проверки игры требуется Android 11 или новее.</string>
+    <string name="game_solo">A · Соло</string>
+    <string name="game_pair">B · Связка</string>
+    <string name="game_reason">Reasoning</string>
+    <string name="game_decision">Decision</string>
+    <string name="game_solo_help">Одна модель оценивает кадр и выбирает жест.</string>
+    <string name="game_pair_help">Оба провайдера получают кадры игры и могут списывать токены. Reasoning предлагает план, Decision сверяет его с текущим кадром и выбирает жест.</string>
+    <string name="game_need_pair">Сохраните второй профиль с другой моделью, которая принимает изображения.</string>
+    <string name="game_decision_ms">Последнее решение за %1$d мс</string>
+    <string name="game_plan_stats">План за %1$d мс · Учтено %2$d · Пропущено %3$d</string>
 </resources>

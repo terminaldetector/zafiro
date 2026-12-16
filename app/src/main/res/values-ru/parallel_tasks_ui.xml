@@ -44,4 +44,7 @@
     <string name="parallel_status">%1$s · %2$s</string>
     <string name="parallel_next">Следующий запуск ≈ %1$s</string>
     <string name="parallel_last">Последний запуск · %1$s</string>
+    <string name="parallel_game">Game Mode</string>
+    <string name="parallel_game_progress">В работе · Действий выполнено %1$d</string>
+    <string name="parallel_minimize">Свернуть</string>
 </resources>

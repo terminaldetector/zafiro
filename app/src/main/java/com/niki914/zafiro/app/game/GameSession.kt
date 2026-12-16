@@ -1,6 +1,7 @@
 package com.niki914.zafiro.app.game
 
 import android.os.Build
+import android.os.SystemClock
 import com.niki914.zafiro.accessibility.driver.SystemAccessibilityDriver
 import com.niki914.zafiro.api.screen.ActResult
 import com.niki914.zafiro.api.screen.OpenKind
@@ -15,7 +16,7 @@ import com.niki914.zafiro.app.screen.PRIVATE_GAME_DISPLAY_OWNER_PREFIX
 import com.niki914.zafiro.app.screen.VirtualDisplayScreen
 import com.niki914.zafiro.chat.game.GameDecision
 import com.niki914.zafiro.chat.game.GameDecisionModel
-import com.niki914.zafiro.settings.RuntimeEnvironment
+import com.niki914.zafiro.repo.XRepo
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
@@ -35,15 +36,22 @@ internal class GameSession {
     suspend fun run(
         packageName: String,
         objective: String,
+        reason: GameProfile,
+        decision: GameProfile?,
+        onMetrics: (GameMetrics) -> Unit,
         onAction: (Int) -> Unit,
     ): GameSessionResult {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) return failed("ANDROID_VERSION")
         val owner = PRIVATE_GAME_DISPLAY_OWNER_PREFIX + UUID.randomUUID()
         try {
             return withTimeoutOrNull(SESSION_TIMEOUT_MS) {
-                val config = RuntimeEnvironment.awaitSettingsGateway().readLlmConfig()
-                if (config.endpoint.isBlank() || config.model.isBlank()) return@withTimeoutOrNull failed("MODEL_MISSING")
-                if (!config.supportsImages) return@withTimeoutOrNull failed("VISION_REQUIRED")
+                if (decision != null && !decision.distinctFrom(reason)) return@withTimeoutOrNull failed("DISTINCT_MODELS")
+                val profiles = XRepo.llmConfigs.document()
+                val reasoning = profiles.resolveGameModel(reason)?.let(::GameDecisionModel)
+                    ?: return@withTimeoutOrNull failed("MODEL_MISSING")
+                val executor = if (decision == null) reasoning else
+                    profiles.resolveGameModel(decision)?.let(::GameDecisionModel)
+                        ?: return@withTimeoutOrNull failed("MODEL_MISSING")
 
                 val open = AppScreens.open(OpenKind.VirtualDisplay, owner)
                 if (open is OpenResult.Rejected) return@withTimeoutOrNull failed(open.code)
@@ -60,35 +68,49 @@ internal class GameSession {
                 }
                 if (ready != true) return@withTimeoutOrNull failed("GAME_NOT_VISIBLE")
 
-                val model = GameDecisionModel(config)
-                var previousAction = "None"
-                for (index in 0..ACTION_LIMIT) {
-                    if (!screen.isShowing(packageName)) return@withTimeoutOrNull failed("GAME_NOT_VISIBLE")
-                    val image = screen.image()
-                    if (!screen.isShowing(packageName)) return@withTimeoutOrNull failed("GAME_NOT_VISIBLE")
-                    val decision = model.decide(image.png, objective, index, ACTION_LIMIT, previousAction)
-                        ?: return@withTimeoutOrNull failed("MODEL_RESPONSE_FAILED")
-                    if (decision is GameDecision.Finish) {
-                        return@withTimeoutOrNull GameSessionResult.Completed(decision.report)
+                val brain = GameBrain(
+                    scope = this,
+                    clock = SystemClock::elapsedRealtime,
+                    onMetrics = onMetrics,
+                    planner = if (decision == null) null else { frame ->
+                        reasoning.plan(frame.png, objective, frame.index, ACTION_LIMIT, frame.previous)
+                    },
+                    decide = { frame, plan ->
+                        executor.decide(frame.png, objective, frame.index, ACTION_LIMIT, frame.previous, plan)
+                    },
+                )
+                try {
+                    var previousAction = "None"
+                    for (index in 0..ACTION_LIMIT) {
+                        if (!screen.isShowing(packageName)) return@withTimeoutOrNull failed("GAME_NOT_VISIBLE")
+                        val image = screen.image()
+                        if (!screen.isShowing(packageName)) return@withTimeoutOrNull failed("GAME_NOT_VISIBLE")
+                        val decision = brain.step(GameFrame(image.png, index, previousAction), final = index == ACTION_LIMIT)
+                            ?: return@withTimeoutOrNull failed("MODEL_RESPONSE_FAILED")
+                        if (decision is GameDecision.Finish) {
+                            return@withTimeoutOrNull GameSessionResult.Completed(decision.report)
+                        }
+                        if (index == ACTION_LIMIT) return@withTimeoutOrNull GameSessionResult.LimitReached
+                        val action = gesture(decision, open.info.width, open.info.height)
+                        if (!screen.isShowing(packageName)) return@withTimeoutOrNull failed("GAME_NOT_VISIBLE")
+                        currentCoroutineContext().ensureActive()
+                        when (val result = screen.act(action)) {
+                            is ActResult.Done -> Unit
+                            is ActResult.Failed -> return@withTimeoutOrNull failed(result.code)
+                            is ActResult.Unsupported -> return@withTimeoutOrNull failed("ACTION_UNSUPPORTED")
+                        }
+                        previousAction = when (decision) {
+                            is GameDecision.Tap -> "Tapped at (${decision.x}, ${decision.y})"
+                            is GameDecision.Swipe -> "Swiped from (${decision.x}, ${decision.y}) to " +
+                                "(${decision.endX}, ${decision.endY})"
+                            is GameDecision.Finish -> error("A completed decision cannot execute a gesture")
+                        }
+                        onAction(index + 1)
                     }
-                    if (index == ACTION_LIMIT) return@withTimeoutOrNull GameSessionResult.LimitReached
-                    val action = gesture(decision, open.info.width, open.info.height)
-                    if (!screen.isShowing(packageName)) return@withTimeoutOrNull failed("GAME_NOT_VISIBLE")
-                    currentCoroutineContext().ensureActive()
-                    when (val result = screen.act(action)) {
-                        is ActResult.Done -> Unit
-                        is ActResult.Failed -> return@withTimeoutOrNull failed(result.code)
-                        is ActResult.Unsupported -> return@withTimeoutOrNull failed("ACTION_UNSUPPORTED")
-                    }
-                    previousAction = when (decision) {
-                        is GameDecision.Tap -> "Tapped at (${decision.x}, ${decision.y})"
-                        is GameDecision.Swipe -> "Swiped from (${decision.x}, ${decision.y}) to " +
-                            "(${decision.endX}, ${decision.endY})"
-                        is GameDecision.Finish -> error("A completed decision cannot execute a gesture")
-                    }
-                    onAction(index + 1)
+                    GameSessionResult.LimitReached
+                } finally {
+                    brain.close()
                 }
-                GameSessionResult.LimitReached
             } ?: GameSessionResult.TimedOut
         } catch (error: ScreenImageUnavailable) {
             return failed(error.code)

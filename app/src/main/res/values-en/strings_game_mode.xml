@@ -15,4 +15,13 @@
     <string name="ui_game_mode_action_limit">Gesture limit reached.</string>
     <string name="ui_game_mode_timeout">Game test timed out.</string>
     <string name="ui_game_mode_android_required">Game testing requires Android 11 or later.</string>
+    <string name="game_solo">A · Solo</string>
+    <string name="game_pair">B · Pair</string>
+    <string name="game_reason">Reasoning</string>
+    <string name="game_decision">Decision</string>
+    <string name="game_solo_help">One model reads the frame and chooses a gesture.</string>
+    <string name="game_pair_help">Both providers receive game frames and may bill tokens. Reasoning advises while Decision checks the current frame and chooses the gesture.</string>
+    <string name="game_need_pair">Save another profile with a different vision model.</string>
+    <string name="game_decision_ms">Last decision in %1$d ms</string>
+    <string name="game_plan_stats">Plan in %1$d ms · Used %2$d · Missed %3$d</string>
 </resources>

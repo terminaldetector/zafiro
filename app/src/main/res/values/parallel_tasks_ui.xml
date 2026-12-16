@@ -44,4 +44,7 @@
     <string name="parallel_status">%1$s · %2$s</string>
     <string name="parallel_next">预计下次运行 · %1$s</string>
     <string name="parallel_last">上次运行 · %1$s</string>
+    <string name="parallel_game">Game Mode</string>
+    <string name="parallel_game_progress">正在运行 · 已完成 %1$d 次操作</string>
+    <string name="parallel_minimize">收起</string>
 </resources>

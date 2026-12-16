@@ -1,10 +1,12 @@
 package com.niki914.zafiro.app.ui.home
 
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -23,13 +25,17 @@ import com.niki914.uikit.button.ZafiroTonalButton
 import com.niki914.uikit.dialog.ZafiroDialog
 import com.niki914.uikit.dialog.ZafiroDialogButton
 import com.niki914.uikit.infra.component.ZafiroChip
+import com.niki914.uikit.infra.nav.pageViewModel
 import com.niki914.uikit.textfield.ZafiroOutlinedTextField
 import com.niki914.zafiro.app.R
 import com.niki914.zafiro.app.parallel.ParallelTask
 import com.niki914.zafiro.app.parallel.RecurringTask
+import com.niki914.zafiro.app.ui.content.GameModeContent
+import com.niki914.zafiro.app.ui.model.GameModeViewModel
 import com.niki914.zafiro.app.ui.model.home.ParallelPanelIntent
 import com.niki914.zafiro.app.ui.model.home.ParallelPanelState
 import com.niki914.zafiro.app.ui.model.home.ParallelPanelViewModel
+import com.niki914.zafiro.app.ui.model.home.ParallelTab
 import com.niki914.zafiro.app.ui.model.home.ScheduleAction
 import com.niki914.zafiro.app.ui.model.home.active
 import com.niki914.zafiro.app.ui.model.home.recurrencePeriods
@@ -39,9 +45,11 @@ import java.util.Date
 @Composable
 internal fun ParallelEntry(viewModel: ParallelPanelViewModel, onOpen: () -> Unit) {
     val state by viewModel.uiStateFlow.collectAsState()
+    val game by pageViewModel<GameModeViewModel>().uiStateFlow.collectAsState()
+    val active = state.activeCount + if (game.running) 1 else 0
     val label = if (state.approvals + state.proposals > 0) {
         stringResource(R.string.parallel_review_count, state.proposals, state.approvals)
-    } else stringResource(R.string.parallel_count, state.activeCount, state.schedules.size)
+    } else stringResource(R.string.parallel_count, active, state.schedules.size)
     ZafiroTonalButton(
         text = label,
         onClick = {
@@ -56,6 +64,9 @@ internal fun ParallelEntry(viewModel: ParallelPanelViewModel, onOpen: () -> Unit
 @Composable
 internal fun ParallelPanel(viewModel: ParallelPanelViewModel, onConversation: (String) -> Unit) {
     val state by viewModel.uiStateFlow.collectAsState()
+    // The home page owns the session even while its dialog or the game tab is hidden.
+    val gameViewModel = pageViewModel<GameModeViewModel>()
+    val game by gameViewModel.uiStateFlow.collectAsState()
     val latestOpen by rememberUpdatedState(onConversation)
     val focus = LocalFocusManager.current
     LaunchedEffect(viewModel) {
@@ -66,24 +77,40 @@ internal fun ParallelPanel(viewModel: ParallelPanelViewModel, onConversation: (S
     val send = viewModel::sendIntent
     val back = task != null || state.creating && state.schedules.isNotEmpty()
     val close = if (back) ParallelPanelIntent.Back else ParallelPanelIntent.Hide
-    key(state.regular, state.editing, task?.id) {
+    val tabScroll = rememberScrollState()
+    key(state.tab, state.editing, task?.id) {
         ZafiroDialog(
             visible = state.visible,
             onDismissRequest = { send(close) },
             title = {
                 if (task != null && action != null) {
                     Text(stringResource(action.label()), style = MaterialTheme.typography.titleLarge)
-                } else Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    for (regular in listOf(true, false)) {
-                        val title = stringResource(if (regular) R.string.parallel_regular else R.string.parallel_now)
-                        val review = if (regular) state.schedules.any { it.status == "approval" || it.status == "proposed" }
-                            else state.tasks.any { it.status == "approval" }
-                        ZafiroChip(
-                            selected = regular == state.regular,
-                            onClick = { send(ParallelPanelIntent.Tab(regular)) },
-                            label = if (review) "• $title" else title,
-                            modifier = Modifier.weight(1f),
-                        )
+                } else Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth().horizontalScroll(tabScroll),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                        for (tab in ParallelTab.entries) {
+                            val title = stringResource(when (tab) {
+                                ParallelTab.Regular -> R.string.parallel_regular
+                                ParallelTab.Now -> R.string.parallel_now
+                                ParallelTab.Game -> R.string.parallel_game
+                            })
+                            val mark = when (tab) {
+                                ParallelTab.Regular -> state.schedules.any { it.status == "approval" || it.status == "proposed" }
+                                ParallelTab.Now -> state.tasks.any { it.status == "approval" }
+                                ParallelTab.Game -> game.running
+                            }
+                            ZafiroChip(
+                                selected = tab == state.tab,
+                                onClick = { if (tab != state.tab) send(ParallelPanelIntent.Tab(tab)) },
+                                label = if (mark) "• $title" else title,
+                            )
+                        }
+                    }
+                    if (state.tab == ParallelTab.Game && game.running) {
+                        Text(stringResource(R.string.parallel_game_progress, game.actionCount),
+                            color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.labelLarge)
                     }
                 }
             },
@@ -103,6 +130,8 @@ internal fun ParallelPanel(viewModel: ParallelPanelViewModel, onConversation: (S
                             Text(stringResource(notice), style = MaterialTheme.typography.bodyMedium)
                             ZafiroTonalButton(text = stringResource(action.label()), onClick = { send(ParallelPanelIntent.Confirm) })
                         }
+                        // ZafiroDialog owns the single scrollable area.
+                        state.tab == ParallelTab.Game -> GameModeContent(viewModel = gameViewModel, embedded = true)
                         state.editing -> ScheduleForm(state, send)
                         state.regular -> {
                             Text(stringResource(R.string.parallel_capacity, state.schedules.size),
@@ -125,10 +154,14 @@ internal fun ParallelPanel(viewModel: ParallelPanelViewModel, onConversation: (S
             },
             actions = {
                 ZafiroDialogButton(
-                    text = stringResource(if (back) R.string.parallel_back else R.string.parallel_close),
+                    text = stringResource(when {
+                        back -> R.string.parallel_back
+                        state.tab == ParallelTab.Game && game.running -> R.string.parallel_minimize
+                        else -> R.string.parallel_close
+                    }),
                     onClick = { send(close) },
                 )
-                if (task == null && !state.editing) {
+                if (task == null && !state.editing && state.tab != ParallelTab.Game) {
                     ZafiroDialogButton(
                         text = stringResource(if (state.regular) R.string.parallel_new else R.string.parallel_start),
                         enabled = if (state.regular) state.schedules.size < 12 else state.canStart,

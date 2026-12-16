@@ -44,4 +44,7 @@
     <string name="parallel_status">%1$s · %2$s</string>
     <string name="parallel_next">Next run ≈ %1$s</string>
     <string name="parallel_last">Last run · %1$s</string>
+    <string name="parallel_game">Game Mode</string>
+    <string name="parallel_game_progress">Running · %1$d actions completed</string>
+    <string name="parallel_minimize">Minimize</string>
 </resources>

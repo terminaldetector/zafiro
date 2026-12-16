@@ -15,10 +15,12 @@ internal val ParallelTask.active: Boolean
 
 internal val recurrencePeriods = listOf(15, 30, 60, 180, 360, 720, 1440)
 
+internal enum class ParallelTab { Regular, Now, Game }
+
 internal enum class ScheduleAction { Approve, Resume, Pause, Remove, Reject, Run }
 
 internal data class ParallelPanelState(
-    val regular: Boolean = true,
+    val tab: ParallelTab = ParallelTab.Regular,
     val schedules: List<RecurringTask> = emptyList(),
     val creating: Boolean = false,
     val request: String = "",
@@ -29,6 +31,7 @@ internal data class ParallelPanelState(
     val draft: String = "",
     val failed: Boolean = false,
 ) {
+    val regular get() = tab == ParallelTab.Regular
     val activeCount get() = tasks.count { it.active }
     val proposals get() = schedules.count { it.status == "proposed" }
     val approvals get() = tasks.count { it.status == "approval" } +
@@ -41,7 +44,7 @@ internal data class ParallelPanelState(
 }
 
 internal sealed interface ParallelPanelIntent {
-    class Tab(val regular: Boolean) : ParallelPanelIntent
+    class Tab(val value: ParallelTab) : ParallelPanelIntent
     class Request(val text: String) : ParallelPanelIntent
     class Period(val minutes: Int) : ParallelPanelIntent
     class Review(val id: String, val action: ScheduleAction) : ParallelPanelIntent
@@ -95,10 +98,16 @@ internal class ParallelPanelViewModel :
     override suspend fun handleIntent(intent: ParallelPanelIntent) {
         when (intent) {
             ParallelPanelIntent.Show -> updateState {
-                copy(visible = true, regular = true, creating = false, decision = null, failed = false)
+                copy(
+                    visible = true,
+                    tab = if (tab == ParallelTab.Game) ParallelTab.Game else ParallelTab.Regular,
+                    creating = false,
+                    decision = null,
+                    failed = false,
+                )
             }
             is ParallelPanelIntent.Tab -> updateState {
-                copy(regular = intent.regular, creating = false, failed = false, decision = null)
+                copy(tab = intent.value, creating = false, failed = false, decision = null)
             }
             ParallelPanelIntent.New -> updateState { copy(creating = true, failed = false) }
             ParallelPanelIntent.Back -> updateState { copy(decision = null, creating = false, failed = false) }
@@ -131,7 +140,7 @@ internal class ParallelPanelViewModel :
             ParallelPanelIntent.Hide -> updateState { copy(visible = false) }
             is ParallelPanelIntent.Draft -> updateState { copy(draft = intent.text, failed = false) }
             ParallelPanelIntent.Start -> {
-                if (!currentState.canStart) return
+                if (currentState.tab != ParallelTab.Now || !currentState.canStart) return
                 val owner = requireService<AgentManager>().main
                 if (ParallelTasks.start(owner, currentState.draft.trim())) {
                     updateState { copy(draft = "", failed = false) }
