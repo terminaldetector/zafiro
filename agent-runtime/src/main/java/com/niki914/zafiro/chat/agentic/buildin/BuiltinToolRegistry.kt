@@ -10,6 +10,7 @@ import com.niki914.zafiro.chat.agentic.buildin.impl.MemoryBuiltin
 import com.niki914.zafiro.chat.agentic.buildin.impl.NotifyBuiltin
 import com.niki914.zafiro.chat.agentic.buildin.impl.OpenBuiltin
 import com.niki914.zafiro.chat.agentic.buildin.impl.PyMetaToolsBuiltin
+import com.niki914.zafiro.chat.agentic.buildin.impl.RecurringTaskBuiltin
 import com.niki914.zafiro.chat.agentic.buildin.impl.ScreenOperationBuiltin
 import com.niki914.zafiro.chat.agentic.buildin.impl.ScreensBuiltin
 import com.niki914.zafiro.chat.agentic.buildin.impl.WatchBuiltin
@@ -43,6 +44,7 @@ class BuiltinToolRegistry(
                 MemoryBuiltin(),
                 NotifyBuiltin(),
                 WatchBuiltin(),
+                RecurringTaskBuiltin(),
                 LoadSkillBuiltin(),
                 AppPatchBuiltin(),
                 ShellBuiltin(),

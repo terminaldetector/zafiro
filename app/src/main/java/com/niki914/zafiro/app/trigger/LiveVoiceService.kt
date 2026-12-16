@@ -18,6 +18,7 @@ import com.niki914.zafiro.api.model.TurnOutcome
 import com.niki914.zafiro.api.model.isRunning
 import com.niki914.zafiro.app.MainActivity
 import com.niki914.zafiro.app.mesh.Mesh
+import com.niki914.zafiro.app.parallel.ParallelTasks
 import com.niki914.zafiro.app.R
 import com.niki914.zafiro.service.requireService
 import kotlinx.coroutines.CancellationException
@@ -113,15 +114,16 @@ class LiveVoiceService : Service() {
     @Volatile private var playbackRef: PlaybackReference? = null
     private var speech: Job? = null
     private val audioGate = Mutex()
-    private var answering = false
-    private var skipSequence = 0L
+    private val questions = VoiceRequests()
+    private val answering get() = questions.busy
+    private var refining = 0
     private val listening get() = when {
         state.value.paused -> R.string.voice_paused
         state.value.english -> R.string.voice_listening_en
         else -> R.string.voice_listening
     }
     private fun skip() {
-        skipSequence++
+        questions.interrupt()
         speech?.cancel()
     }
     private var piper: PiperVoice? = null
@@ -186,6 +188,7 @@ class LiveVoiceService : Service() {
     private suspend fun runSession(agent: Agent) = coroutineScope {
         val started = SystemClock.elapsedRealtime()
         val turns = VoiceTurns(agent)
+        var epoch = 0
         launch {
             LiveVoice.skipReply.collect { if (state.value.speaking) skip() }
         }
@@ -198,6 +201,7 @@ class LiveVoiceService : Service() {
             state.collect {
                 if (paused != it.paused) {
                     paused = it.paused
+                    if (paused) epoch++
                     lastInput = SystemClock.elapsedRealtime()
                     if (!it.speaking && it.ready) {
                         getSystemService(NotificationManager::class.java).notify(ID, notification(listening))
@@ -207,24 +211,46 @@ class LiveVoiceService : Service() {
         }
         val english = state.value.english
         val dialogue = ParallelDialogue(agent, english)
-        val questions = Channel<String>(8)
+        fun startParallel(task: String): Boolean {
+            val startedTask = ParallelTasks.start(agent, task)
+            if (startedTask) {
+                val message = if (english) "Started in parallel." else "Запустил параллельно."
+                state.update { it.copy(dialogue = "$message $task") }
+                launch { play(message) }
+            } else state.update { it.copy(error = R.string.voice_parallel_failed) }
+            return startedTask
+        }
         LiveVoice.ask = { message ->
             val accepted = !stopping && state.value.ready && message.length <= 2000 && turns.matches(manager.main) &&
-                questions.trySend(message).isSuccess
+                (parallelCommand(message)?.let { startParallel(it) } ?: questions.enqueue(message))
             if (accepted) lastInput = SystemClock.elapsedRealtime()
             accepted
         }
         val models = VoiceModels(applicationContext)
+        val precise = getSharedPreferences("zephyr_audio", 0).getBoolean("precise_asr", false)
+        fun baseProgress(progress: Int) {
+            if (LiveVoice.owner === agent) state.update { it.copy(download = if (precise) progress / 4 else progress) }
+        }
         val model = models.prepare(if (english) VoiceModels.Pack.English else VoiceModels.Pack.Speech) { progress ->
-            if (LiveVoice.owner === agent) state.update { it.copy(download = if (english) progress else progress * 53 / 100) }
+            baseProgress(if (english) progress else progress * 53 / 100)
         }
         if (!english) try {
             val voice = models.prepare(VoiceModels.Pack.Voice) { progress ->
-                if (LiveVoice.owner === agent) state.update { it.copy(download = 53 + progress * 47 / 100) }
+                baseProgress(53 + progress * 47 / 100)
             }
             piper = PiperVoice(voice)
         } catch (_: IOException) {
             // Android offline TTS remains available if only the optional voice failed to download.
+        }
+        val accurate = if (!precise) null else try {
+            models.prepare(VoiceModels.Pack.Accurate) { progress ->
+                if (LiveVoice.owner === agent) state.update { it.copy(download = 25 + progress * 75 / 100) }
+            }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            state.update { it.copy(error = R.string.voice_refine_failed) }
+            null
         }
         // Coroutine delays count uptime. A suspended phone can resume past the actual session limit.
         lastInput = SystemClock.elapsedRealtime()
@@ -234,26 +260,38 @@ class LiveVoiceService : Service() {
             while (!stopping && (answering || state.value.partial.isNotBlank() || (turns.pending.isNotBlank() && !agent.status.value.isRunning))) delay(120)
             if (turns.matches(manager.main)) play(text, watchUpdate = true)
         }
+        questions.start(this) { question, ticket ->
+            if (!turns.matches(manager.main)) return@start finishSession()
+            val parts = Channel<String>(Channel.UNLIMITED)
+            val reader = launch {
+                for (part in parts) if (ticket == questions.generation) play(part, ticket = ticket)
+            }
+            try {
+                dialogue.reply(question, { text ->
+                    if (ticket == questions.generation) state.update { it.copy(dialogue = text) }
+                }, { part -> if (ticket == questions.generation) parts.trySend(part) })
+            } finally {
+                parts.close()
+            }
+            reader.join()
+            lastReply = SystemClock.elapsedRealtime()
+        }
         launch {
-            for (question in questions) {
-                if (!turns.matches(manager.main)) return@launch finishSession()
-                answering = true
-                try {
-                    val sequence = skipSequence
-                    val parts = Channel<String>(Channel.UNLIMITED)
-                    val reader = launch {
-                        for (part in parts) if (sequence == skipSequence) play(part)
+            val observed = ParallelTasks.state.value.associate { it.id to it.status }.toMutableMap()
+            ParallelTasks.state.collect { tasks ->
+                observed.keys.retainAll(tasks.map { it.id }.toSet())
+                for (task in tasks.filter { it.owner === agent }) {
+                    if (observed.put(task.id, task.status) == task.status) continue
+                    val notice = when (task.status) {
+                        "approval" -> if (english) "A parallel task needs approval." else "Параллельная задача ждёт подтверждения."
+                        "done" -> if (english) "Parallel task completed." else "Параллельная задача готова."
+                        "failed" -> if (english) "A parallel task failed." else "Не удалось выполнить параллельную задачу."
+                        else -> continue
                     }
-                    try {
-                        dialogue.reply(question, { text -> state.update { it.copy(dialogue = text) } },
-                            { part -> parts.trySend(part) })
-                    } finally {
-                        parts.close()
+                    launch {
+                        while (answering || state.value.partial.isNotBlank()) delay(100)
+                        if (turns.matches(manager.main)) play(notice, watchUpdate = true)
                     }
-                    reader.join()
-                } finally {
-                    lastReply = SystemClock.elapsedRealtime()
-                    answering = false
                 }
             }
         }
@@ -270,10 +308,11 @@ class LiveVoiceService : Service() {
                     activeTurn = false
                     lastInput = SystemClock.elapsedRealtime()
                     if ((status as AgentState.Idle).lastOutcome == TurnOutcome.Completed) {
+                        val ticket = questions.generation
                         val answer = turns.answer(taskIndex)
                         launch {
                             while (answering || state.value.partial.isNotBlank()) delay(100)
-                            if (!agent.status.value.isRunning && turns.matches(manager.main)) play(answer)
+                            if (!agent.status.value.isRunning && turns.matches(manager.main)) play(answer, ticket = ticket)
                         }
                     }
                 }
@@ -287,10 +326,98 @@ class LiveVoiceService : Service() {
                 if (voiceExpired(now - started, now - maxOf(lastInput, lastReply), state.value, answering)) {
                     return@launch finishSession()
                 }
-                if (turns.pending.isEmpty() || state.value.partial.isNotEmpty() || state.value.speaking) continue
-                val wait = if (' ' in turns.pending) 160 else 850
+                if (refining > 0 || turns.pending.isEmpty() || state.value.partial.isNotEmpty() || state.value.speaking) continue
+                val wait = transcriptWaitMs(turns.pending)
                 if (now - lastInput < wait) continue
                 if (turns.flush(manager.main)) state.update { it.copy(queued = "") }
+            }
+        }
+        fun dispatchFinal(text: String) {
+            if (stopping || state.value.paused || !turns.matches(manager.main)) return
+            lastInput = SystemClock.elapsedRealtime()
+            val command = stripWakeWord(text)
+            if (command.isBlank()) return
+            when (spokenCommand(command)) {
+                "приостанови микрофон", "пауза микрофона", "pause the microphone", "pause microphone" -> LiveVoice.togglePause()
+                "статус сети агентов", "сколько агентов в сети", "mesh status", "agent network status" -> {
+                    val network = Mesh.state.value
+                    val peers = if (network.connected) network.peers.size else 0
+                    val waiting = network.inbox.count { it.pending }
+                    val replies = network.inbox.count { it.id.startsWith("answer:") && it.kind == "result" }
+                    val summary = if (english) "Connected peers: $peers. Pending approvals: $waiting. Replies: $replies."
+                        else "Устройств на связи: $peers. Ждут подтверждения: $waiting. Ответов в ленте: $replies."
+                    state.update { it.copy(dialogue = summary) }
+                    launch { play(summary) }
+                }
+                "останови последнюю параллельную задачу", "stop the last parallel task" -> {
+                    ParallelTasks.state.value.lastOrNull {
+                        it.owner === agent && it.status in setOf("running", "approval")
+                    }?.let { ParallelTasks.stop(it.id) }
+                }
+                "сколько задач", "сколько активных задач", "how many tasks", "how many active tasks" -> {
+                    val active = manager.activeStates.value.values.count { it.isRunning }
+                    val watches = com.niki914.zafiro.app.watch.WatchService.tasks.values.count {
+                        it.owner == agent.conversation.value.id?.value
+                    }
+                    val count = if (english) "Running tasks: $active. Watches in this chat: $watches."
+                        else "Активных задач: $active. Наблюдений в этом чате: $watches."
+                    state.update { it.copy(dialogue = count) }
+                    launch { play(count) }
+                }
+                "выключи микрофон", "заверши голосовой чат", "останови запись", "отключи микрофон",
+                "turn off the microphone", "turn off microphone", "stop recording", "end voice chat" -> finishSession()
+                "прочитай последний ответ", "повтори ответ", "повторяй ответ", "repeat the answer",
+                "repeat your answer" -> launch { play(turns.answer()) }
+                "останови задачу", "stop the task" -> agent.stop()
+                else -> {
+                    val cleaned = cleanTranscript(command, english)
+                    parallelCommand(cleaned)?.let { task ->
+                        startParallel(task)
+                        return
+                    }
+                    val next = deferredCommand(cleaned)
+                    if (next == null && (agent.status.value.isRunning || answering)) {
+                        if (!questions.enqueue(cleaned)) state.update { it.copy(error = R.string.voice_queue_full) }
+                        else state.update { it.copy(dialogue = cleaned) }
+                        return
+                    }
+                    if (!turns.append(next ?: cleaned)) return finishSession(R.string.voice_too_long)
+                    state.update { it.copy(queued = turns.pending) }
+                }
+            }
+        }
+
+        // Keep microphone capture, endpoint detection and interruption live during the second pass.
+        class Utterance(val first: String, val audio: FloatArray?, val sequence: Long, val epoch: Int)
+        var sequence = 0L
+        val finals = Channel<Utterance>(4, onUndeliveredElement = { it.audio?.fill(0f) })
+        if (accurate != null) launch {
+            var decoder: VoiceRefinement? = null
+            try {
+                for (item in finals) {
+                    var selected = item.first
+                    val samples = item.audio
+                    try {
+                        if (samples != null && item.epoch == epoch) {
+                            selected = withContext(Dispatchers.Default) {
+                                val engine = decoder ?: VoiceRefinement(accurate).also { decoder = it }
+                                refinedText(item.first, engine.decode(samples))
+                            }
+                        }
+                    } catch (cancelled: CancellationException) {
+                        throw cancelled
+                    } catch (_: Exception) {
+                        state.update { it.copy(error = R.string.voice_refine_failed) }
+                    } finally {
+                        samples?.fill(0f)
+                        refining--
+                    }
+                    if (item.sequence == sequence) state.update { it.copy(partial = "") }
+                    if (item.epoch == epoch) dispatchFinal(selected)
+                }
+            } finally {
+                finals.cancel()
+                decoder?.close()
             }
         }
         LocalSpeech(model).listen(
@@ -313,63 +440,42 @@ class LiveVoiceService : Service() {
                     getSystemService(NotificationManager::class.java).notify(ID, notification(listening))
                 }
             },
-        ) { text, final ->
+            refine = accurate != null,
+        ) { text, final, audio ->
             withContext(Dispatchers.Main.immediate) {
-                if (stopping || state.value.paused || state.value.speaking || !turns.matches(manager.main)) return@withContext
+                if (stopping || state.value.paused || state.value.speaking || !turns.matches(manager.main)) {
+                    audio?.fill(0f)
+                    return@withContext
+                }
                 lastInput = SystemClock.elapsedRealtime()
+                sequence++
                 if (!final) {
-                    state.update { it.copy(partial = text) }
-                } else {
+                    state.update { it.copy(partial = text, error = null) }
+                } else if (accurate == null || (audio == null && refining == 0) ||
+                    spokenCommand(text) in setOf("выключи микрофон", "останови запись", "turn off the microphone", "stop recording")) {
+                    audio?.fill(0f)
                     state.update { it.copy(partial = "") }
-                    val command = stripWakeWord(text)
-                    if (command.isBlank()) return@withContext
-                    when (spokenCommand(command)) {
-                        "приостанови микрофон", "пауза микрофона", "pause the microphone", "pause microphone" -> LiveVoice.togglePause()
-                        "статус сети агентов", "сколько агентов в сети", "mesh status", "agent network status" -> {
-                            val network = Mesh.state.value
-                            val peers = if (network.connected) network.peers.size else 0
-                            val waiting = network.inbox.count { it.pending }
-                            val replies = network.inbox.count { it.id.startsWith("answer:") && it.kind == "result" }
-                            val summary = if (english) "Connected peers: $peers. Pending approvals: $waiting. Replies: $replies."
-                                else "Устройств на связи: $peers. Ждут подтверждения: $waiting. Ответов в ленте: $replies."
-                            state.update { it.copy(dialogue = summary) }
-                            launch { play(summary) }
-                        }
-                        "сколько задач", "сколько активных задач", "how many tasks", "how many active tasks" -> {
-                            val active = manager.activeStates.value.values.count { it.isRunning }
-                            val watches = com.niki914.zafiro.app.watch.WatchService.tasks.values.count {
-                                it.owner == agent.conversation.value.id?.value
-                            }
-                            val count = if (english) "Running tasks: $active. Watches in this chat: $watches."
-                                else "Активных задач: $active. Наблюдений в этом чате: $watches."
-                            state.update { it.copy(dialogue = count) }
-                            launch { play(count) }
-                        }
-                        "выключи микрофон", "заверши голосовой чат", "останови запись", "отключи микрофон",
-                        "turn off the microphone", "turn off microphone", "stop recording", "end voice chat" -> finishSession()
-                        "прочитай последний ответ", "повтори ответ", "повторяй ответ", "repeat the answer",
-                        "repeat your answer" -> launch { play(turns.answer()) }
-                        "останови задачу", "stop the task" -> agent.stop()
-                        else -> {
-                            val next = deferredCommand(command)
-                            if (next == null && agent.status.value.isRunning) {
-                                if (questions.trySend(command).isFailure) state.update { it.copy(error = R.string.voice_queue_full) }
-                                else state.update { it.copy(dialogue = command) }
-                                return@withContext
-                            }
-                            if (!turns.append(next ?: command)) return@withContext finishSession(R.string.voice_too_long)
-                            state.update { it.copy(queued = turns.pending) }
-                        }
+                    dispatchFinal(text)
+                } else {
+                    refining++
+                    state.update { it.copy(partial = text, error = null) }
+                    if (finals.trySend(Utterance(text, audio, sequence, epoch)).isFailure) {
+                        refining--
+                        audio?.fill(0f)
+                        state.update { it.copy(partial = "", error = R.string.voice_queue_full) }
                     }
                 }
             }
         }
     }
 
-    private suspend fun play(raw: String, watchUpdate: Boolean = false) = audioGate.withLock {
+    private suspend fun play(
+        raw: String, watchUpdate: Boolean = false, ticket: Long? = null,
+    ) = audioGate.withLock {
         val text = spokenText(raw)
         if (text.isBlank() || stopping) return@withLock
-        while (state.value.partial.isNotBlank() && !stopping) delay(100)
+        while ((refining > 0 || state.value.partial.isNotBlank()) && !stopping) delay(80)
+        if (ticket != null && ticket != questions.generation) return@withLock
         if (stopping || LiveVoice.owner !== manager.main) return@withLock
         val job = scope.launch {
             playbackRef = PlaybackReference(text)

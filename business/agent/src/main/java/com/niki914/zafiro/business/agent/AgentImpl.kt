@@ -26,6 +26,7 @@ import com.niki914.zafiro.chat.LlmErrorCode
 import com.niki914.zafiro.chat.LlmStreamEvent
 import com.niki914.xsettings.XSettings
 import com.niki914.zafiro.service.findService
+import com.niki914.zafiro.api.screen.Screens
 import com.niki914.zafiro.service.requireService
 import com.niki914.zafiro.api.util.runCatchingCancellable
 import kotlinx.coroutines.CancellationException
@@ -254,10 +255,17 @@ class AgentImpl(
                         LOG_TAG,
                         "round started conversationId=${conversationId.value} queryLength=${query.length}"
                     )
-                    engine.stream(query = query, images = contentImages, files = files)
-                        .collect { event ->
-                            fold(event)
-                        }
+                    val displays = when (source) {
+                        "voice", "overlay", "parallel_task", "recurring_task" -> findService<Screens>()
+                        else -> null
+                    }
+                    displays?.setBackgroundOnly(conversationId.value, true)
+                    try {
+                        engine.stream(query = query, images = contentImages, files = files)
+                            .collect { event -> fold(event) }
+                    } finally {
+                        displays?.setBackgroundOnly(conversationId.value, false)
+                    }
                 }.onFailure { throwable ->
                     Logger.e(
                         LOG_TAG,
@@ -546,7 +554,7 @@ class AgentImpl(
                 Logger.i(LOG_TAG, "conversation created id=${sessionId.value}")
                 created = true
             }
-            store().setLastOpened(sessionId)
+            if (source != "parallel_task" && source != "recurring_task") store().setLastOpened(sessionId)
         } else {
             created = true
         }

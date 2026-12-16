@@ -45,6 +45,7 @@ internal const val PRIVATE_GAME_DISPLAY_OWNER_PREFIX = "game-session:"
 object AppScreens : Screens {
     private const val TAG = "niki914_zafiro_AppScreens"
 
+    private val sessions = ScreenSessions()
     private val access = PhoneScreenAccess()
     private val phone = PhoneDisplayScreen(access = access)
     private val gate = Mutex()
@@ -84,11 +85,19 @@ object AppScreens : Screens {
     private fun windows(key: String?) = virtualScreens.values
         .filter { key != null && it.ownerConversationId == key }.sortedBy { it.port.displayId }
 
+    override fun setBackgroundOnly(conversationId: String, enabled: Boolean) {
+        sessions.setBackgroundOnly(conversationId, enabled)
+    }
+
+    private suspend fun prepareWindow(owner: String): PhoneScreenDenial? =
+        if (sessions.backgroundOnly(owner)) access.backgroundDenial()
+        else access.prepare(PhoneScreenAccess.Need.VirtualDisplay)
+
     override suspend fun openWindow(owner: String, orientation: VirtualDisplayOrientation): OpenResult {
         if (owner.isBlank() || owner.startsWith(PRIVATE_GAME_DISPLAY_OWNER_PREFIX)) {
             return OpenResult.Rejected("NO_CONVERSATION")
         }
-        access.prepare(PhoneScreenAccess.Need.VirtualDisplay)?.let { return OpenResult.Rejected(it.code) }
+        prepareWindow(owner)?.let { return OpenResult.Rejected(it.code) }
         return gate.withLock {
             if (windows(owner).size >= 3) return@withLock OpenResult.Rejected("WINDOW_LIMIT")
             openVirtualLocked(owner, orientation, additional = true)
@@ -131,11 +140,12 @@ object AppScreens : Screens {
         val available = if (callerConversationId == null) {
             virtualScreens.values.filterNot { it.isGameDisplay() }
         } else windows(callerConversationId)
-        return listOf(phone.info()) + available.map { it.info() }
+        val owned = available.map { it.info() }
+        return if (sessions.backgroundOnly(callerConversationId)) owned else listOf(phone.info()) + owned
     }
 
     override fun get(id: ScreenId, callerConversationId: String?): Screen? {
-        if (id == PhoneScreenId) return phone
+        if (id == PhoneScreenId) return phone.takeUnless { sessions.backgroundOnly(callerConversationId) }
         val screen = virtualScreens[id] ?: return null
         if (!screen.canAccess(callerConversationId)) {
             return null
@@ -161,7 +171,7 @@ object AppScreens : Screens {
             }
         }
         // WHY: permission approval and accessibility binding can suspend; keep outside gate mutex so conversation switches are not blocked.
-        access.prepare(PhoneScreenAccess.Need.VirtualDisplay)?.let { denied ->
+        prepareWindow(key)?.let { denied ->
             return OpenResult.Rejected(denied.code)
         }
         return gate.withLock { openVirtualLocked(key, orientation) }
@@ -282,7 +292,9 @@ object AppScreens : Screens {
                 val targetScreenId = key?.let { conversationScreens[it] }
                 val targetScreen = targetScreenId?.let { virtualScreens[it] }
 
-                val shouldShowOverlay = key != null && targetScreen != null && overlayVisibleConversations.contains(key)
+                val shouldShowOverlay = key != null && targetScreen != null &&
+                    overlayVisibleConversations.contains(key) &&
+                    (!sessions.backgroundOnly(key) || (activeOverlayScreenId == targetScreen.id && VirtualDisplayCard.isShowing))
                 virtualScreens.values.forEach { s ->
                     s.setPaused(!(shouldShowOverlay && s.id == targetScreenId))
                 }
@@ -322,6 +334,7 @@ object AppScreens : Screens {
     }
 
     override fun onConversationDestroyed(conversationId: String) {
+        // Only the task's termination may release its physical-screen restriction.
         cardScope.launch {
             gate.withLock {
                 windows(conversationId).forEach { dismiss(it) }
@@ -336,7 +349,11 @@ object AppScreens : Screens {
         if (VirtualDisplayCard.isShowing) return
         cardScope.launch {
             gate.withLock {
-                if (!VirtualDisplayCard.isShowing && overlayVisibleConversations.contains(key)) {
+                // Recheck ownership after waiting for the lock: a different chat may now be active.
+                if (!VirtualDisplayCard.isShowing && virtualScreens[targetScreenId] === screen &&
+                    sessions.mayRestore(key, foregroundConversationId, conversationScreens[key],
+                        targetScreenId, overlayVisibleConversations.contains(key))
+                ) {
                     bindOverlay(screen)
                     refreshForegroundState()
                 }
@@ -397,7 +414,10 @@ object AppScreens : Screens {
                 }
             },
         )
-        VirtualDisplayCard.bind(binding)
+        if (!VirtualDisplayCard.bind(binding)) {
+            activeOverlayScreenId = null
+            screen.setPaused(true)
+        }
     }
 
     private suspend fun openVirtualLocked(
@@ -431,11 +451,11 @@ object AppScreens : Screens {
                 controller = vdController,
                 access = access,
                 ownerConversationId = key,
+                backgroundOnly = sessions::backgroundOnly,
             )
             virtualScreens[screen.id] = screen
             conversationScreens.putIfAbsent(key, screen.id)
-            // WHY: new virtual displays start paused (0 FPS) until explicitly opened by the user.
-            screen.setPaused(true)
+            // The surface drains in the background. Preview begins only when the user opens the card.
             refreshForegroundState()
             Metrics.screenOpen("virtual_display")
 

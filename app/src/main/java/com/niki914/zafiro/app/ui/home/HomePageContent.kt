@@ -52,6 +52,7 @@ import com.niki914.zafiro.app.ui.model.home.HomeChatEffect
 import com.niki914.zafiro.app.ui.model.home.HomeChatIntent
 import com.niki914.zafiro.app.ui.model.home.HomeChatViewModel
 import com.niki914.zafiro.app.ui.model.home.MessageActionsDisplay
+import com.niki914.zafiro.app.ui.model.home.ParallelPanelViewModel
 import com.niki914.zafiro.business.application.ApplicationService
 import com.niki914.zafiro.repo.UpdateCheckHolder
 import com.niki914.zafiro.repo.XRepo
@@ -76,6 +77,7 @@ fun HomePageContent(
     onOpenSettings: () -> Unit,
 ) {
     val viewModel = pageViewModel<HomeChatViewModel>()
+    val parallelViewModel = pageViewModel<ParallelPanelViewModel>()
     val latestViewModel by rememberUpdatedState(viewModel)
     val latestOnOpenHistory by rememberUpdatedState(onOpenHistory)
     val latestOnOpenVirtualDisplay by rememberUpdatedState(onOpenVirtualDisplay)
@@ -492,6 +494,9 @@ fun HomePageContent(
         onToggleActionKey = { key, isExpanded ->
             viewModel.sendIntent(HomeChatIntent.ToggleActionKey(key, isExpanded))
         },
+        parallelEntry = if (uiState.isLoadingConversation) null else {
+            { ParallelEntry(parallelViewModel, onOpen = dismissInputFocus) }
+        },
         virtualDisplayState = uiState.virtualDisplay,
         onOpenVirtualDisplay = {
             viewModel.sendIntent(HomeChatIntent.OpenVirtualDisplay)
@@ -501,6 +506,18 @@ fun HomePageContent(
             viewModel.sendIntent(HomeChatIntent.RequestTerminateVirtualDisplay)
         },
     )
+
+    if (isCurrentPage && uiState.pendingApproval == null) {
+        ParallelPanel(parallelViewModel) { id ->
+            dismissInputFocus()
+            if (id != uiState.currentConversationId) {
+                shouldFollowBottom = true
+                pendingViewportAnchor = null
+                viewModel.sendIntent(HomeChatIntent.LoadConversation(id))
+                TurnNotificationManager.cancelNotification(id)
+            }
+        }
+    }
 
     ZafiroConfirmationDialog(
         visible = uiState.showTerminateVirtualDisplayDialog,

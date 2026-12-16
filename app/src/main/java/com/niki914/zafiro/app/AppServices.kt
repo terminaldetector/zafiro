@@ -25,6 +25,8 @@ import com.niki914.zafiro.business.permission.PermissionManagerImpl
 import com.niki914.zafiro.app.screen.AppScreens
 import com.niki914.zafiro.chat.agentic.buildin.impl.WatchTasks
 import com.niki914.zafiro.app.watch.WatchController
+import com.niki914.zafiro.app.parallel.RecurringTasks
+import com.niki914.zafiro.chat.agentic.buildin.impl.RecurringTaskTools
 import com.niki914.zafiro.app.telemetry.TelemetryEnvSnapshot
 import com.niki914.zafiro.business.remote.TelemetryImpl
 import com.niki914.zafiro.app.env.AndroidDeviceStateProvider
@@ -61,6 +63,8 @@ object AppServices {
         installService<PermissionManager>(permissionManager)
         installService<Screens>(AppScreens)
         installService<WatchTasks>(WatchController(application))
+        RecurringTasks.install(application)
+        installService<RecurringTaskTools>(RecurringTasks)
         installService<AppPatchService>(AppPatchServiceImpl(application))
         installService<FilesService>(FilesServiceImpl())
         installService<NotificationChannelManager>(NotificationChannelManagerImpl(application))

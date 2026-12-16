@@ -52,7 +52,8 @@ internal class LocalSpeech(private val model: File) {
         onLevel: (Float) -> Unit,
         interrupt: suspend (PlaybackReference) -> Boolean,
         ready: () -> Unit,
-        result: suspend (String, Boolean) -> Unit,
+        refine: Boolean,
+        result: suspend (String, Boolean, FloatArray?) -> Unit,
     ) = withContext(Dispatchers.IO) {
         val engine = recognizer()
         try {
@@ -79,6 +80,7 @@ internal class LocalSpeech(private val model: File) {
                     ready()
                     val samples = ShortArray(960)
                     val buffer = FloatArray(samples.size)
+                    val segment = if (refine) VoiceSegment() else null
                     var last = ""
                     var output: PlaybackReference? = null
                     var interrupted = false
@@ -86,6 +88,7 @@ internal class LocalSpeech(private val model: File) {
                         currentCoroutineContext().ensureActive()
                         if (paused()) {
                             mic.stop()
+                            segment?.clear()
                             engine.reset(stream)
                             last = ""
                             output = null
@@ -99,6 +102,7 @@ internal class LocalSpeech(private val model: File) {
                         check(n > 0)
                         val current = playback()
                         if (output !== current) {
+                            segment?.clear()
                             if (!interrupted || current != null) {
                                 engine.reset(stream)
                                 last = ""
@@ -113,11 +117,17 @@ internal class LocalSpeech(private val model: File) {
                             power += buffer[i] * buffer[i]
                         }
                         onLevel((kotlin.math.sqrt(power / n) * 14f).coerceIn(0f, 1f))
-                        stream.acceptWaveform(if (n == buffer.size) buffer else buffer.copyOf(n), rate)
+                        val frame = if (n == buffer.size) buffer else buffer.copyOf(n)
+                        if (current == null && !interrupted) segment?.append(frame)
+                        stream.acceptWaveform(frame, rate)
                         while (engine.isReady(stream)) engine.decode(stream)
                         val text = engine.getResult(stream).text.trim()
                         val end = engine.isEndpoint(stream)
-                        if (end) engine.reset(stream)
+                        val pcm = if (end && text.isNotBlank() && !interrupted) segment?.take() else null
+                        if (end) {
+                            segment?.clear()
+                            engine.reset(stream)
+                        }
                         if (current != null && !interrupted) {
                             if (barge.accepts(current, text, end)) interrupted = interrupt(current)
                             if (end) barge.reset()
@@ -125,7 +135,7 @@ internal class LocalSpeech(private val model: File) {
                         }
                         if (playback() != null && !interrupted) continue
                         val accepted = if (interrupted) barge.command(text) else text
-                        if (accepted != last || (end && accepted.isNotBlank())) result(accepted, end)
+                        if (accepted != last || (end && accepted.isNotBlank())) result(accepted, end, pcm)
                         if (end) interrupted = false
                         last = if (end) "" else accepted
                     }

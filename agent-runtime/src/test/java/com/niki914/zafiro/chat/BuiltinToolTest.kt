@@ -25,6 +25,7 @@ class BuiltinToolTest {
                 "notify",
                 "open",
                 "py_meta_tools",
+                "recurring_task",
                 "screen_operation",
                 "screens",
                 "screenshot",

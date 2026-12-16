@@ -25,8 +25,8 @@ android {
         applicationId = providers.gradleProperty("zephyr.applicationId").get()
         minSdk = 26
         targetSdk = 34
-        versionName = "2.2.3"
-        versionCode = 29
+        versionName = "2.2.4"
+        versionCode = 30
         buildConfigField("String", "TELEMETRY_BASE_URL", "\"https://zafiro-telemetry.niki27687.workers.dev\"")
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
 

@@ -10,7 +10,7 @@ import kotlinx.coroutines.withTimeoutOrNull
 internal fun spokenCommand(text: String) = text.trim().lowercase().trim('.', '!', '?', ',').trim()
 
 internal fun deferredCommand(text: String): String? {
-    for (prefix in listOf("после задачи ", "после задачи, ", "after the task ", "after the task, ")) {
+    for (prefix in listOf("после задачи ", "после задачи, ", "после задачи: ", "after the task ", "after the task, ", "after the task: ")) {
         if (text.startsWith(prefix, ignoreCase = true)) return text.drop(prefix.length).trim().ifBlank { null }
     }
     return null

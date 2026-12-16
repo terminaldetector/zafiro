@@ -32,6 +32,8 @@ class BargeInTest {
         assertTrue(gate.accepts(audio, "Зефир, что с задачей?", true))
         assertEquals("что с задачей?", gate.command("Зефир, что с задачей?"))
         assertEquals("", gate.command("Stop."))
+        assertEquals("Stop the task.", gate.command("Stop the task."))
+        assertEquals("Stop recording", gate.command("Stop recording"))
         assertEquals("what happened?", gate.command("Zephyr, what happened?"))
     }
 

@@ -22,6 +22,7 @@ dependencies {
     api(project(":libs:okia"))
 
     implementation(project(":agent-runtime"))
+    implementation(project(":business:screen"))
     implementation(project(":libs:logging"))
     implementation(project(":xsettings"))
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-core:1.10.2")

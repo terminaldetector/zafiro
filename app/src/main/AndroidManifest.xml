@@ -4,6 +4,7 @@
 
     <uses-permission android:name="com.terminaldetector.zephyr.permission.OPEN_DIRECT_BROWSER" />
     <uses-permission android:name="android.permission.INTERNET" />
+    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
     <uses-permission android:name="android.permission.CHANGE_WIFI_MULTICAST_STATE" />
     <uses-permission android:name="android.permission.ACCESS_WIFI_STATE" />
@@ -174,6 +175,8 @@
                 android:resource="@xml/accessibility_service_config" />
         </service>
 
+        <service android:name="com.niki914.zafiro.app.parallel.RecurringJobService"
+            android:permission="android.permission.BIND_JOB_SERVICE" android:exported="true" />
         <service android:name="com.niki914.zafiro.app.mesh.MeshService"
             android:exported="false" android:foregroundServiceType="connectedDevice" />
 

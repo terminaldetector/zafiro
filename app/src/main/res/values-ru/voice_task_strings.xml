@@ -28,10 +28,14 @@
     <string name="voice_consent_russian">При первом запуске Zephyr скачает русские модели с GitHub (45 МБ). Пока выполняется задача, можно разговаривать. Чтобы поставить новую команду в очередь, начните с «После задачи». Для остановки скажите «Выключи микрофон».</string>
     <string name="voice_consent_english">При первом выборе английского Zephyr скачает модель (57 МБ). Для ответов нужен английский офлайн-голос Android. Пока выполняется задача, можно разговаривать. Начните команду с «After the task», чтобы поставить её в очередь. Для остановки скажите «Turn off the microphone».</string>
     <string name="voice_hide_hint">Больше не показывать</string>
-    <string name="voice_language_hint">Остановить сеанс и открыть выбор языка и подсказку</string>
+    <string name="voice_language_hint">Остановить сеанс и открыть выбор языка, шумоподавление и подсказку</string>
+    <string name="voice_noise_filter">Точная расшифровка в шуме</string>
+    <string name="voice_noise_filter_hint">GigaAM v4 уточняет русские и английские фразы локально. Первая загрузка 167 МБ. Требует больше памяти и может добавить задержку.</string>
     <string name="voice_listening_en">Слушаю · EN</string>
     <string name="voice_ru">RU</string>
     <string name="voice_en">EN</string>
     <string name="voice_russian">Русский</string>
     <string name="voice_english">English</string>
+    <string name="voice_refine_failed">Точная модель недоступна. Продолжаю с потоковым распознаванием.</string>
+    <string name="voice_parallel_failed">Не удалось запустить отдельную задачу. Проверьте список параллельных задач.</string>
 </resources>

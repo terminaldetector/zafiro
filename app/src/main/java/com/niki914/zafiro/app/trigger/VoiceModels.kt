@@ -23,6 +23,9 @@ internal class VoiceModels(context: Context) {
         // Kroko ASR (Banafo), downloaded on demand. https://huggingface.co/Banafo/Kroko-ASR
         English("asr-models", "sherpa-onnx-streaming-zipformer-en-kroko-2025-08-06", 57267600,
             "c8676e5ff9ac2a85296e53ee0fd4d5fb1db6770e7a7647166eeafe349ade6834"),
+        // Optional second pass. MIT, https://github.com/salute-developers/GigaAM
+        Accurate("asr-models", "sherpa-onnx-nemo-transducer-punct-giga-am-v4-ru-en-2026-11-28", 166999918,
+            "e4221f872c942dd8b552df3c855eb7a7a01ab11893a0aceae7578bef2b5b2b23"),
         Voice("tts-models", "vits-piper-ru_RU-denis-medium-int8", 21058905,
             "d710e29eb7854c42461d16d65d3cef753cc559639ca75806edc75ba71f23af66"),
     }
@@ -69,6 +72,9 @@ internal class VoiceModels(context: Context) {
                         val entry = tar.nextEntry ?: break
                         val name = entry.name.removePrefix(pack.folder + "/")
                         if (!entry.isFile || name.isEmpty() || name.startsWith("test_wavs/")) continue
+                        if (pack == Pack.Accurate && name !in setOf(
+                            "tokens.txt", "encoder.int8.onnx", "decoder.onnx", "joiner.onnx", "LICENSE",
+                        )) continue
                         val file = File(dir, name)
                         if (!file.canonicalPath.startsWith(dir.canonicalPath + "/")) throw IOException()
                         file.parentFile?.mkdirs()

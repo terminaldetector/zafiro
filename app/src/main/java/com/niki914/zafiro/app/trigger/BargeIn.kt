@@ -61,6 +61,10 @@ internal class BargeIn(private val echoCancellation: Boolean) {
 
     fun command(text: String): String {
         val first = tokens.findAll(text).drop(echoWords).firstOrNull() ?: return ""
+        val phrase = text.substring(first.range.first)
+        if (phrase.lowercase().trimEnd('.', '!', '?') in setOf(
+                "stop the task", "stop recording", "stop the last parallel task", "pause microphone", "pause the microphone",
+            )) return phrase
         return if (first.value.lowercase() in cues) text.substring(first.range.last + 1)
             .trimStart(' ', '.', ',', '!', '?', '—') else text.substring(first.range.first)
     }
@@ -68,6 +72,8 @@ internal class BargeIn(private val echoCancellation: Boolean) {
 
 internal fun stripWakeWord(text: String): String {
     val first = tokens.find(text) ?: return ""
+    if (text.startsWith("Zephyr Mesh", true) || text.startsWith("зефир меш", true) ||
+        text.startsWith("зефир мэш", true)) return text
     return when (first.value.lowercase()) {
         "зефир", "zephyr" -> text.substring(first.range.last + 1).trimStart(' ', '.', ',', '!', '?', '—')
         else -> text

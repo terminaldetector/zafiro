@@ -102,6 +102,7 @@ fun ZafiroChatComposer(
     topAmbientAnimating: Boolean = true,
     topContent: (@Composable () -> Unit)? = null,
     onVoiceClick: (() -> Unit)? = null,
+    inputModifier: Modifier = Modifier,
 ) {
     var expandedLatch by remember { mutableStateOf(false) }
     var compactWidth by remember { mutableIntStateOf(0) }
@@ -200,6 +201,7 @@ fun ZafiroChatComposer(
                 }
             },
             modifier = contentModifier
+                .then(inputModifier)
                 .fillMaxWidth()
                 .heightIn(min = COMPACT_COMPOSER_MIN_HEIGHT)
                 .padding(horizontal = 18.dp, vertical = 12.dp)

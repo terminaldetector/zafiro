@@ -32,6 +32,8 @@ data class VirtualDisplayContext(
 
 // WHY: phone screen is built-in from startup; open() and close() both reject it.
 interface Screens {
+    fun setBackgroundOnly(conversationId: String, enabled: Boolean) {}
+
     fun list(callerConversationId: String? = null): List<ScreenInfo>
 
     fun get(id: ScreenId, callerConversationId: String? = null): Screen?

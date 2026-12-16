@@ -45,7 +45,8 @@ class OpenBuiltin : TextResultBuiltinTool() {
             "in_app_preview" -> {
                 val url = args.text("url")
                     ?: return invalidArguments("url is required when kind is 'in_app_preview'.")
-                val screen = screens.require(PhoneScreenId) ?: return missingService()
+                val screen = screens.get(PhoneScreenId, currentAgentConversationId())
+                    ?: return TextToolResult.failure("BACKGROUND_ONLY", "Main display unavailable for this background task.")
                 val shown = showToText(screen.show(ShowTarget.InAppPreview(url)))
                 if (shown.status != TextToolResult.Status.Success) return shown
                 TextToolResult.success(IN_APP_PREVIEW_HANDOFF)

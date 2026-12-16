@@ -126,6 +126,7 @@ internal fun HomePageContentBody(
     onOpenVirtualDisplay: () -> Unit = {},
     onNextWindow: () -> Unit = {},
     onTerminateVirtualDisplay: () -> Unit = {},
+    parallelEntry: (@Composable () -> Unit)? = null,
 ) {
     val restingBottomClearance = composerGap * 2 + composerHeight.value
     val bottomClearance = composerBottomPadding + composerHeight.value + composerGap
@@ -362,12 +363,14 @@ internal fun HomePageContentBody(
                 onVoiceClick = onVoiceClick,
                 onStopClick = onStopClick,
                 isGenerating = uiState.isGenerating,
-                modifier = Modifier
-                    .align(Alignment.BottomCenter)
+                // The parallel action precedes the text field. Request focus on the input itself.
+                inputModifier = Modifier
                     .onFocusChanged { focusState ->
                         onComposerFocusChanged(focusState.hasFocus)
                     }
-                    .focusRequester(composerFocusRequester)
+                    .focusRequester(composerFocusRequester),
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
                     .padding(
                         start = 20.dp,
                         end = 20.dp,
@@ -384,14 +387,17 @@ internal fun HomePageContentBody(
                 onExpandedChange = { isComposerTextExpanded = it },
                 topAmbientColors = virtualDisplayAmbientColors,
                 topAmbientAnimating = !(virtualDisplayState?.isOverlayExpanded ?: false),
-                topContent = virtualDisplayState?.let { vdState ->
+                topContent = if (virtualDisplayState == null && parallelEntry == null) null else {
                     {
-                        HomeVirtualDisplayDock(
-                            state = vdState,
-                            onOpen = onOpenVirtualDisplay,
-                            onNext = onNextWindow,
-                            onTerminate = onTerminateVirtualDisplay,
-                        )
+                        parallelEntry?.invoke()
+                        virtualDisplayState?.let { vdState ->
+                            HomeVirtualDisplayDock(
+                                state = vdState,
+                                onOpen = onOpenVirtualDisplay,
+                                onNext = onNextWindow,
+                                onTerminate = onTerminateVirtualDisplay,
+                            )
+                        }
                     }
                 },
             )

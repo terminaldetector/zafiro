@@ -45,6 +45,7 @@ internal class VirtualDisplayScreen(
     private val access: PhoneScreenAccess = PhoneScreenAccess(),
     @Volatile
     var ownerConversationId: String? = null,
+    private val backgroundOnly: (String?) -> Boolean = { false },
 ) : A11yDisplayScreen(
     ScreenId("vd-${frames.displayId}"),
     ScreenKind.VirtualDisplay,
@@ -78,29 +79,32 @@ internal class VirtualDisplayScreen(
         }
     }
 
+    private suspend fun prepare(need: PhoneScreenAccess.Need): PhoneScreenDenial? =
+        if (backgroundOnly(ownerConversationId)) access.backgroundDenial() else access.prepare(need)
+
     override suspend fun captureSnapshot(afterAction: Boolean): ScreenSnapshot {
-        access.prepare(PhoneScreenAccess.Need.Control)?.let { denied ->
+        prepare(PhoneScreenAccess.Need.Control)?.let { denied ->
             throw ScreenTreeUnavailable(denied.message)
         }
         return super.captureSnapshot(afterAction)
     }
 
     override suspend fun image(): ImageFrame {
-        access.prepare(PhoneScreenAccess.Need.Capture)?.let { denied ->
+        prepare(PhoneScreenAccess.Need.Capture)?.let { denied ->
             throw ScreenImageUnavailable(denied.code, denied.message)
         }
         return super.image()
     }
 
     override suspend fun act(action: ScreenAction): ActResult {
-        access.prepare(PhoneScreenAccess.Need.Control)?.let { denied ->
+        prepare(PhoneScreenAccess.Need.Control)?.let { denied ->
             return ActResult.Failed(denied.code, null)
         }
         return super.act(action)
     }
 
     override suspend fun show(target: ShowTarget): ShowResult {
-        access.prepare(PhoneScreenAccess.Need.OpenApp)?.let { denied ->
+        prepare(PhoneScreenAccess.Need.OpenApp)?.let { denied ->
             return ShowResult.Failed(denied.code)
         }
         return when (target) {

@@ -1,7 +1,15 @@
 ---
 name: background-tasks
-description: Use watch for background monitoring, spoken updates, reminders, news topics, request statuses, thresholds and visible app labels.
+description: Use recurring_task for scheduled agent work and watch for background monitoring, updates and reminders.
 ---
+
+## Schedule repeated agent work
+
+Use `recurring_task` when the user asks the model to perform an independent task on a repeating schedule. First use `{"operation":"list"}` in the current chat to find equivalent schedules. Write a standalone instruction in the user's language that states the task, authorized sources and expected output. Keep it within 2000 characters. Leave credentials, hidden prompts and full conversation transcripts out of it.
+
+For example, propose `{"operation":"propose","text":"Check the public changelog at https://example.org/changelog and summarize the newest release.","minutes":1440}`. Use an interval of 15, 30, 60, 180, 360, 720 or 1440 minutes. Ask for the intended interval if it is unclear.
+
+Use `{"operation":"pause","id":"TASK_ID"}` or `{"operation":"resume","id":"TASK_ID"}` for an existing schedule from this chat. When a proposal or resume succeeds, tell the user to confirm it in the Tasks panel before scheduled runs start and use API quota.
 
 ## Start once and return to the conversation
 

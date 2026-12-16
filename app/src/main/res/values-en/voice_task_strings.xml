@@ -28,10 +28,14 @@
     <string name="voice_consent_russian">Russian speech models download once from GitHub (45 MB). Keep talking while a task runs. Start a command with “После задачи” to queue it. Say “Выключи микрофон” to stop.</string>
     <string name="voice_consent_english">The English model downloads once (57 MB). Replies use an offline Android voice. Keep talking while a task runs. Start a command with “After the task” to queue it. Say “Turn off the microphone” to stop.</string>
     <string name="voice_hide_hint">Do not show again</string>
-    <string name="voice_language_hint">Stop listening and reopen language options and help</string>
+    <string name="voice_language_hint">Stop listening and reopen language, noise suppression and help</string>
+    <string name="voice_noise_filter">Accurate transcription in noise</string>
+    <string name="voice_noise_filter_hint">GigaAM v4 refines Russian and English locally. Initial download 167 MB. Uses more memory and may add latency.</string>
     <string name="voice_listening_en">Listening · EN</string>
     <string name="voice_ru">RU</string>
     <string name="voice_en">EN</string>
     <string name="voice_russian">Русский</string>
     <string name="voice_english">English</string>
+    <string name="voice_refine_failed">Precise model unavailable. Using streaming recognition.</string>
+    <string name="voice_parallel_failed">Could not start a separate task. Check the parallel tasks list.</string>
 </resources>

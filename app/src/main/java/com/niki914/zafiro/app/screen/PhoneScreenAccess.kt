@@ -27,6 +27,17 @@ open class PhoneScreenAccess {
 
     enum class Need { Control, Capture, OpenApp, VirtualDisplay }
 
+    // A background task can use a previously authorized window but cannot open permission UI.
+    internal fun backgroundDenial(): PhoneScreenDenial? = when {
+        settings?.phoneUseConsentGranted?.value != true ->
+            PhoneScreenDenial("CONSENT_REQUIRED", "Authorize screen control in Zephyr first.")
+        !connected() ->
+            PhoneScreenDenial("SERVICE_NOT_CONNECTED", "Enable Zephyr accessibility first.")
+        permissions.status(Permission.SHIZUKU) != PermissionState.GRANTED ->
+            PhoneScreenDenial("SHIZUKU_PERMISSION_DENIED", "Authorize Shizuku in Zephyr first.")
+        else -> null
+    }
+
     open suspend fun prepare(need: Need): PhoneScreenDenial? {
         ensureConsent()?.let { return it }
         if (need == Need.OpenApp) return null

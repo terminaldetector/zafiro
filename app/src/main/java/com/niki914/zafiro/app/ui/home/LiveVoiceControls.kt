@@ -7,6 +7,9 @@ import android.os.Build
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.height
@@ -55,6 +58,7 @@ import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.niki914.uikit.control.ZafiroSwitch
 import com.niki914.uikit.dialog.ZafiroDialog
 import com.niki914.uikit.dialog.ZafiroDialogButton
 import com.niki914.uikit.infra.component.ZafiroChip
@@ -68,16 +72,19 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 
 private const val ENGLISH = "english"
+private const val PRECISE_ASR = "precise_asr"
 private const val HIDE_VOICE_HINT = "hide_voice_hint"
 
 @Composable
 internal fun rememberVoiceClick(visible: Boolean): () -> Unit {
     val context = LocalContext.current
     val preferences = remember(context) { context.getSharedPreferences("zephyr_voice", Context.MODE_PRIVATE) }
+    val audio = remember(context) { context.getSharedPreferences("zephyr_audio", Context.MODE_PRIVATE) }
     val scope = rememberCoroutineScope()
     val shortcut by LiveVoice.shortcut.collectAsState()
     var prompt by rememberSaveable { mutableStateOf(false) }
     var english by rememberSaveable { mutableStateOf(false) }
+    var precise by rememberSaveable { mutableStateOf(false) }
     var hideHint by rememberSaveable { mutableStateOf(false) }
 
     val permissions = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) {
@@ -88,6 +95,7 @@ internal fun rememberVoiceClick(visible: Boolean): () -> Unit {
         }
         val hideAfterStart = hideHint
         preferences.edit().putBoolean(ENGLISH, english).apply()
+        audio.edit().putBoolean(PRECISE_ASR, precise).apply()
         LiveVoice.start(context)
         scope.launch {
             // A denied or failed start must never suppress the explanation.
@@ -105,6 +113,7 @@ internal fun rememberVoiceClick(visible: Boolean): () -> Unit {
 
     fun begin(userTappedMicrophone: Boolean) {
         english = preferences.getBoolean(ENGLISH, false)
+        precise = audio.getBoolean(PRECISE_ASR, false)
         hideHint = preferences.getBoolean(HIDE_VOICE_HINT, false)
         if (userTappedMicrophone && hideHint) requestPermissions() else prompt = true
     }
@@ -125,7 +134,7 @@ internal fun rememberVoiceClick(visible: Boolean): () -> Unit {
             Text(stringResource(R.string.voice_task_title), style = MaterialTheme.typography.headlineSmall)
         },
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Column(Modifier.heightIn(max = 410.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     for (useEnglish in listOf(false, true)) {
                         ZafiroChip(
@@ -135,6 +144,22 @@ internal fun rememberVoiceClick(visible: Boolean): () -> Unit {
                             modifier = Modifier.weight(1f).semantics { selected = english == useEnglish },
                         )
                     }
+                }
+                Row(
+                    modifier = Modifier.fillMaxWidth()
+                        .toggleable(precise, role = Role.Switch) { precise = it },
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                        Text(stringResource(R.string.voice_noise_filter), style = MaterialTheme.typography.titleSmall)
+                        Text(
+                            stringResource(R.string.voice_noise_filter_hint),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                    ZafiroSwitch(checked = precise, onCheckedChange = null)
                 }
                 Text(
                     listOf(

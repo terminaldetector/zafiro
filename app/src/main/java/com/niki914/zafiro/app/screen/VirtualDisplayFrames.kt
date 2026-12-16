@@ -34,7 +34,7 @@ internal class VirtualDisplayFrames private constructor(
     private var highQuality: Boolean = false
 
     @Volatile
-    private var paused: Boolean = false
+    private var paused: Boolean = true
 
     private val paint = Paint(Paint.FILTER_BITMAP_FLAG)
     private val previews = MutableStateFlow<Bitmap?>(null)
