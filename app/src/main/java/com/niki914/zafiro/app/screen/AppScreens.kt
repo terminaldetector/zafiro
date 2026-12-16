@@ -98,7 +98,6 @@ object AppScreens : Screens {
         }
         prepareWindow(owner)?.let { return OpenResult.Rejected(it.code) }
         return gate.withLock {
-            if (windows(owner).size >= 8) return@withLock OpenResult.Rejected("WINDOW_LIMIT")
             openVirtualLocked(owner, orientation, additional = true)
         }
     }
@@ -141,6 +140,28 @@ object AppScreens : Screens {
         } else windows(callerConversationId)
         val owned = available.map { it.info() }
         return if (!sessions.available(callerConversationId)) owned else listOf(phone.info()) + owned
+    }
+
+    override fun windowHints(owner: String) = windows(owner).associate { window ->
+        val stage = window.stage.value
+        val pkg = window.currentContext().packageName
+        val hint = when {
+            stage is VirtualDisplayStage.Launching -> "launching"
+            pkg == null -> "empty"
+            pkg == applicationContext().packageName && window.hasBrowser -> "webview"
+            else -> "last_package=$pkg"
+        }
+        window.id to hint
+    }
+
+    override fun windowCapabilities(): String {
+        val context = applicationContext()
+        val native = Build.VERSION.SDK_INT >= 30 && context.packageManager.hasSystemFeature(
+            android.content.pm.PackageManager.FEATURE_ACTIVITIES_ON_SECONDARY_DISPLAYS,
+        )
+        val room = if (Build.VERSION.SDK_INT >= 30) windowBudget(context, virtualScreens.size) else 0
+        return "windows: android_api=${Build.VERSION.SDK_INT} secondary_activities=$native " +
+            "free_estimate=$room (per-app permission and launch verification required)"
     }
 
     override fun get(id: ScreenId, callerConversationId: String?): Screen? {
@@ -438,10 +459,12 @@ object AppScreens : Screens {
             }
             return OpenResult.Opened(existing.info())
         }
-        if (windows(key).size >= 8 || virtualScreens.size >= 12) return OpenResult.Rejected("WINDOW_LIMIT")
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) return OpenResult.Rejected("WINDOW_REQUIRES_ANDROID_11")
         return runCatchingCancellable {
             val (width, height, dpi) = virtualDisplaySize(applicationContext(), orientation)
+            if (windowBudget(applicationContext(), virtualScreens.size) == 0) {
+                return@runCatchingCancellable OpenResult.Rejected("WINDOW_LIMIT")
+            }
             val frames = VirtualDisplayFrames.open(vdController, width, height, dpi)
             if (frames == null) {
                 if (virtualScreens.isEmpty()) vdController.close()

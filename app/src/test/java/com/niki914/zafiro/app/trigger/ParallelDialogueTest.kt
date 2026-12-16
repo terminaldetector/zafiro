@@ -11,6 +11,9 @@ import com.niki914.zafiro.api.model.Conversation
 import com.niki914.zafiro.api.model.ConversationId
 import com.niki914.zafiro.api.model.ConversationTurn
 import com.niki914.zafiro.api.model.Draft
+import com.niki914.zafiro.api.model.TurnBlock
+import com.niki914.zafiro.api.model.ToolInvocation
+import com.niki914.zafiro.api.model.ToolOutcome
 import com.niki914.zafiro.api.model.TurnId
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.flow
@@ -57,6 +60,17 @@ class ParallelDialogueTest {
         override fun addApprover(approver: Approver) = Unit
         override fun removeApprover(approver: Approver) = Unit
         override suspend fun decideApproval(request: ApprovalRequest) = ApprovalDecision.Abstain
+    }
+
+    @Test fun sideDialogueRemembersWindowsAndFailuresWithoutCopyingInputOrResults() {
+        val steps = listOf(
+            TurnBlock.Tool("a", ToolInvocation("1", "screen_operation", "SECRET",
+                """{"screen":"vd-4","operation":"set_text","text":"SECRET"}"""), ToolOutcome.Failed("SECRET")),
+            TurnBlock.Tool("b", ToolInvocation("2", "screen_operation", "SECRET",
+                """{"screen":"vd-2","operation":"tap"}"""), ToolOutcome.Succeeded("SECRET")),
+        )
+        assertTrue(voiceActionTrace(steps).contains("vd-4 Input failed -> vd-2 Tap tool returned"))
+        assertFalse(voiceActionTrace(steps).contains("SECRET"))
     }
 
     @Test fun onlyACompletePrioritySignalTransfersTheOriginalInput() = runTest {

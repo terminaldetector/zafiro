@@ -5,7 +5,7 @@ description: Use for user-requested website checks in Zephyr or ordinary browsin
 
 ## Private HTTPS browsing
 
-For an ordinary background website task load `phone-use`. Call `screens` with `{"operation":"open","kind":"browser"}` to create a private Android WebView window. Call `open` with `{"kind":"global","screen":"vd-7","uri":"https://example.org/"}`, replacing the ID and URL. Read that same display with `screen_operation` or an allowed screenshot and verify the page before reporting success. Reuse that window for subsequent navigation. External intents, local files and non-HTTPS navigation are unavailable. Do not open the phone screen or request shell permissions if this window is unavailable.
+For an ordinary background website task load `phone-use`. Call `open` with `{"kind":"global","screen":"new_window","uri":"https://example.org/"}`, substituting the requested HTTPS URL. This creates a private Android WebView window and returns its vd-ID. Read that same display with `screen_operation` or an allowed screenshot and verify the page before reporting success. Reuse that window for subsequent navigation. External intents, local files and non-HTTPS navigation are unavailable. Do not open the phone screen or request shell permissions if this window is unavailable.
 
 ## Site check in Zephyr
 

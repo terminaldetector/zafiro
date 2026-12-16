@@ -20,7 +20,7 @@ class ScreensBuiltin : TextResultBuiltinTool() {
             "kind, and dimensions), 'open' (create a new 'virtual_display' or 'browser' screen), " +
             "'close' (destroy an active screen other than 'phone'). Use the returned screen id with " +
             "screen_operation, screenshot, and open. Use open_window to allocate an independent virtual display " +
-            "for another app in this chat (up to eight). Opening kind browser creates a fresh window for open(kind=global, uri=https://...). Prefer phone for ordinary visible actions via Accessibility. Do not use phone for explicitly background work."
+            "for another app. List includes last launch hints and capacity, not proof of current UI. Prefer open(screen=new_window) for a new app or HTTPS page in one call. Prefer phone for ordinary visible actions via Accessibility. Do not use phone for explicitly background work."
     override val inputSchemaJson: String? = SCHEMA
 
     override suspend fun invokeText(request: BuiltinToolRequest): TextToolResult {
@@ -33,7 +33,13 @@ class ScreensBuiltin : TextResultBuiltinTool() {
         val screens = screenDirectory() ?: return missingService()
         val callerConvId = currentAgentConversationId()
         return when (operation) {
-            "list" -> TextToolResult.success(screens.list(callerConvId).joinToString("\n") { it.encode() })
+            "list" -> {
+                val hints = callerConvId?.let(screens::windowHints).orEmpty()
+                val rows = screens.list(callerConvId).map { screen ->
+                    screen.encode() + (hints[screen.id]?.let { "\t$it" } ?: "")
+                }
+                TextToolResult.success((rows + listOfNotNull(screens.windowCapabilities())).joinToString("\n"))
+            }
             "open" -> open(screens, args.text("kind"), args.text("orientation"), callerConvId)
             "open_window" -> {
                 val owner = callerConvId ?: return invalidArguments("An active chat is required.")
@@ -128,6 +134,6 @@ class ScreensBuiltin : TextResultBuiltinTool() {
     }
 }
 
-private fun ScreenInfo.encode(): String {
+internal fun ScreenInfo.encode(): String {
     return "${id.value}\t${kind}\t$width\t$height"
 }

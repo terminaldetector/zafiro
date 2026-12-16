@@ -1,5 +1,11 @@
 package com.niki914.zafiro.chat.agentic.buildin.impl
 
+import com.niki914.zafiro.api.screen.OpenResult
+import com.niki914.zafiro.api.screen.ScreenKind
+import com.niki914.zafiro.api.screen.Screens
+import com.niki914.zafiro.api.screen.VirtualDisplayOrientation
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.withContext
 import com.niki914.zafiro.api.screen.PhoneScreenId
 import com.niki914.zafiro.api.screen.ShowTarget
 import com.niki914.zafiro.chat.agentic.currentAgentConversationId
@@ -13,7 +19,7 @@ class OpenBuiltin : TextResultBuiltinTool() {
     override val defaultEnabled: Boolean = true
     override val description: String =
         "Open an application or link. Two modes ('kind'):\n" +
-            "1. 'global': Launch a package on phone via Android or on an allowed private display. On a fresh virtual/browser window use uri with an HTTPS URL for built-in WebView. Never request shell privileges.\n" +
+            "1. 'global': Launch a package on phone via Android or on an allowed private display. Use screen=new_window to allocate a separate display and launch the package or HTTPS WebView in one call. Reuse the returned vd-ID. Never request shell privileges.\n" +
             "2. 'in_app_preview': Display a web page or local HTML report inside Zafiro's built-in viewer. " +
             "This mode is strictly for presenting visual results directly to the user when the user asked to see or view something (not for automated task execution)."
     override val inputSchemaJson: String? = SCHEMA
@@ -37,6 +43,11 @@ class OpenBuiltin : TextResultBuiltinTool() {
                         "Provide exactly one of package_name or uri for kind='global'.",
                     )
                 val callerConvId = currentAgentConversationId()
+                if (screenId.value == "new_window") {
+                    val owner = callerConvId?.takeIf { it.isNotBlank() }
+                        ?: return invalidArguments("An active chat is required.")
+                    return openPrivate(screens, owner, target)
+                }
                 val (screen, failure) = resolveScreenOrFailure(screens, screenId, callerConvId)
                 if (failure != null || screen == null) return failure ?: unknownScreen(screenId)
                 showToText(screen.show(target))
@@ -53,6 +64,26 @@ class OpenBuiltin : TextResultBuiltinTool() {
             }
 
             else -> invalidArguments("Unknown kind '$kind'. Expected 'global' or 'in_app_preview'.")
+        }
+    }
+
+    private suspend fun openPrivate(screens: Screens, owner: String, target: ShowTarget): TextToolResult {
+        val info = when (val opened = screens.openWindow(owner, VirtualDisplayOrientation.Portrait)) {
+            is OpenResult.Opened -> opened.info
+            is OpenResult.Rejected -> return TextToolResult.failure(opened.code, opened.code)
+            is OpenResult.Unsupported -> return TextToolResult.failure(SCREEN_UNSUPPORTED, "Private window unavailable.")
+        }
+        if (info.id == PhoneScreenId || info.kind == ScreenKind.Phone) return unknownScreen(info.id)
+        var keep = false
+        try {
+            val window = screens.get(info.id, owner)?.takeIf { it.id == info.id && it.kind != ScreenKind.Phone }
+                ?: return unknownScreen(info.id)
+            val result = showToText(window.show(target))
+            keep = result.status == TextToolResult.Status.Success
+            return if (keep) TextToolResult.success(info.encode() + "\n" + result.payload) else result
+        } finally {
+            // Only the new allocation is ours to roll back. No retry on the physical display.
+            if (!keep) withContext(NonCancellable) { screens.close(info.id, owner) }
         }
     }
 
@@ -84,7 +115,7 @@ class OpenBuiltin : TextResultBuiltinTool() {
                 },
                 "screen": {
                   "type": "string",
-                  "description": "Target screen ID to open on, e.g. 'phone'."
+                  "description": "Existing display ID or 'new_window' to create a private portrait display. Use its returned ID for follow-ups."
                 },
                 "package_name": {
                   "type": "string",

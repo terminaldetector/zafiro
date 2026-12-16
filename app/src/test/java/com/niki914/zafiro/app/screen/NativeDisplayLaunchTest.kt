@@ -6,6 +6,28 @@ import org.junit.Assert.assertEquals
 import org.junit.Test
 
 class NativeDisplayLaunchTest {
+    @Test fun admissionUsesCurrentHeadroomAndDoesNotReserveEightSlotsPerChat() {
+        val mib = 1024L * 1024
+        fun capacity(n: Int, available: Long, low: Boolean = false) =
+            freeWindows(n, 1220, 2712, available * mib, 256 * mib, low)
+        assertEquals(4, capacity(8, 4096))
+        assertEquals(0, capacity(12, 4096))
+        assertEquals(0, capacity(1, 400))
+        assertEquals(0, capacity(1, 4096, true))
+        assertEquals(1, capacity(1, 650))
+    }
+
+    @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
+    @Test fun firstCheckDoesNotWaitForTheFullColdLaunchInterval() = runTest {
+        var started = false
+        val result = launchAndVerify({ if (started) NativePresence.Target else NativePresence.Pending }) {
+            started = true
+            true
+        }
+        assertEquals(StartAppResult.Ok, result)
+        assertEquals(40L, testScheduler.currentTime)
+    }
+
     @Test
     fun appAlreadyOnMainIsNeverMoved() = runTest {
         val result = launchAndVerify({ NativePresence.Main }) { error("Must leave the user app alone") }

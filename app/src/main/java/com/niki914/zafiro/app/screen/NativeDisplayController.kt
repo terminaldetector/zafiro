@@ -29,7 +29,7 @@ import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import java.util.concurrent.ConcurrentHashMap
 
-internal enum class StartAppResult { Ok, InUseOnMain, NotFound, Failed }
+internal enum class StartAppResult { Ok, InUseOnMain, NotFound, Failed, Unsupported, Denied, Locked }
 
 /** Private, app-owned displays. No projection, screen mirroring, privileged input or shell. */
 internal class NativeDisplayController(private val context: Context) {
@@ -93,14 +93,16 @@ internal class NativeDisplayController(private val context: Context) {
         // Some devices ignore setLaunchDisplayId entirely when this feature is absent.
         val pm = context.packageManager
         if (!pm.hasSystemFeature(PackageManager.FEATURE_ACTIVITIES_ON_SECONDARY_DISPLAYS)) {
-            return StartAppResult.Failed
+            return StartAppResult.Unsupported
         }
         val intent = pm.getLaunchIntentForPackage(pkg) ?: return StartAppResult.NotFound
         if (intent.component?.packageName != pkg) return StartAppResult.Failed
         intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_MULTIPLE_TASK)
         val manager = context.getSystemService(ActivityManager::class.java)
         val keyguard = context.getSystemService(KeyguardManager::class.java)
-        return launchAndVerify(
+        if (keyguard.isKeyguardLocked) return StartAppResult.Locked
+        var denied = false
+        val result = launchAndVerify(
             observe = {
                 if (windows[id] !== window || display(id) == null || keyguard.isKeyguardLocked) {
                     NativePresence.Unavailable
@@ -109,14 +111,22 @@ internal class NativeDisplayController(private val context: Context) {
                 }
             },
             launch = {
-                if (!manager.isActivityStartAllowedOnDisplay(context, id, intent)) false
-                else {
+                if (!manager.isActivityStartAllowedOnDisplay(context, id, intent)) {
+                    denied = true
+                    false
+                } else {
                     val options = ActivityOptions.makeBasic().setLaunchDisplayId(id)
-                    context.startActivity(intent, options.toBundle())
-                    true
+                    try {
+                        context.startActivity(intent, options.toBundle())
+                        true
+                    } catch (_: SecurityException) {
+                        denied = true
+                        false
+                    }
                 }
             },
         )
+        return if (denied) StartAppResult.Denied else result
     }
 
     @RequiresApi(Build.VERSION_CODES.R)
@@ -183,14 +193,19 @@ internal suspend fun launchAndVerify(
     observe: () -> NativePresence,
     launch: () -> Boolean,
 ): StartAppResult {
-    repeat(31) { attempt ->
+    repeat(32) { attempt ->
         when (observe()) {
             NativePresence.Unavailable -> return StartAppResult.Failed
             NativePresence.Main -> return StartAppResult.InUseOnMain
             NativePresence.Target -> return StartAppResult.Ok
             NativePresence.Pending -> {
                 if (attempt == 0 && !launch()) return StartAppResult.Failed
-                if (attempt < 30) delay(120)
+                // Probe fast launches at 40/120 ms. Keep the old 3.6 s allowance for cold starts.
+                if (attempt < 31) delay(when (attempt) {
+                    0 -> 40L
+                    1 -> 80L
+                    else -> 120L
+                })
             }
         }
     }

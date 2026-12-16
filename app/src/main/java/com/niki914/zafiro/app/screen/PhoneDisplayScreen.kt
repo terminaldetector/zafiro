@@ -6,11 +6,9 @@ import com.niki914.zafiro.accessibility.port.A11yDisplayScreen
 import com.niki914.zafiro.accessibility.port.DefaultDisplayPort
 import com.niki914.zafiro.accessibility.table.DisplayNodeTable
 import com.niki914.zafiro.api.screen.ActResult
-import com.niki914.zafiro.api.screen.ActionStatus
 import com.niki914.zafiro.api.screen.ImageFrame
 import com.niki914.zafiro.api.screen.NodeInfo
 import com.niki914.zafiro.api.screen.PhoneScreenId
-import com.niki914.zafiro.api.screen.PointerAction
 import com.niki914.zafiro.api.screen.ScreenAction
 import com.niki914.zafiro.api.screen.ScreenImageUnavailable
 import com.niki914.zafiro.api.screen.ScreenInfo
@@ -62,7 +60,7 @@ class PhoneDisplayScreen(
         return when (val cue = phoneCue(action, ::locate)) {
             is PhoneCue.Reject -> ActResult.Failed(cue.code, null)
             PhoneCue.Skip -> super.act(action)
-            is PhoneCue.Arrive -> pointer.afterArrival(cue.x.toFloat(), cue.y.toFloat()) {
+            is PhoneCue.Arrive -> pointer.atPoint(cue.x.toFloat(), cue.y.toFloat()) {
                 super.act(action)
             }
             is PhoneCue.Glide -> pointer.glide(
@@ -72,11 +70,8 @@ class PhoneDisplayScreen(
                 cue.y2.toFloat(),
                 cue.durationMs,
             ) {
-                acted(
-                    port.inject(
-                        PointerAction.Swipe(cue.x1, cue.y1, cue.x2, cue.y2, cue.durationMs),
-                    ),
-                )
+                // Use native node scrolling first and return the settled tree for every gesture.
+                super.act(action)
             }
         }
     }
@@ -85,13 +80,6 @@ class PhoneDisplayScreen(
         return when (target) {
             is Target.Point -> target.x to target.y
             is Target.Node -> nodes.resolve(target.token)?.let(::centerOf)
-        }
-    }
-
-    private suspend fun acted(status: ActionStatus): ActResult {
-        return when (status) {
-            ActionStatus.Done -> ActResult.Done(snapshot(), tabs = null)
-            is ActionStatus.Failed -> ActResult.Failed(status.code, null)
         }
     }
 

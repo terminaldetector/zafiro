@@ -136,14 +136,17 @@ open class A11yDisplayPort(
                 }
                 recycleNodes(tree.rawNodeMap.values)
                 if (!nowChanged && lastEvent < start && now - start < NO_CHANGE_PROBE_MS) {
-                    delay(NO_CHANGE_PROBE_MS - (now - start))
+                    delay((start + NO_CHANGE_PROBE_MS - uptime()).coerceAtLeast(1L))
                     continue
                 }
             }
             previousRoot = tree?.root
             previousPackage = tree?.appPackage
             previousTime = now
-            delay(SETTLE_SAMPLE_INTERVAL_MS)
+            // Binder traversal can itself take most of the sample interval on large screens.
+            val finished = uptime()
+            val gap = (now + SETTLE_SAMPLE_INTERVAL_MS - finished).coerceAtLeast(16L)
+            delay(minOf(gap, (deadline - finished).coerceAtLeast(1L)))
         }
         return readNodes(version)
     }
@@ -190,7 +193,7 @@ open class A11yDisplayPort(
                     node.getBoundsInScreen(rect)
                     val cx = rect.centerX().toFloat()
                     val cy = rect.centerY().toFloat()
-                    driver.dispatchGesture(displayId, cx, cy, cx, cy, 100L)
+                    driver.dispatchGesture(displayId, cx, cy, cx, cy, TAP_DURATION_MS)
                 }
             }
             NodeAction.LongClick -> {
@@ -239,7 +242,7 @@ open class A11yDisplayPort(
     override suspend fun inject(action: PointerAction): ActionStatus {
         val ok = when (action) {
             is PointerAction.Tap -> driver.dispatchGesture(
-                displayId, action.x.toFloat(), action.y.toFloat(), action.x.toFloat(), action.y.toFloat(), 100L,
+                displayId, action.x.toFloat(), action.y.toFloat(), action.x.toFloat(), action.y.toFloat(), TAP_DURATION_MS,
             )
             is PointerAction.LongClick -> driver.dispatchGesture(
                 displayId, action.x.toFloat(), action.y.toFloat(), action.x.toFloat(), action.y.toFloat(), 1500L,
@@ -296,8 +299,9 @@ open class A11yDisplayPort(
         private const val TAG = "niki914_zafiro_A11yDisplayPort"
         const val DEFAULT_SETTLE_TIMEOUT_MS = 2_000L
         const val SETTLE_SAMPLE_INTERVAL_MS = 50L
-        private const val EARLY_PROBE_MS = 100L
+        private const val TAP_DURATION_MS = 50L
+        private const val EARLY_PROBE_MS = 50L
         private const val NO_CHANGE_PROBE_MS = 200L
-        const val EVENT_QUIET_PERIOD_MS = 180L
+        const val EVENT_QUIET_PERIOD_MS = 140L
     }
 }

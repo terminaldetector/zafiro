@@ -37,6 +37,10 @@ interface Screens {
 
     fun list(callerConversationId: String? = null): List<ScreenInfo>
 
+    // Hints are launch history for this owner, never evidence that a page is still visible.
+    fun windowHints(owner: String): Map<ScreenId, String> = emptyMap()
+    fun windowCapabilities(): String? = null
+
     fun get(id: ScreenId, callerConversationId: String? = null): Screen?
 
     suspend fun open(

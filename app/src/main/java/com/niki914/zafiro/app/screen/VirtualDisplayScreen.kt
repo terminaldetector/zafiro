@@ -54,6 +54,7 @@ internal class VirtualDisplayScreen(
     DisplayNodeTable(),
 ) {
     @Volatile private var browser: WindowBrowser? = null
+    val hasBrowser: Boolean get() = browser != null
     @Volatile private var closed = false
     private val _stage = MutableStateFlow<VirtualDisplayStage>(VirtualDisplayStage.AppPicker())
     val stage: StateFlow<VirtualDisplayStage> = _stage.asStateFlow()
@@ -170,7 +171,7 @@ internal class VirtualDisplayScreen(
             packageName = packageName,
             appName = resolvedName,
         )
-        return when (controller.startApp(port.displayId, packageName)) {
+        return when (val result = controller.startApp(port.displayId, packageName)) {
             StartAppResult.Ok -> {
                 _stage.value = VirtualDisplayStage.Running(
                     packageName = packageName,
@@ -186,6 +187,14 @@ internal class VirtualDisplayScreen(
             StartAppResult.NotFound -> {
                 restoreStageAfterLaunchFailure(previous)
                 ShowResult.Failed("APP_NOT_FOUND")
+            }
+            StartAppResult.Unsupported, StartAppResult.Denied, StartAppResult.Locked -> {
+                restoreStageAfterLaunchFailure(previous)
+                ShowResult.Failed(when (result) {
+                    StartAppResult.Unsupported -> "SECONDARY_ACTIVITIES_UNSUPPORTED"
+                    StartAppResult.Locked -> "DEVICE_LOCKED"
+                    else -> "SECONDARY_ACTIVITY_DENIED"
+                })
             }
             StartAppResult.Failed -> {
                 restoreStageAfterLaunchFailure(previous)

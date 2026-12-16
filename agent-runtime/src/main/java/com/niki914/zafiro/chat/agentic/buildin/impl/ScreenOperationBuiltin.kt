@@ -11,7 +11,18 @@ import com.niki914.zafiro.chat.agentic.buildin.TextResultBuiltinTool
 import com.niki914.zafiro.chat.agentic.buildin.TextToolResult
 import com.niki914.zafiro.api.screen.ScreenTreeUnavailable
 import com.niki914.zafiro.chat.agentic.currentAgentConversationId
+import com.niki914.zafiro.api.screen.ScreenId
+import com.niki914.zafiro.api.screen.ScreenKind
+import com.niki914.zafiro.api.screen.Screens
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.put
 import kotlinx.serialization.json.JsonObject
 
 class ScreenOperationBuiltin : TextResultBuiltinTool() {
@@ -33,11 +44,54 @@ class ScreenOperationBuiltin : TextResultBuiltinTool() {
         val operation = args.text("operation") ?: return invalidArguments("operation is required.")
         val screens = screenDirectory() ?: return missingService()
         val callerConvId = currentAgentConversationId()
+        if ("also_read" in args) {
+            if (operation != "read" || callerConvId.isNullOrBlank()) {
+                return invalidArguments("also_read requires read in an active chat.")
+            }
+            return readWindows(screens, callerConvId, id, args)
+        }
         val (screen, failure) = resolveScreenOrFailure(screens, id, callerConvId)
         if (failure != null || screen == null) return failure ?: unknownScreen(id)
         return dispatch(screen, operation, args) {
             screens.list(callerConvId).firstOrNull { it.id == id }
         }
+    }
+
+    private suspend fun readWindows(
+        screens: Screens, owner: String, first: ScreenId, args: JsonObject,
+    ): TextToolResult {
+        val additional = args["also_read"] as? JsonArray ?: return invalidArguments("Expected a window list.")
+        if (additional.size !in 1..3) return invalidArguments("Supply one to three additional windows.")
+        val ids = listOf(first) + additional.map {
+            if (it !is JsonPrimitive || !it.isString) return invalidArguments("Expected a window ID.")
+            ScreenId(it.content)
+        }
+        val budget = args.int("max_chars") ?: 2000
+        if (ids.distinct().size != ids.size || budget !in 512..4000) {
+            return invalidArguments("Use distinct windows and 512 to 4000 characters per window.")
+        }
+        // Validate every owner before touching any UI. Never acquire the phone for a batch.
+        val owned = screens.list(owner).filter { it.kind == ScreenKind.VirtualDisplay }.map { it.id }
+        if (!owned.containsAll(ids)) return invalidArguments("Use this chat's private windows only.")
+        val windows = ids.map { id ->
+            screens.get(id, owner)?.takeIf { it.kind == ScreenKind.VirtualDisplay && it.id == id }
+                ?: return unknownScreen(id)
+        }
+        val results = coroutineScope {
+            windows.map { window ->
+                async(Dispatchers.Default) {
+                    val result = read(window, budget)
+                    buildJsonObject {
+                        put("screen", window.id.value)
+                        if (result.status == TextToolResult.Status.Success) put("tree", result.payload)
+                        else put("error", result.code ?: "CAPTURE_FAILED")
+                    }
+                }
+            }.awaitAll()
+        }
+        val body = JsonArray(results).toString()
+        return if (results.all { "error" in it }) TextToolResult.failure("CAPTURE_FAILED", "No readable windows.", body)
+        else TextToolResult.success(body)
     }
 
     private suspend fun dispatch(
@@ -195,6 +249,10 @@ class ScreenOperationBuiltin : TextResultBuiltinTool() {
                 "screen": {
                   "type": "string",
                   "description": "Target screen ID, e.g. 'phone' for the default device display, or an id from screens."
+                },
+                "also_read": {
+                  "type": "array", "items": { "type": "string" }, "minItems": 1, "maxItems": 3,
+                  "description": "For read only: extra distinct private vd-IDs in this chat to observe concurrently. No phone. Each tree gets max_chars (512-4000, default 2000)."
                 },
                 "operation": {
                   "type": "string",

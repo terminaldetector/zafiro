@@ -30,6 +30,10 @@ import com.niki914.zafiro.service.ServiceRegistry
 import com.niki914.zafiro.service.installService
 import com.niki914.xposed.api.util.ContextProvider
 import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeout
+import com.niki914.zafiro.api.screen.ScreenTreeUnavailable
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
@@ -205,6 +209,53 @@ class ScreenToolsTest {
         assertNull(screen.shown)
     }
 
+    private suspend fun inChat(name: String, json: String) =
+        withContext(AgentTenantContext(tenantId = "tenant", conversationId = "mine")) {
+            invokeText(name, json)
+        }
+
+    @Test fun oneCallOpensAndReturnsOnlyTheNewPrivateWindow() = runTest {
+        val result = inChat("open", """{"kind":"global","screen":"new_window","uri":"https://example.org"}""")
+        assertTrue(result.payload.startsWith("vd-2\t"))
+        assertEquals(ShowTarget.Uri("https://example.org"), screens.second.shown)
+        assertNull(screen.shown)
+        assertNull(screens.closed)
+    }
+
+    @Test fun rejectedPrivateLaunchClosesOnlyTheFreshWindow() = runTest {
+        screens.second.reject = true
+        val result = inChat("open", """{"kind":"global","screen":"new_window","package_name":"org.test"}""")
+        assertEquals("SECONDARY_ACTIVITY_DENIED", result.code)
+        assertEquals(screens.second.id, screens.closed)
+        assertNull(screen.shown)
+    }
+
+    @Test fun batchReadsOverlapAndKeepResultsOrderedEvenWhenOneTreeIsMissing() = runTest {
+        val a = CompletableDeferred<Unit>()
+        val b = CompletableDeferred<Unit>()
+        screens.first.beforeRead = { a.complete(Unit); b.await() }
+        screens.second.beforeRead = { b.complete(Unit); a.await(); throw ScreenTreeUnavailable("missing") }
+        val result = withContext(kotlinx.coroutines.Dispatchers.Default) {
+            withTimeout(5000) {
+                inChat("screen_operation", """{"operation":"read","screen":"vd-1","also_read":["vd-2"]}""")
+            }
+        }
+        assertEquals(TextToolResult.Status.Success, result.status)
+        assertTrue(result.payload.indexOf("vd-1") in 0 until result.payload.indexOf("vd-2"))
+        assertTrue("CAPTURE_FAILED" in result.payload && "tree" in result.payload)
+        assertEquals(0, screen.snapshots)
+    }
+
+    @Test fun batchRejectsForeignDuplicateAndPhoneIdsBeforeTakingAnySnapshot() = runTest {
+        for (invalid in listOf("vd-1", "vd-999", "phone")) {
+            val result = inChat("screen_operation",
+                """{"operation":"read","screen":"vd-1","also_read":["$invalid"]}""")
+            assertEquals(TextToolResult.Status.Failure, result.status)
+        }
+        assertEquals(0, screen.snapshots)
+        assertEquals(0, screens.first.snapshots)
+    }
+
     @Test
     fun openForwardsKind() = runTest {
         val result = invokeText("screens", """{"operation":"open","kind":"virtual_display"}""")
@@ -280,7 +331,9 @@ class ScreenToolsTest {
         override val id: ScreenId,
         private val nodes: List<NodeInfo>,
     ) : Screen {
-        override val kind: ScreenKind = ScreenKind.Phone
+        override val kind: ScreenKind = if (id.value == "phone") ScreenKind.Phone else ScreenKind.VirtualDisplay
+        var reject = false
+        var beforeRead: suspend () -> Unit = {}
         var snapshots: Int = 0
         var images: Int = 0
         var action: ScreenAction? = null
@@ -297,6 +350,7 @@ class ScreenToolsTest {
         )
 
         override suspend fun snapshot(): ScreenSnapshot {
+            beforeRead()
             snapshots += 1
             return snap
         }
@@ -312,6 +366,7 @@ class ScreenToolsTest {
         }
 
         override suspend fun show(target: ShowTarget): ShowResult {
+            if (reject) return ShowResult.Failed("SECONDARY_ACTIVITY_DENIED")
             shown = target
             return ShowResult.Shown("opened")
         }
@@ -321,14 +376,24 @@ class ScreenToolsTest {
         private val screen: RecordingScreen,
         var screenOwnerConversationId: String? = null,
     ) : Screens {
+        val first = RecordingScreen(ScreenId("vd-1"), emptyList())
+        val second = RecordingScreen(ScreenId("vd-2"), emptyList())
+        var closed: ScreenId? = null
+        override suspend fun openWindow(owner: String, orientation: VirtualDisplayOrientation): OpenResult {
+            check(owner == "mine")
+            return OpenResult.Opened(ScreenInfo(second.id, second.kind, 100, 200))
+        }
+
         var opened: OpenKind? = null
         var openedOrientation: VirtualDisplayOrientation? = null
 
         override fun list(callerConversationId: String?): List<ScreenInfo> {
+            if (callerConversationId == "mine") return listOf(first, second).map { ScreenInfo(it.id, it.kind, 100, 200) }
             return listOf(ScreenInfo(screen.id, screen.kind, 100, 200))
         }
 
         override fun get(id: ScreenId, callerConversationId: String?): Screen? {
+            if (callerConversationId == "mine") return listOf(first, second).find { it.id == id }
             if (id != screen.id) return null
             if (screenOwnerConversationId != null && callerConversationId != null && screenOwnerConversationId != callerConversationId) {
                 return null
@@ -348,6 +413,10 @@ class ScreenToolsTest {
             )
         }
 
-        override suspend fun close(id: ScreenId, callerConversationId: String?): CloseResult = CloseResult.Closed
+        override suspend fun close(id: ScreenId, callerConversationId: String?): CloseResult {
+            check(callerConversationId == "mine")
+            closed = id
+            return CloseResult.Closed
+        }
     }
 }

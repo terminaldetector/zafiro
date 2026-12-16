@@ -1,67 +1,78 @@
+// 保护：光标动画不阻塞手势，取消指令会结束关联动画，不会补发手势。
 package com.niki914.zafiro.app.screen
 
+import com.niki914.zafiro.accessibility.port.DefaultDisplayPort
+import com.niki914.zafiro.api.screen.ActResult
+import com.niki914.zafiro.api.screen.ActionStatus
+import com.niki914.zafiro.api.screen.NodeAction
+import com.niki914.zafiro.api.screen.NodeInfo
+import com.niki914.zafiro.api.screen.PointerAction
+import com.niki914.zafiro.api.screen.Rect
 import com.niki914.zafiro.api.screen.ScreenAction
+import com.niki914.zafiro.api.screen.SemanticType
 import com.niki914.zafiro.api.screen.SemanticToken
 import com.niki914.zafiro.api.screen.Target
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.suspendCancellableCoroutine
+import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.withTimeout
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
-import kotlin.coroutines.Continuation
-import kotlin.coroutines.resume
 
 class PhonePointerTest {
 
     @Test
-    fun visiblePointerFinishesTheFlyBeforeTheAction() = runTest {
-        val fake = FakeMotion(showing = true, blockFly = true)
-        val play = PhonePointerPlay { fake }
-        var acted = false
-        val job = launch {
-            play.afterArrival(8f, 9f) { acted = true }
-        }
-        testScheduler.runCurrent()
-        assertEquals(listOf("fly:8.0,9.0"), fake.events)
-        assertFalse(acted)
-        fake.releaseFly()
-        job.join()
-        assertTrue(acted)
-    }
-
-    @Test
-    fun hiddenPointerAppearsAtTheTarget() = runTest {
-        val fake = FakeMotion(showing = false)
-        val play = PhonePointerPlay { fake }
-        var acted = false
-        play.afterArrival(3f, 4f) { acted = true }
-        assertEquals(listOf("show:3.0,4.0"), fake.events)
-        assertTrue(acted)
-    }
-
-    @Test
-    fun swipeStartsTheStrokeWithTheActionAndWaitsForBoth() = runTest {
-        val fake = FakeMotion(showing = true)
-        val play = PhonePointerPlay { fake }
-        var returned = false
-        val job = launch {
-            play.glide(1f, 2f, 1f, 20f, 300L) {
-                assertTrue(fake.events.contains("stroke:1.0,2.0,1.0,20.0,300"))
-                "done"
+    fun nodeScrollUsesTheNativeActionAndReturnsTheSettledTree() = runTest {
+        val node = NodeInfo(0, SemanticType.TEXT, "before", "", Rect(0, 0, 50, 600),
+            false, false, false, true, false, emptyList())
+        val actions = mutableListOf<NodeAction>()
+        val port = object : DefaultDisplayPort() {
+            override suspend fun perform(token: SemanticToken, action: NodeAction, text: String?): ActionStatus {
+                actions += action
+                return ActionStatus.Done
             }
-            returned = true
+            override suspend fun inject(action: PointerAction): ActionStatus = error("Unexpected swipe")
+            override suspend fun readNodes(version: String) = listOf(node)
+            override suspend fun readAfterAction(version: String) = listOf(node.copy(text = "after"))
+        }
+        val access = object : PhoneScreenAccess() {
+            override suspend fun prepare(need: PhoneScreenAccess.Need): PhoneScreenDenial? = null
+        }
+        val screen = PhoneDisplayScreen(port = port, access = access, locked = { false })
+        val target = Target.Node(SemanticToken(screen.snapshot().version, 0))
+        val result = screen.act(ScreenAction.Scroll(target, forward = true)) as ActResult.Done
+        assertEquals(listOf(NodeAction.ScrollForward), actions)
+        assertEquals("after", result.snapshot.nodes.single().text)
+    }
+
+    @Test
+    fun aStalledCursorCannotBlockTheActionOrItsResult() = runTest {
+        val fake = FakeMotion(showing = true)
+        val result = withTimeout(500L) {
+            PhonePointerPlay { fake }.atPoint(8f, 9f) {
+                fake.events += "action"
+                42
+            }
+        }
+        assertEquals(42, result)
+        assertEquals(listOf("fly", "action", "stop"), fake.events)
+    }
+
+    @Test
+    fun cancellingASwipeCancelsTheTraceAndNeverRedispatches() = runTest {
+        val fake = FakeMotion(showing = true)
+        val job = launch {
+            PhonePointerPlay { fake }.glide<Unit>(1f, 2f, 1f, 20f, 300L) {
+                fake.events += "swipe"
+                awaitCancellation()
+            }
         }
         testScheduler.runCurrent()
-        assertEquals(
-            listOf("fly:1.0,2.0", "stroke:1.0,2.0,1.0,20.0,300"),
-            fake.events,
-        )
-        assertFalse(returned)
-        fake.releaseStroke()
-        job.join()
-        assertTrue(returned)
+        job.cancelAndJoin()
+        assertEquals(listOf("show", "stroke", "swipe", "stop"), fake.events)
+        assertTrue(job.isCancelled)
     }
 
     @Test
@@ -69,7 +80,7 @@ class PhonePointerTest {
         val play = PhonePointerPlay { null }
         var taps = 0
         var swipes = 0
-        play.afterArrival(1f, 2f) { taps += 1 }
+        play.atPoint(1f, 2f) { taps += 1 }
         play.glide(1f, 2f, 3f, 4f, 80L) { swipes += 1 }
         assertEquals(1, taps)
         assertEquals(1, swipes)
@@ -120,51 +131,22 @@ class PhonePointerTest {
         )
     }
 
-    private class FakeMotion(
-        showing: Boolean,
-        private val blockFly: Boolean = false,
-    ) : PointerMotion {
+    private class FakeMotion(showing: Boolean) : PointerMotion {
         val events = mutableListOf<String>()
-        private var showingNow = showing
-        private var flyGate: Continuation<Unit>? = null
-        private var strokeGate: Continuation<Unit>? = null
+        override val isShowing = showing
+        override fun show(x: Float, y: Float) { events += "show" }
+        override fun hide() = Unit
+        override suspend fun flyTo(x: Float, y: Float) = trace("fly")
+        override suspend fun stroke(x1: Float, y1: Float, x2: Float, y2: Float, durationMs: Long) =
+            trace("stroke")
 
-        override val isShowing: Boolean get() = showingNow
-
-        override fun show(x: Float, y: Float) {
-            events += "show:$x,$y"
-            showingNow = true
-        }
-
-        override suspend fun flyTo(x: Float, y: Float) {
-            events += "fly:$x,$y"
-            if (blockFly) {
-                suspendCancellableCoroutine { flyGate = it }
+        private suspend fun trace(name: String) {
+            events += name
+            try {
+                awaitCancellation()
+            } finally {
+                events += "stop"
             }
-        }
-
-        override suspend fun stroke(
-            x1: Float,
-            y1: Float,
-            x2: Float,
-            y2: Float,
-            durationMs: Long,
-        ) {
-            events += "stroke:$x1,$y1,$x2,$y2,$durationMs"
-            suspendCancellableCoroutine { strokeGate = it }
-        }
-
-        override fun hide() {
-            events += "hide"
-            showingNow = false
-        }
-
-        fun releaseFly() {
-            flyGate?.resume(Unit)
-        }
-
-        fun releaseStroke() {
-            strokeGate?.resume(Unit)
         }
     }
 }

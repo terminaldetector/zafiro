@@ -13,6 +13,7 @@ import android.os.SystemClock
 import com.niki914.zafiro.api.Agent
 import com.niki914.zafiro.api.AgentManager
 import com.niki914.zafiro.api.model.AgentState
+import com.niki914.zafiro.api.model.TurnBlock
 import com.niki914.zafiro.api.model.TurnOutcome
 import com.niki914.zafiro.api.model.isRunning
 import com.niki914.zafiro.app.MainActivity
@@ -34,7 +35,10 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -211,6 +215,11 @@ class LiveVoiceService : Service() {
             }
         }
         val english = state.value.english
+        val progress = VoiceProgress(english)
+        val progressQuestions = setOf(
+            "что ты делаешь", "что ты сейчас делаешь", "статус задачи", "что с задачей", "на каком ты этапе",
+            "what are you doing", "task status", "how is the task going", "what step are you on",
+        )
         fun startParallel(route: TaskRoute.Parallel): Boolean {
             val accepted = ParallelTasks.start(agent, route)
             if (accepted) {
@@ -231,7 +240,8 @@ class LiveVoiceService : Service() {
             return true
         }
         fun submit(message: String): Boolean {
-            val busy = agent.status.value.isRunning || answering
+            val busy = agent.status.value.isRunning || answering ||
+                (spokenCommand(message) in progressQuestions && progress.description() != null)
             return when (val route = TaskRouting.route(message, busy)) {
                 is TaskRoute.Parallel -> startParallel(route)
                 is TaskRoute.Deferred -> queue(route.text)
@@ -284,8 +294,35 @@ class LiveVoiceService : Service() {
             while (!stopping && (answering || state.value.partial.isNotBlank() || (turns.pending.isNotBlank() && !agent.status.value.isRunning))) delay(120)
             if (turns.matches(manager.main)) play(text, watchUpdate = true)
         }
+        launch {
+            val latestTool = agent.conversation.map {
+                it.turns.lastOrNull()?.blocks?.lastOrNull() as? TurnBlock.Tool
+            }.distinctUntilChanged()
+            val mainAction = combine(agent.status, latestTool) { status, tool ->
+                VoiceAction.from(status, tool)
+            }.distinctUntilChanged()
+            val workerAction = combine(ParallelTasks.state, manager.activeStates) { tasks, states ->
+                tasks.asSequence().filter {
+                    it.owner === agent && it.status == "running" &&
+                        (it.chat == null || it.chat == agent.conversation.value.id?.value)
+                }.mapNotNull { task -> task.conversationId?.let { states[it] } }
+                    .firstNotNullOfOrNull { VoiceAction.from(it) }
+            }.distinctUntilChanged()
+            combine(mainAction, workerAction) { main, worker -> main to worker }.collect { (main, worker) ->
+                progress.update(main, worker, SystemClock.elapsedRealtime(), questions.generation)
+            }
+        }
         questions.start(this) { question, ticket ->
             if (!turns.matches(manager.main)) return@start finishSession()
+            val local = progress.description()
+            if (local != null && spokenCommand(question) in progressQuestions) {
+                if (ticket == questions.generation) {
+                    state.update { it.copy(dialogue = "$question\n$local") }
+                    agent.recordDialogue(question, local)
+                    play(local, ticket = ticket)
+                }
+                return@start
+            }
             val parts = Channel<String>(Channel.UNLIMITED)
             val reader = launch {
                 for (part in parts) if (ticket == questions.generation) play(part, ticket = ticket)
@@ -359,6 +396,12 @@ class LiveVoiceService : Service() {
                 if (voiceExpired(now - started, now - maxOf(lastInput, lastReply), state.value, answering)) {
                     return@launch finishSession()
                 }
+                val voice = state.value
+                val ticket = questions.generation
+                val cue = progress.take(now, ticket, available = voice.ready && !voice.paused &&
+                    !voice.speaking && !voice.waitingApproval && !answering && !audioGate.isLocked &&
+                    refining == 0 && voice.partial.isEmpty() && turns.pending.isEmpty() && now - lastInput >= 800)
+                if (cue != null) launch { play(cue, watchUpdate = true, ticket = ticket) }
                 if (refining > 0 || turns.pending.isEmpty() || state.value.partial.isNotEmpty() || state.value.speaking) continue
                 val wait = transcriptWaitMs(turns.pending)
                 if (now - lastInput < wait) continue

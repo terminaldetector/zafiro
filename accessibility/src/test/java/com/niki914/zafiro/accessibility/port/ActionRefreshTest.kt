@@ -40,7 +40,7 @@ class ActionRefreshTest {
         val result = port.readAfterAction("fresh")
         assertEquals("ready", result.single().text)
         assertEquals(2, port.reads)
-        assertTrue(currentTime < 250 && port.latestYaml().contains("version: \"fresh\""))
+        assertTrue(currentTime < 180 && port.latestYaml().contains("version: \"fresh\""))
     }
 
     @Test
@@ -60,7 +60,20 @@ class ActionRefreshTest {
 
         assertEquals("new", port.readAfterAction("after").single().text)
         assertEquals(3, port.reads)
-        assertTrue(currentTime < 200)
+        assertTrue(currentTime <= 120)
+    }
+
+    @Test
+    fun eventBetweenMatchingSamplesInvalidatesTheFirstSample() = runTest {
+        val driver = Mockito.mock(AccessibilityDriver::class.java)
+        Mockito.`when`(driver.getLastUiEventTime(9)).thenAnswer {
+            if (currentTime < 75L) 0L else 1075L
+        }
+        val port = Probe({ currentTime }, listOf("old", "loading", "loading", "ready", "ready"), driver)
+        port.readNodes("before")
+
+        assertEquals("ready", port.readAfterAction("next").single().text)
+        assertTrue(currentTime >= 75L + A11yDisplayPort.EVENT_QUIET_PERIOD_MS)
     }
 
     @Test

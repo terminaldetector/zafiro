@@ -3,6 +3,10 @@ package com.niki914.zafiro.app.trigger
 import com.niki914.zafiro.api.Agent
 import com.niki914.zafiro.api.model.AgentState
 import com.niki914.zafiro.api.model.TurnBlock
+import com.niki914.zafiro.api.model.ToolOutcome
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
 import com.niki914.zafiro.api.text.PreviewMarkers
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.withTimeoutOrNull
@@ -15,6 +19,27 @@ internal fun deferredCommand(text: String): String? {
     }
     return null
 }
+
+// Bound the side conversation to the recent sequence of actions. Never forward raw page data,
+// app names, form text, tool labels, URI parameters, screenshots or tool errors in this trace.
+internal fun voiceActionTrace(blocks: List<TurnBlock>): String {
+    val steps = blocks.asReversed().asSequence().take(24).filterIsInstance<TurnBlock.Tool>().mapNotNull { tool ->
+        val call = tool.invocation
+        val action = VoiceAction.from(AgentState.ToolRunning(call.name, "", call.argumentsJson)) ?: return@mapNotNull null
+        val outcome = when (tool.outcome) {
+            is ToolOutcome.Succeeded -> "tool returned"
+            is ToolOutcome.Failed -> "failed"
+            null -> "pending"
+        }
+        val args = runCatching { Json.parseToJsonElement(call.argumentsJson.orEmpty()) as? JsonObject }.getOrNull()
+        val window = (args?.get("screen") as? JsonPrimitive)?.content?.takeIf { traceWindow.matches(it) }
+        listOfNotNull(window, action.name, outcome).joinToString(" ")
+    }.take(6).toList().asReversed()
+    return if (steps.isEmpty()) "" else "Recent steps (verify results before claiming success): " +
+        steps.joinToString(" -> ") + "\n"
+}
+
+private val traceWindow = Regex("phone|new_window|vd-[0-9]{1,10}")
 
 internal class ParallelDialogue(
     private val agent: Agent,
@@ -48,6 +73,7 @@ internal class ParallelDialogue(
         val visible = task?.blocks?.filterIsInstance<TurnBlock.Text>()?.lastOrNull()?.text.orEmpty()
         val status = progress(agent.status.value)
         val prompt = "Running request: ${task?.userText.orEmpty().take(600)}\nStatus: $status\n" +
+            voiceActionTrace(task?.blocks.orEmpty()) +
             "Visible progress: ${PreviewMarkers.strip(visible).takeLast(500)}\n" +
             recent.joinToString("\n").takeLast(1200) + "\nSpoken question: ${question.take(2000)}"
         val output = StringBuilder()

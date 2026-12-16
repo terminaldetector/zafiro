@@ -6,15 +6,18 @@ import com.niki914.zafiro.api.AgentManager
 import com.niki914.zafiro.api.model.isRunning
 import com.niki914.zafiro.api.screen.ScreenAction
 import com.niki914.zafiro.api.screen.Target
+import com.niki914.zafiro.api.util.runCatchingCancellable
 import com.niki914.zafiro.app.overlay.PointerOverlay
 import com.niki914.zafiro.service.findService
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.yield
 import java.util.concurrent.atomic.AtomicReference
 
 internal interface PointerMotion {
@@ -80,11 +83,8 @@ private fun glideScroll(origin: Pair<Int, Int>?, forward: Boolean): PhoneCue {
 internal class PhonePointerPlay(
     private val motion: () -> PointerMotion?,
 ) {
-    suspend fun <T> afterArrival(x: Float, y: Float, action: suspend () -> T): T {
-        val view = motion() ?: return action()
-        arrive(view, x, y)
-        return action()
-    }
+    suspend fun <T> atPoint(x: Float, y: Float, action: suspend () -> T): T =
+        withCue({ if (isShowing) flyTo(x, y) else show(x, y) }, action)
 
     suspend fun <T> glide(
         x1: Float,
@@ -93,27 +93,25 @@ internal class PhonePointerPlay(
         y2: Float,
         durationMs: Long,
         action: suspend () -> T,
-    ): T {
+    ): T = withCue({
+        show(x1, y1)
+        stroke(x1, y1, x2, y2, durationMs)
+    }, action)
+
+    // The visual trace starts with dispatch. A slow animator must not hold the screen lock.
+    private suspend fun <T> withCue(cue: suspend PointerMotion.() -> Unit, action: suspend () -> T): T {
+        currentCoroutineContext().ensureActive()
         val view = motion() ?: return action()
-        arrive(view, x1, y1)
         return coroutineScope {
-            val moving = launch {
-                view.stroke(x1, y1, x2, y2, durationMs)
+            val moving = launch(start = CoroutineStart.UNDISPATCHED) {
+                runCatchingCancellable { view.cue() }
             }
-            yield()
             try {
+                currentCoroutineContext().ensureActive()
                 action()
             } finally {
-                moving.join()
+                moving.cancel()
             }
-        }
-    }
-
-    private suspend fun arrive(view: PointerMotion, x: Float, y: Float) {
-        if (view.isShowing) {
-            view.flyTo(x, y)
-        } else {
-            view.show(x, y)
         }
     }
 }
