@@ -1,6 +1,6 @@
 package com.niki914.zafiro.app.mesh
 
-import android.Manifest
+import com.niki914.zafiro.business.permission.SessionPermissions
 import android.annotation.SuppressLint
 import android.bluetooth.BluetoothDevice
 import android.bluetooth.BluetoothGatt
@@ -22,7 +22,6 @@ import android.bluetooth.le.ScanFilter
 import android.bluetooth.le.ScanResult
 import android.bluetooth.le.ScanSettings
 import android.content.Context
-import android.content.pm.PackageManager
 import android.os.Build
 import android.os.Handler
 import android.os.HandlerThread
@@ -57,10 +56,7 @@ internal class MeshBle(
     private var advertising = false
     private var started = 0L
 
-    private fun available() = Build.VERSION.SDK_INT >= 31 &&
-        app.checkSelfPermission(Manifest.permission.BLUETOOTH_SCAN) == PackageManager.PERMISSION_GRANTED &&
-        app.checkSelfPermission(Manifest.permission.BLUETOOTH_ADVERTISE) == PackageManager.PERMISSION_GRANTED &&
-        app.checkSelfPermission(Manifest.permission.BLUETOOTH_CONNECT) == PackageManager.PERMISSION_GRANTED &&
+    private fun available() = SessionPermissions.canUseMeshBluetooth(app) &&
         manager?.adapter?.isEnabled == true
 
     private fun dispatch(action: () -> Unit) {

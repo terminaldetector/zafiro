@@ -1,9 +1,7 @@
 package com.niki914.zafiro.app.ui.home
 
-import android.Manifest
+import com.niki914.zafiro.business.permission.SessionPermissions
 import android.content.Context
-import android.content.pm.PackageManager
-import android.os.Build
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.Canvas
@@ -89,7 +87,7 @@ internal fun rememberVoiceClick(visible: Boolean): () -> Unit {
 
     val permissions = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) {
         if (!visible || LiveVoice.state.value.active) return@rememberLauncherForActivityResult
-        if (context.checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
+        if (!SessionPermissions.canRecord(context)) {
             ZafiroToast.show(R.string.voice_mic_error)
             return@rememberLauncherForActivityResult
         }
@@ -104,18 +102,16 @@ internal fun rememberVoiceClick(visible: Boolean): () -> Unit {
         }
     }
 
-    fun requestPermissions() {
+    fun requestVoiceAccess() {
         prompt = false
-        val required = mutableListOf(Manifest.permission.RECORD_AUDIO)
-        if (Build.VERSION.SDK_INT >= 33) required.add(Manifest.permission.POST_NOTIFICATIONS)
-        permissions.launch(required.toTypedArray())
+        permissions.launch(SessionPermissions.voiceRequest())
     }
 
     fun begin(userTappedMicrophone: Boolean) {
         english = preferences.getBoolean(ENGLISH, false)
         precise = audio.getBoolean(PRECISE_ASR, false)
         hideHint = preferences.getBoolean(HIDE_VOICE_HINT, false)
-        if (userTappedMicrophone && hideHint) requestPermissions() else prompt = true
+        if (userTappedMicrophone && hideHint) requestVoiceAccess() else prompt = true
     }
 
     LaunchedEffect(shortcut, visible) {
@@ -184,7 +180,7 @@ internal fun rememberVoiceClick(visible: Boolean): () -> Unit {
             ZafiroDialogButton(text = stringResource(R.string.dialog_cancel), onClick = { prompt = false })
             ZafiroDialogButton(
                 text = stringResource(R.string.voice_task_record),
-                onClick = { requestPermissions() },
+                onClick = { requestVoiceAccess() },
                 isPrimary = true,
             )
         },

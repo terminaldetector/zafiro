@@ -1,6 +1,6 @@
 package com.niki914.zafiro.app.trigger
 
-import android.Manifest
+import com.niki914.zafiro.business.permission.SessionPermissions
 import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
@@ -8,7 +8,6 @@ import android.app.PendingIntent
 import android.app.Service
 import android.content.Context
 import android.content.Intent
-import android.content.pm.PackageManager
 import android.os.PowerManager
 import android.os.SystemClock
 import com.niki914.zafiro.api.Agent
@@ -154,7 +153,7 @@ class LiveVoiceService : Service() {
         }
         if (session != null || stopping) return START_NOT_STICKY
         val agent = LiveVoice.owner
-        if (agent == null || agent !== manager.main || checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
+        if (agent == null || agent !== manager.main || !SessionPermissions.canRecord(this)) {
             finishSession(R.string.voice_mic_error)
             return START_NOT_STICKY
         }

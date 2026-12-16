@@ -1,12 +1,11 @@
 package com.niki914.zafiro.app.ui.content
 
-import android.Manifest
+import com.niki914.zafiro.business.permission.SessionPermissions
 import android.app.Activity
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
 import android.content.ContextWrapper
-import android.content.pm.PackageManager
 import android.os.Build
 import android.os.PersistableBundle
 import android.view.WindowManager
@@ -136,7 +135,7 @@ internal fun MeshContent(viewModel: MeshViewModel = pageViewModel()) {
             if (action is SettingsRowAction.Click) {
                 when (action.id) {
                     "connect" -> {
-                        if (state.bluetooth && !context.hasMeshBluetooth()) {
+                        if (state.bluetooth && !SessionPermissions.canUseMeshBluetooth(context)) {
                             viewModel.sendIntent(MeshIntent.Bluetooth(false, denied = true))
                         } else viewModel.sendIntent(MeshIntent.Connect)
                     }
@@ -176,15 +175,6 @@ internal fun MeshContent(viewModel: MeshViewModel = pageViewModel()) {
     }
 }
 
-private fun meshPermissions() = arrayOf(
-    Manifest.permission.BLUETOOTH_ADVERTISE,
-    Manifest.permission.BLUETOOTH_CONNECT,
-    Manifest.permission.BLUETOOTH_SCAN,
-)
-
-private fun Context.hasMeshBluetooth() = Build.VERSION.SDK_INT >= 31 &&
-    meshPermissions().all { checkSelfPermission(it) == PackageManager.PERMISSION_GRANTED }
-
 private tailrec fun Context.meshActivity(): Activity? = when (this) {
     is Activity -> this
     is ContextWrapper -> baseContext.meshActivity()
@@ -208,13 +198,13 @@ private fun MeshSetup(state: MeshUiState, send: (MeshIntent) -> Unit) {
     if (Build.VERSION.SDK_INT >= 31) {
         val context = LocalContext.current
         val request = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) {
-            val allowed = context.hasMeshBluetooth()
+            val allowed = SessionPermissions.canUseMeshBluetooth(context)
             send(MeshIntent.Bluetooth(allowed, denied = !allowed))
         }
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Text(stringResource(R.string.mesh_bluetooth), modifier = Modifier.weight(1f))
             ZafiroSwitch(checked = state.bluetooth, onCheckedChange = { enabled ->
-                if (enabled && !context.hasMeshBluetooth()) request.launch(meshPermissions())
+                if (enabled && !SessionPermissions.canUseMeshBluetooth(context)) request.launch(SessionPermissions.meshRequest())
                 else send(MeshIntent.Bluetooth(enabled))
             })
         }
