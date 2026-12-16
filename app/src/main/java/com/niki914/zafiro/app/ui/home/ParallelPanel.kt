@@ -139,7 +139,7 @@ internal fun ParallelPanel(viewModel: ParallelPanelViewModel, onConversation: (S
                             for (entry in state.schedules) key(entry.id) { ScheduleCard(entry, send) }
                         }
                         else -> {
-                            Text(stringResource(if (state.activeCount >= 3) R.string.parallel_limit else R.string.parallel_hint),
+                            Text(stringResource(if (state.activeCount >= com.niki914.zafiro.app.parallel.TASK_CAPACITY) R.string.parallel_limit else R.string.parallel_hint),
                                 style = MaterialTheme.typography.bodySmall)
                             ZafiroOutlinedTextField(
                                 value = state.draft,
@@ -294,6 +294,7 @@ private fun ScheduleCard(entry: RecurringTask, send: (ParallelPanelIntent) -> Un
 private fun ParallelItem(task: ParallelTask, send: (ParallelPanelIntent) -> Unit) {
     val label = when (task.status) {
         "approval" -> R.string.parallel_approval
+        "queued" -> R.string.parallel_queued
         "stopping" -> R.string.parallel_stopping
         "done" -> R.string.parallel_done
         "cancelled" -> R.string.parallel_cancelled
@@ -308,7 +309,8 @@ private fun ParallelItem(task: ParallelTask, send: (ParallelPanelIntent) -> Unit
     }
     HorizontalDivider()
     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        Text(stringResource(label), style = MaterialTheme.typography.labelLarge, color = tint)
+        val caption = if (task.status == "queued") stringResource(label, task.priority) else stringResource(label)
+        Text(caption, style = MaterialTheme.typography.labelLarge, color = tint)
         Text(task.title, style = MaterialTheme.typography.titleSmall, maxLines = 3, overflow = TextOverflow.Ellipsis)
         if (task.result.isNotBlank()) {
             Text(task.result, style = MaterialTheme.typography.bodyMedium, maxLines = 6, overflow = TextOverflow.Ellipsis)

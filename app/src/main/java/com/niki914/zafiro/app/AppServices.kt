@@ -1,6 +1,8 @@
 package com.niki914.zafiro.app
 
 import android.app.Application
+import com.niki914.zafiro.app.parallel.ParallelTasks
+import com.niki914.zafiro.chat.agentic.buildin.impl.TaskPoolTools
 import android.content.ComponentName
 import com.niki914.xsettings.XSettings
 import com.niki914.zafiro.api.AgentControl
@@ -23,6 +25,7 @@ import com.niki914.zafiro.api.screen.Screens
 import com.niki914.zafiro.business.permission.PermissionManager
 import com.niki914.zafiro.business.permission.PermissionManagerImpl
 import com.niki914.zafiro.app.screen.AppScreens
+import com.niki914.zafiro.chat.agentic.buildin.impl.ChatReminders
 import com.niki914.zafiro.chat.agentic.buildin.impl.WatchTasks
 import com.niki914.zafiro.app.watch.WatchController
 import com.niki914.zafiro.app.parallel.RecurringTasks
@@ -62,7 +65,9 @@ object AppServices {
         )
         installService<PermissionManager>(permissionManager)
         installService<Screens>(AppScreens)
+        installService<TaskPoolTools>(ParallelTasks)
         installService<WatchTasks>(WatchController(application))
+        installService<ChatReminders>(ChatReminders(application.noBackupFilesDir.resolve("chat-reminders-v1.json")))
         RecurringTasks.install(application)
         installService<RecurringTaskTools>(RecurringTasks)
         installService<AppPatchService>(AppPatchServiceImpl(application))

@@ -48,6 +48,7 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -76,6 +77,7 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.ComposeView
 import androidx.compose.ui.platform.ViewCompositionStrategy
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.lerp
@@ -87,6 +89,7 @@ import com.niki914.uikit.base.BaseTheme
 import com.niki914.uikit.control.ZafiroLoadingIndicator
 import com.niki914.uikit.infra.shape.G2CardShape
 import com.niki914.zafiro.api.util.runCatchingCancellable
+import com.niki914.zafiro.app.R
 import com.niki914.zafiro.app.overlay.OverlayLifecycleOwner
 import com.niki914.zafiro.app.ui.model.ThemeController
 import com.niki914.zafiro.remoteview.floatingball.DockSide
@@ -99,7 +102,6 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
-// WHY: mini (100x220dp) and expanded windows never resize; Compose morphs internally to avoid SurfaceFlinger resize artifacts.
 internal data class OverlayBinding(
     val screenId: String = "",
     val frames: StateFlow<Bitmap?>,
@@ -107,6 +109,9 @@ internal data class OverlayBinding(
     val vdWidth: Int = 1080,
     val vdHeight: Int = 2400,
     val onClose: () -> Unit = {},
+    val onTerminate: () -> Unit = {},
+    val onNextWindow: () -> Unit = {},
+    val onPreviewPaused: (Boolean) -> Unit = {},
     val onNavKey: (Int) -> Unit = {},
     val onEnterAppPicker: () -> Unit = {},
     val onReturnFromAppPicker: () -> Boolean = { false },
@@ -143,6 +148,7 @@ internal object VirtualDisplayCard {
             true
         } else {
             activeBinding.value = binding
+            if (miniTouchLayout?.compactSide != null) binding.onPreviewPaused(true)
             isShowing || show(binding)
         }
     }
@@ -169,9 +175,12 @@ internal object VirtualDisplayCard {
                 WindowManager.LayoutParams.FLAG_WATCH_OUTSIDE_TOUCH,
             PixelFormat.TRANSLUCENT,
         ).apply {
-            gravity = Gravity.TOP or Gravity.START
+            gravity = Gravity.TOP or Gravity.LEFT
             x = (screenWidth - widthPx - (16 * density).toInt()).coerceAtLeast(0)
-            y = (240 * density).toInt()
+            val topMargin = (32 * density).toInt()
+            y = (240 * density).toInt().coerceAtMost(
+                (context.resources.displayMetrics.heightPixels - heightPx - topMargin).coerceAtLeast(topMargin),
+            )
             windowAnimations = 0
         }
 
@@ -183,8 +192,14 @@ internal object VirtualDisplayCard {
 
         var isMiniFocused by mutableStateOf(false)
         var lastTouchEpoch by mutableStateOf(0L)
+        lateinit var root: VirtualDisplayTouchLayout
+        val restorePreview: () -> Unit = {
+            root.restorePreview()
+            activeBinding.value?.onPreviewPaused(false)
+        }
         val requestExpand: () -> Unit = {
             isMiniFocused = false
+            restorePreview()
             showExpandedWindow(
                 context = context,
                 manager = manager,
@@ -192,8 +207,6 @@ internal object VirtualDisplayCard {
                 bindingFlow = activeBinding,
             )
         }
-
-        lateinit var root: VirtualDisplayTouchLayout
 
         val composeView = ComposeView(context).apply {
             setViewCompositionStrategy(ViewCompositionStrategy.DisposeOnDetachedFromWindow)
@@ -215,8 +228,24 @@ internal object VirtualDisplayCard {
                 ) {
                     val currentBinding by activeBinding.collectAsState()
                     val current = currentBinding
-                    if (current != null) {
-                        MiniPreviewCard(
+                    if (current != null) key(current.screenId) {
+                        val side = root.compactSide
+                        val hide = {
+                            hideOnMain()
+                            current.onClose()
+                        }
+                        if (side != null) {
+                            CompactWindowHandle(
+                                side = side,
+                                onRestore = {
+                                    restorePreview()
+                                    isMiniFocused = true
+                                    lastTouchEpoch = SystemClock.uptimeMillis()
+                                },
+                                onHide = hide,
+                                onNextWindow = current.onNextWindow,
+                            )
+                        } else MiniPreviewCard(
                             frames = current.frames,
                             stage = current.stage,
                             isFocused = isMiniFocused,
@@ -227,10 +256,14 @@ internal object VirtualDisplayCard {
                             },
                             onFocusTimeout = { isMiniFocused = false },
                             onRequestExpand = requestExpand,
-                            onClose = {
-                                hideOnMain()
-                                current.onClose()
+                            onMinimize = {
+                                isMiniFocused = false
+                                root.compact()
+                                current.onPreviewPaused(true)
                             },
+                            onClose = hide,
+                            onTerminate = current.onTerminate,
+                            onNextWindow = current.onNextWindow,
                         )
                     }
                 }
@@ -289,12 +322,12 @@ internal object VirtualDisplayCard {
 
         val miniX = miniLayout.ballX
         val miniY = miniLayout.ballY
-        // WHY: newly attached mini window may not be measured yet; fall back to LayoutParams size so morph origin is non-zero.
-        val miniW = miniLayout.width.takeIf { it > 0 } ?: miniLayout.layoutParams?.width ?: 0
-        val miniH = miniLayout.height.takeIf { it > 0 } ?: miniLayout.layoutParams?.height ?: 0
+        // Layout can still report the handle dimensions until the frame following restore.
+        val miniW = miniLayout.layoutParams.width
+        val miniH = miniLayout.layoutParams.height
         val dockSide = miniLayout.getDockSide()
 
-        val targetWidthDp = 290.dp
+        val targetWidthDp = minOf(290.dp, (screenWidth / density).dp)
         val targetWidthPx = (targetWidthDp.value * density).toInt()
 
         val vdWidth = initialBinding.vdWidth
@@ -305,7 +338,8 @@ internal object VirtualDisplayCard {
             else -> vdHeight.toFloat() / vdWidth.toFloat()
         }
 
-        val targetHeightDp = ((targetWidthDp * aspect) + 64.dp).coerceIn(360.dp, (screenHeight / density).dp - 64.dp)
+        val targetHeightDp = ((targetWidthDp * aspect) + 72.dp).coerceAtLeast(360.dp)
+            .coerceAtMost(((screenHeight / density).dp - 64.dp).coerceAtLeast(1.dp))
         val targetHeightPx = (targetHeightDp.value * density).toInt()
 
         val initialTargetX = if (dockSide.isRight) {
@@ -326,7 +360,7 @@ internal object VirtualDisplayCard {
                 WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS,
             PixelFormat.TRANSLUCENT,
         ).apply {
-            gravity = Gravity.TOP or Gravity.START
+            gravity = Gravity.TOP or Gravity.LEFT
             x = initialTargetX
             y = initialTargetY
             windowAnimations = 0
@@ -352,7 +386,7 @@ internal object VirtualDisplayCard {
                 ) {
                     val currentBinding by bindingFlow.collectAsState()
                     val b = currentBinding
-                    if (b != null) {
+                    if (b != null) key(b.screenId) {
                         DisposableEffect(b.screenId) {
                             b.onQualityChanged(true)
                             onDispose {
@@ -383,6 +417,8 @@ internal object VirtualDisplayCard {
                                 }
                                 val finalMiniY = expandedLp.y + (targetHeightPx - miniH) / 2
                                 miniLayout.syncPosition(finalMiniX, finalMiniY)
+                                miniLayout.compact()
+                                b.onPreviewPaused(true)
                                 miniLayout.makeVisibleAndNotifyDrawn {
                                     removeExpandedWindow()
                                 }
@@ -391,6 +427,8 @@ internal object VirtualDisplayCard {
                                 hideOnMain()
                                 b.onClose()
                             },
+                            onNextWindow = b.onNextWindow,
+                            onTerminate = b.onTerminate,
                             onNavKey = { keyCode -> b.onNavKey(keyCode) },
                             onEnterAppPicker = { b.onEnterAppPicker() },
                             onReturnFromAppPicker = { b.onReturnFromAppPicker() },
@@ -446,6 +484,7 @@ internal object VirtualDisplayCard {
         windowManager = null
         lifecycleOwner = null
         onRequestExpandMini = null
+        activeBinding.value = null
         isShowing = false
         owner?.onPause()
         owner?.onStop()
@@ -522,15 +561,19 @@ private fun MiniPreviewCard(
     onToggleFocus: () -> Unit,
     onFocusTimeout: () -> Unit,
     onRequestExpand: () -> Unit,
+    onMinimize: () -> Unit,
     onClose: () -> Unit,
+    onTerminate: () -> Unit,
+    onNextWindow: () -> Unit,
 ) {
     val frame by frames.collectAsState()
     val currentStage by stage.collectAsState()
     val colors = MaterialTheme.colorScheme
     val cardShape = G2CardShape(8.dp)
 
-    LaunchedEffect(isFocused, touchEpoch) {
-        if (isFocused) {
+    var choosingClose by remember(isFocused) { mutableStateOf(false) }
+    LaunchedEffect(isFocused, touchEpoch, choosingClose) {
+        if (isFocused && !choosingClose) {
             delay(3500L)
             onFocusTimeout()
         }
@@ -544,6 +587,7 @@ private fun MiniPreviewCard(
             .clickable(
                 interactionSource = remember { MutableInteractionSource() },
                 indication = null,
+                onClickLabel = if (isFocused) null else stringResource(R.string.window_preview_controls),
                 onClick = onToggleFocus,
             ),
         contentAlignment = Alignment.Center,
@@ -578,7 +622,9 @@ private fun MiniPreviewCard(
             }
         }
 
-        if (isFocused) {
+        if (choosingClose) {
+            WindowCloseOptions(onClose, onTerminate) { choosingClose = false }
+        } else if (isFocused) {
             Box(
                 modifier = Modifier
                     .fillMaxSize()
@@ -588,23 +634,31 @@ private fun MiniPreviewCard(
                 Column(
                     modifier = Modifier
                         .fillMaxSize()
-                        .padding(vertical = 20.dp),
+                        .padding(vertical = 8.dp),
                     verticalArrangement = Arrangement.SpaceEvenly,
                     horizontalAlignment = Alignment.CenterHorizontally,
                 ) {
                     CircleActionButton(
                         icon = Icons.Default.Fullscreen,
-                        contentDescription = "Fullscreen",
-                        size = 38.dp,
+                        contentDescription = stringResource(R.string.window_preview_expand),
+                        size = 48.dp,
                         iconSize = 20.dp,
                         onClick = onRequestExpand,
                     )
+                    WindowSwitcher(onNextWindow)
+                    CircleActionButton(
+                        icon = IconNavMinimize,
+                        contentDescription = stringResource(R.string.window_preview_compact),
+                        size = 48.dp,
+                        iconSize = 22.dp,
+                        onClick = onMinimize,
+                    )
                     CircleActionButton(
                         icon = Icons.Default.Close,
-                        contentDescription = "Close",
-                        size = 38.dp,
+                        contentDescription = stringResource(R.string.window_preview_options),
+                        size = 48.dp,
                         iconSize = 20.dp,
-                        onClick = onClose,
+                        onClick = { choosingClose = true },
                     )
                 }
             }
@@ -634,6 +688,8 @@ private fun ExpandedCardOverlay(
     onRequestCollapse: () -> Unit,
     onCollapseFinished: () -> Unit,
     onClose: () -> Unit,
+    onNextWindow: () -> Unit,
+    onTerminate: () -> Unit,
     onNavKey: (Int) -> Unit,
     onEnterAppPicker: () -> Unit,
     onReturnFromAppPicker: () -> Boolean,
@@ -652,6 +708,7 @@ private fun ExpandedCardOverlay(
 
     val animProgress = remember { Animatable(0f) }
     var isClosing by remember { mutableStateOf(false) }
+    var choosingClose by remember { mutableStateOf(false) }
     var frozenFrameForCollapse by remember { mutableStateOf<Bitmap?>(null) }
     val firstFrameReported = remember { booleanArrayOf(false) }
 
@@ -701,7 +758,7 @@ private fun ExpandedCardOverlay(
     }
 
     val topBarHeight = lerp(0.dp, 24.dp, p)
-    val bottomBarHeight = lerp(0.dp, 40.dp, p)
+    val bottomBarHeight = lerp(0.dp, 48.dp, p)
     val barContentAlpha = ((p - 0.35f) / 0.65f).coerceIn(0f, 1f)
 
     LaunchedEffect(p) {
@@ -736,7 +793,7 @@ private fun ExpandedCardOverlay(
                         .background(Color.Black.copy(alpha = 0.52f * p))
                         .pointerInput(Unit) {
                             detectDragGestures { change, dragAmount ->
-                                if (p >= 0.99f) {
+                                if (animProgress.value >= 0.99f && !isClosing) {
                                     change.consume()
                                     onDrag(dragAmount.x, dragAmount.y)
                                 }
@@ -756,7 +813,7 @@ private fun ExpandedCardOverlay(
 
                 val morphBitmap = remember(morphSource) { morphSource?.asImageBitmap() }
                 val isRunningWithFrame = currentStage is VirtualDisplayStage.Running && morphBitmap != null
-                val touchInjectModifier = if (isRunningWithFrame) {
+                val touchInjectModifier = if (isRunningWithFrame && !choosingClose) {
                     Modifier.pointerInteropFilter { motionEvent ->
                         if (p >= 0.99f && !isClosing && viewWidthPx > 0 && viewHeightPx > 0) {
                             val clonedEvent = MotionEvent.obtain(motionEvent)
@@ -874,14 +931,14 @@ private fun ExpandedCardOverlay(
                         Row(
                             modifier = Modifier
                                 .fillMaxSize()
-                                .padding(horizontal = 16.dp)
+                                .padding(horizontal = 4.dp)
                                 .alpha(barContentAlpha),
                             horizontalArrangement = Arrangement.SpaceEvenly,
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
                             NavKeyButton(
                                 icon = Icons.AutoMirrored.Filled.ArrowBack,
-                                contentDescription = "Back",
+                                contentDescription = stringResource(R.string.window_preview_back),
                                 onClick = {
                                     if (p >= 0.9f && !isClosing) {
                                         if (currentStage is VirtualDisplayStage.AppPicker) {
@@ -896,28 +953,34 @@ private fun ExpandedCardOverlay(
                             )
                             NavKeyButton(
                                 icon = IconNavHome,
-                                contentDescription = "Home",
+                                contentDescription = stringResource(R.string.window_preview_home),
                                 onClick = {
                                     if (p >= 0.9f && !isClosing) {
                                         onEnterAppPicker()
                                     }
                                 },
                             )
+                            WindowSwitcher {
+                                if (p >= 0.99f && !isClosing) onNextWindow()
+                            }
                             NavKeyButton(
                                 icon = IconNavMinimize,
-                                contentDescription = "Collapse",
+                                contentDescription = stringResource(R.string.window_preview_compact),
                                 onClick = { if (p >= 0.9f && !isClosing) startCollapse() },
                             )
                             NavKeyButton(
                                 icon = Icons.Default.Close,
-                                contentDescription = "Close",
-                                onClick = { if (p >= 0.9f && !isClosing) onClose() },
+                                contentDescription = stringResource(R.string.window_preview_options),
+                                onClick = { if (p >= 0.9f && !isClosing) choosingClose = true },
                             )
                         }
                     }
                 }
             }
 
+            if (choosingClose) {
+                WindowCloseOptions(onClose, onTerminate) { choosingClose = false }
+            }
             Box(
                 modifier = Modifier
                     .fillMaxSize()
@@ -1017,7 +1080,7 @@ private fun NavKeyButton(
 ) {
     Box(
         modifier = Modifier
-            .size(36.dp)
+            .size(48.dp)
             .clip(CircleShape)
             .clickable(
                 interactionSource = remember { MutableInteractionSource() },

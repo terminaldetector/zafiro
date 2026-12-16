@@ -1,6 +1,7 @@
 package com.niki914.zafiro.chat.agentic.buildin
 
 import com.niki914.zafiro.chat.agentic.buildin.impl.AppPatchBuiltin
+import com.niki914.zafiro.chat.agentic.buildin.impl.ChatReminderBuiltin
 import com.niki914.zafiro.chat.agentic.buildin.impl.CodeModeBuiltin
 import com.niki914.zafiro.chat.agentic.buildin.impl.EditFileBuiltin
 import com.niki914.zafiro.chat.agentic.buildin.impl.ExecutePythonBuiltin
@@ -13,6 +14,7 @@ import com.niki914.zafiro.chat.agentic.buildin.impl.PyMetaToolsBuiltin
 import com.niki914.zafiro.chat.agentic.buildin.impl.RecurringTaskBuiltin
 import com.niki914.zafiro.chat.agentic.buildin.impl.ScreenOperationBuiltin
 import com.niki914.zafiro.chat.agentic.buildin.impl.ScreensBuiltin
+import com.niki914.zafiro.chat.agentic.buildin.impl.TaskPoolBuiltin
 import com.niki914.zafiro.chat.agentic.buildin.impl.WatchBuiltin
 import com.niki914.zafiro.chat.agentic.buildin.impl.ScreenshotBuiltin
 import com.niki914.zafiro.chat.agentic.buildin.impl.ShellBuiltin
@@ -42,8 +44,10 @@ class BuiltinToolRegistry(
                 EditFileBuiltin(),
                 PyMetaToolsBuiltin(),
                 MemoryBuiltin(),
+                ChatReminderBuiltin(),
                 NotifyBuiltin(),
                 WatchBuiltin(),
+                TaskPoolBuiltin(),
                 RecurringTaskBuiltin(),
                 LoadSkillBuiltin(),
                 AppPatchBuiltin(),

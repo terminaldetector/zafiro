@@ -212,13 +212,16 @@ class LiveVoiceService : Service() {
             }
         }
         val english = state.value.english
-        val dialogue = ParallelDialogue(agent, english)
         fun startParallel(route: TaskRoute.Parallel): Boolean {
             val accepted = ParallelTasks.start(agent, route)
             if (accepted) {
                 state.update { it.copy(dialogue = route.requests.joinToString(" · "), error = null) }
             } else state.update { it.copy(error = R.string.voice_parallel_failed) }
             return accepted
+        }
+        val dialogue = ParallelDialogue(agent, english) { original, priority ->
+            !stopping && turns.matches(manager.main) &&
+                startParallel(TaskRoute.Parallel(listOf(original), priority))
         }
         fun queue(text: String): Boolean {
             if (!turns.append(text)) {
@@ -382,7 +385,7 @@ class LiveVoiceService : Service() {
                 }
                 "останови последнюю параллельную задачу", "stop the last parallel task" -> {
                     ParallelTasks.state.value.lastOrNull {
-                        it.owner === agent && it.status in setOf("running", "approval")
+                        it.owner === agent && it.status in setOf("queued", "running", "approval")
                     }?.let { ParallelTasks.stop(it.id) }
                 }
                 "сколько задач", "сколько активных задач", "how many tasks", "how many active tasks" -> {

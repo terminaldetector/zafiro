@@ -1,0 +1,11 @@
+<resources>
+    <string name="window_preview_expand">展開視窗</string>
+    <string name="window_preview_compact">收合到螢幕邊緣</string>
+    <string name="window_preview_restore">還原視窗預覽</string>
+    <string name="window_preview_options">隱藏預覽或關閉視窗</string>
+    <string name="window_preview_hide">隱藏預覽</string>
+    <string name="window_preview_terminate">關閉視窗</string>
+    <string name="window_preview_controls">顯示視窗控制項</string>
+    <string name="window_preview_back">返回</string>
+    <string name="window_preview_home">應用程式列表</string>
+</resources>

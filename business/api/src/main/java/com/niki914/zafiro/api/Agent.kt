@@ -35,6 +35,7 @@ interface Agent : AgentControl {
     fun release()
 
     // WHY: empty configId clears the session override and falls back to the global active config.
+    val canCoordinate: Boolean get() = false
     val boundConfigId: String get() = ""
     fun bindConfig(configId: String)
 

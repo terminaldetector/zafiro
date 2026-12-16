@@ -9,7 +9,7 @@ internal sealed interface TaskRoute {
     data object Main : TaskRoute
     data object Dialogue : TaskRoute
     data class Deferred(val text: String) : TaskRoute
-    data class Parallel(val requests: List<String>) : TaskRoute
+    data class Parallel(val requests: List<String>, val priority: Int = 5) : TaskRoute
 }
 
 internal object TaskRouting {
@@ -28,17 +28,6 @@ internal object TaskRouting {
         RegexOption.IGNORE_CASE,
     )
     fun requestsPhone(text: String) = directScreen.containsMatchIn(request(text)) && !ScreenPolicy.requiresWindow(text)
-    private val imperative = Regex(
-        """^(?:открой|открыть|запусти|запустить|включи|включить|выключи|переключи|перейди|покажи|поставь|""" +
-            """проверь|проверить|посмотри|найди|найти|поищи|узнай|отследи|следи|сравни|собери|создай|""" +
-            """напомни|добавь|скачай|загрузи|посчитай|составь|подготовь|закажи|воспроизведи|""" +
-            """open|launch|start|play|check|find|look up|search|switch|show|compare|track|schedule|calculate|prepare|download)\s+\S""",
-        RegexOption.IGNORE_CASE,
-    )
-    private val standalone = Regex(
-        """^(?:(?:открой|запусти|включи)(?: приложение)?|(?:open|launch|start)(?: the app)?) +[\p{L}\p{N}][\p{L}\p{N} ._-]{0,64}$""",
-        RegexOption.IGNORE_CASE,
-    )
     private val boundary = Regex(
         """(?:\s*[,;.!]\s*|\s+(?:и|а также|а ещё|а еще|параллельно|and also|and)\s+)(?=\S)""",
         RegexOption.IGNORE_CASE,
@@ -62,7 +51,7 @@ internal object TaskRouting {
         return if (brand.matches(task)) "Открой приложение ВкусВилл" else text.trim()
     }
 
-    // Split only independent launches or an exact pause plus an independent request.
+    // Only optimize the local media key paired with an explicit app launch. Leave planning to the model.
     // Keep multi-step procedures, conditions, questions and dictation intact.
     private fun independent(text: String): List<String>? {
         if (text.length > 512 || dependent.containsMatchIn(text)) return null
@@ -70,9 +59,8 @@ internal object TaskRouting {
             val first = request(text.substring(0, separator.range.first))
             val second = request(text.substring(separator.range.last + 1))
             if (first.isBlank() || second.isBlank()) continue
-            val separate = (pause.matches(first) && imperative.containsMatchIn(second)) ||
-                (pause.matches(second) && imperative.containsMatchIn(first)) ||
-                (standalone.matches(first) && standalone.matches(second))
+            val separate = (pause.matches(first) && directScreen.containsMatchIn(second)) ||
+                (pause.matches(second) && directScreen.containsMatchIn(first))
             if (separate) {
                 // A window constraint at either end governs both launches.
                 if (ScreenPolicy.requiresWindow(text) && (requestsPhone(first) || requestsPhone(second))) return null
@@ -91,7 +79,7 @@ internal object TaskRouting {
         if (explicit != null || pauseMusic(command)) return TaskRoute.Parallel(listOf(normalize(command)))
         if (!busy) return TaskRoute.Main
         val task = request(command)
-        if (!task.endsWith('?') && imperative.containsMatchIn(task)) {
+        if (!task.endsWith('?') && directScreen.containsMatchIn(task)) {
             return TaskRoute.Parallel(listOf(normalize(command)))
         }
         return TaskRoute.Dialogue

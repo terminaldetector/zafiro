@@ -1,0 +1,11 @@
+<resources>
+    <string name="window_preview_expand">Развернуть окно</string>
+    <string name="window_preview_compact">Свернуть к краю экрана</string>
+    <string name="window_preview_restore">Вернуть предпросмотр</string>
+    <string name="window_preview_options">Скрыть предпросмотр или закрыть окно</string>
+    <string name="window_preview_hide">Скрыть превью</string>
+    <string name="window_preview_terminate">Закрыть окно</string>
+    <string name="window_preview_controls">Показать управление окном</string>
+    <string name="window_preview_back">Назад</string>
+    <string name="window_preview_home">Список приложений</string>
+</resources>

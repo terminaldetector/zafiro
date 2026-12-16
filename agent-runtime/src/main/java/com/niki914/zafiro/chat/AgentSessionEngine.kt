@@ -19,7 +19,11 @@ import com.niki914.zafiro.chat.agentic.IngestedImage
 import com.niki914.zafiro.chat.agentic.PromptComposer
 import com.niki914.zafiro.chat.agentic.PromptComposerInput
 import com.niki914.zafiro.chat.agentic.ToolManager
+import com.niki914.zafiro.chat.agentic.buildin.impl.ChatReminders
+import com.niki914.zafiro.chat.agentic.buildin.impl.TaskPoolTools
 import com.niki914.zafiro.chat.agentic.buildin.impl.CodeModeBuiltin
+import com.niki914.zafiro.chat.agentic.buildin.impl.reminderContext
+import com.niki914.zafiro.service.findService
 import com.niki914.zafiro.chat.agentic.shell.TerminalSessionPool
 import com.niki914.zafiro.settings.RuntimeEnvironment
 import com.niki914.zafiro.settings.model.DEFAULT_CONTEXT_WINDOW_TOKENS
@@ -354,7 +358,23 @@ class AgentSessionEngine {
                         "mcp=${state.snapshot.tools.mcpServers.size}"
             )
 
-            val notifications = TerminalSessionPool.drainPendingNotifications()
+            val notifications = TerminalSessionPool.drainPendingNotifications().toMutableList()
+            val owner = conversationIdProvider?.invoke()
+            val agent = agentControlProvider?.invoke() as? com.niki914.zafiro.api.Agent
+            if (agent?.canCoordinate == true && state.snapshot.tools.builtinTools.any { it.name == "task_pool" }) {
+                findService<TaskPoolTools>()?.report(agent)?.let { notifications.add(it) }
+            }
+            if (!owner.isNullOrBlank() && state.snapshot.tools.builtinTools.any { it.name == "chat_reminder" }) {
+                val due = findService<ChatReminders>()?.takeDue(owner).orEmpty()
+                if (due.isNotEmpty()) {
+                    // WHY: Render directly in this chat even if the model is unavailable or ignores the note.
+                    val notice = due.joinToString("\n", postfix = "\n\n") { note ->
+                        "🔔 " + note.text.replace(Regex("\\s+"), " ").replace(Regex("([\\\\`*_{}\\[\\]()<>!])")) { "\\" + it.value }
+                    }
+                    send(LlmStreamEvent.TextDelta(notice, notice, isSegmentStart = true))
+                    notifications.add(reminderContext(due))
+                }
+            }
             val mcpNotice = prefixComposer.mcpNotice(state.okia)
             val codemodeNotice = prefixComposer.codemodeNamespaceNotice(
                 codeModeEnabled = toolSynchronizer.isCodeModeEnabled(state.snapshot.tools),

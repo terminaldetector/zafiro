@@ -1,6 +1,6 @@
 ---
 name: skill-creator
-description: Create new skills, modify and improve existing skills, and measure skill performance. Use whenever the user wants to create a skill from scratch, turn a workflow or repeated task into a skill, edit or optimize an existing skill, test a skill with realistic prompts, or tune a skill's description so it triggers reliably — even if they don't say the word "skill".
+description: Choose and build reusable modules for Zephyr, including workflow skills, custom Python tools, and personal MCP tools. Load when a user asks to add a reusable capability or authorizes extending a repeated workflow. Create new skills, modify and improve existing skills, and measure skill performance. Use whenever the user wants to create a skill from scratch, turn a workflow or repeated task into a skill, edit or optimize an existing skill, test a skill with realistic prompts, or tune a skill's description so it triggers reliably — even if they don't say the word "skill".
 ---
 
 # Skill Creator
@@ -18,6 +18,16 @@ At a high level, the process of creating a skill goes like this:
 - Expand the test set and try again at larger scale
 
 Your job when using this skill is to figure out where the user is in this process and then jump in and help them progress through these stages. Maybe they're like "I want to make a skill for X" — help narrow down what they mean, write a draft, write the test cases, figure out how they want to evaluate, run the prompts, and repeat. Maybe they already have a draft — then go straight to the eval/iterate part of the loop. And if they say "I don't need to run a bunch of evaluations, just vibe with me", do that instead.
+
+## Choose a module
+
+Reuse an available tool or skill when it already fits. A reusable module should serve a concrete user-authorized task with clear inputs, outputs, and permissions. Use the smallest extension that fits:
+
+- **Skill** for repeatable instructions over existing tools. Start with prose in a new `SKILL.md` and use sample prompts to check when it loads and how it behaves. Bundled scripts should stay inert until separately reviewed and intentionally invoked.
+- **Custom Python tool** for a narrow function used inside the agent. Inspect names with `py_meta_tools` action `list` and an existing source with `read`. Show the proposed source, its expected inputs and outputs, and any file or network access before running or registering new code. Both `write` and `test` can execute Python, even when the tool is saved disabled. After the user approves the exact source, validate with harmless sample inputs and register under an unused name. Review revised source again before running it.
+- **Personal MCP tool** when a local MCP client needs the capability or when the user wants a pending code review in Zephyr. Call `py_meta_tools` with action `propose_mcp`, an unused `name`, and the Python `code`. Source defines `main` with `str`, `int`, `float`, or `bool` parameter annotations, and a docstring describing its behavior. The draft is saved disabled without running it. Review it under **MCP Service → Personal local MCP**. Only the user can approve it there, which runs the signature check. Starting the personal server makes approved tools available to authenticated local MCP clients. Use **Refresh tools** if the page was already open. Leave the draft pending when approval has not happened.
+
+For generated modules, favor pure transformations and user-provided inputs. Keep credentials in the existing settings, reuse current permission and approval flows, and avoid capability or permission changes as part of authoring. Report the saved module identifier and location, whether it is a draft or active, and the verification actually performed.
 
 ## Where skills live here
 

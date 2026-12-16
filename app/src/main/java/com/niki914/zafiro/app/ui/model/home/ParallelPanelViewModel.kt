@@ -4,6 +4,7 @@ import androidx.lifecycle.viewModelScope
 import com.niki914.uikit.base.ComposeMVIViewModel
 import com.niki914.zafiro.api.AgentManager
 import com.niki914.zafiro.app.parallel.ParallelTask
+import com.niki914.zafiro.app.parallel.TASK_CAPACITY
 import com.niki914.zafiro.app.parallel.ParallelTasks
 import com.niki914.zafiro.app.parallel.RecurringTask
 import com.niki914.zafiro.app.parallel.RecurringTasks
@@ -11,7 +12,7 @@ import com.niki914.zafiro.service.requireService
 import kotlinx.coroutines.launch
 
 internal val ParallelTask.active: Boolean
-    get() = status == "running" || status == "approval" || status == "stopping"
+    get() = status == "queued" || status == "running" || status == "approval" || status == "stopping"
 
 internal val recurrencePeriods = listOf(15, 30, 60, 180, 360, 720, 1440)
 
@@ -40,7 +41,7 @@ internal data class ParallelPanelState(
     val editing get() = regular && (creating || schedules.isEmpty())
     val canAdd get() = request.trim().length in 1..2000 && schedules.size < 12
     val reviewed get() = schedules.firstOrNull { it.id == decision?.id }
-    val canStart get() = draft.isNotBlank() && activeCount < 3
+    val canStart get() = draft.isNotBlank() && activeCount < TASK_CAPACITY
 }
 
 internal sealed interface ParallelPanelIntent {
@@ -88,7 +89,8 @@ internal class ParallelPanelViewModel :
             ParallelTasks.state.collect { items ->
                 // Put actionable approvals first, then live jobs, then most recent results.
                 val ordered = items.filter { it.status == "approval" } +
-                    items.filter { it.active && it.status != "approval" } +
+                    items.filter { it.active && it.status != "approval" && it.status != "queued" } +
+                    items.filter { it.status == "queued" }.sortedByDescending { it.priority } +
                     items.filterNot { it.active }.asReversed()
                 updateState { copy(tasks = ordered) }
             }

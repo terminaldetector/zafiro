@@ -1,0 +1,11 @@
+<resources>
+    <string name="window_preview_expand">Ampliar ventana</string>
+    <string name="window_preview_compact">Minimizar al borde de la pantalla</string>
+    <string name="window_preview_restore">Restaurar vista previa</string>
+    <string name="window_preview_options">Ocultar vista previa o cerrar ventana</string>
+    <string name="window_preview_hide">Ocultar vista previa</string>
+    <string name="window_preview_terminate">Cerrar ventana</string>
+    <string name="window_preview_controls">Mostrar controles de la ventana</string>
+    <string name="window_preview_back">Atrás</string>
+    <string name="window_preview_home">Lista de aplicaciones</string>
+</resources>

@@ -1,8 +1,8 @@
 <resources>
     <string name="parallel_count">任务 · 运行 %1$d · 定期 %2$d</string>
     <string name="parallel_review_count">任务 · 建议 %1$d · 待确认 %2$d</string>
-    <string name="parallel_hint">每个任务都在独立对话中执行。关闭此面板后任务仍会继续。</string>
-    <string name="parallel_limit">已有 3 个任务在运行。请等待一个任务结束或停止其中一个。</string>
+    <string name="parallel_hint">智能体根据上下文安排优先级。最多同时运行三个任务，另有 12 个可排队。</string>
+    <string name="parallel_limit">队列已满，请等待完成或停止一个任务。</string>
     <string name="parallel_prompt">输入独立任务</string>
     <string name="parallel_error">无法启动任务。请检查模型设置或稍后重试。</string>
     <string name="parallel_close">关闭</string>
@@ -53,4 +53,5 @@
     <string name="music_denied">Android 拒绝了暂停请求。</string>
     <string name="parallel_received">已接收，进度见任务列表。</string>
     <string name="parallel_wait">暂时无法发送。请稍后重试。</string>
+    <string name="parallel_queued">排队中 · 优先级 %1$d / 9</string>
 </resources>

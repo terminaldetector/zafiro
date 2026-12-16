@@ -1,0 +1,11 @@
+<resources>
+    <string name="window_preview_expand">ウィンドウを拡大</string>
+    <string name="window_preview_compact">画面の端に最小化</string>
+    <string name="window_preview_restore">プレビューを復元</string>
+    <string name="window_preview_options">プレビューを隠すかウィンドウを閉じる</string>
+    <string name="window_preview_hide">プレビューを隠す</string>
+    <string name="window_preview_terminate">ウィンドウを閉じる</string>
+    <string name="window_preview_controls">ウィンドウの操作を表示</string>
+    <string name="window_preview_back">戻る</string>
+    <string name="window_preview_home">アプリ一覧</string>
+</resources>

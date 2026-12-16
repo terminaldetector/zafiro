@@ -1,3 +1,4 @@
+// 保护：重复的工具名或不合法的参数定义会导致服务端拒绝工具列表。
 package com.niki914.zafiro.chat
 
 import com.niki914.zafiro.chat.agentic.buildin.BuiltinToolRegistry
@@ -16,6 +17,7 @@ class BuiltinToolTest {
         assertEquals(
             listOf(
                 "app_patch",
+                "chat_reminder",
                 "codemode",
                 "edit",
                 "execute_python",
@@ -31,6 +33,7 @@ class BuiltinToolTest {
                 "screenshot",
                 "shell",
                 "ssh",
+                "task_pool",
                 "view_image",
                 "watch",
                 "write",

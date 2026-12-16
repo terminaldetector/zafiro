@@ -1,8 +1,8 @@
 <resources>
     <string name="parallel_count">Задачи · Сейчас %1$d · Повторы %2$d</string>
     <string name="parallel_review_count">Задачи · Предложено %1$d · Ждут %2$d</string>
-    <string name="parallel_hint">У каждой задачи свой чат. Можно закрыть панель и продолжить разговор.</string>
-    <string name="parallel_limit">Уже запущены три задачи. Дождитесь завершения одной из них или остановите её.</string>
+    <string name="parallel_hint">Агент выбирает порядок работы по контексту. Одновременно выполняются до трёх задач, ещё 12 могут ждать.</string>
+    <string name="parallel_limit">Очередь заполнена. Дождитесь результата или остановите одну из задач.</string>
     <string name="parallel_prompt">Что сделать параллельно?</string>
     <string name="parallel_error">Не удалось запустить задачу. Проверьте настройки модели и повторите попытку.</string>
     <string name="parallel_close">Закрыть</string>
@@ -53,4 +53,5 @@
     <string name="music_denied">Android отклонил команду паузы.</string>
     <string name="parallel_received">Принято. Ход выполнения виден в задачах.</string>
     <string name="parallel_wait">Пока не удалось отправить. Повторите чуть позже.</string>
+    <string name="parallel_queued">В очереди · Приоритет %1$d из 9</string>
 </resources>

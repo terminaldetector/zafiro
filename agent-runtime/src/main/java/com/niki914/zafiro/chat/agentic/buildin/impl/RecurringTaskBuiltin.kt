@@ -3,7 +3,6 @@ package com.niki914.zafiro.chat.agentic.buildin.impl
 import com.niki914.zafiro.chat.agentic.buildin.BuiltinToolRequest
 import com.niki914.zafiro.chat.agentic.buildin.TextResultBuiltinTool
 import com.niki914.zafiro.chat.agentic.buildin.TextToolResult
-import com.niki914.zafiro.chat.agentic.currentAgentConversationId
 import com.niki914.zafiro.service.findService
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
@@ -34,7 +33,7 @@ class RecurringTaskBuiltin : TextResultBuiltinTool() {
     """.trimIndent()
 
     override suspend fun invokeText(request: BuiltinToolRequest): TextToolResult {
-        val owner = currentAgentConversationId()?.takeIf(String::isNotBlank)
+        val owner = coordinatingChat()?.takeIf(String::isNotBlank)
             ?: return TextToolResult.failure("NO_CHAT", "An active chat is required.")
         val args = parseScreenObject(request.argumentsJson)
             ?: return invalid("Expected a JSON object.")

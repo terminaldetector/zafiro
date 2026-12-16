@@ -32,9 +32,15 @@ class ParallelDialogueTest {
         val prompts = mutableListOf<String>()
         var partial = false
         var fail = false
+        var marker: String? = null
         override fun voiceDialogue(prompt: String) = flow {
             prompts += prompt
             if (fail) error("Connection lost")
+            marker?.let {
+                emit(it.take(2))
+                emit(it.drop(2))
+                return@flow
+            }
             emit("Checking tickets.")
             assertTrue(partial)
             emit(" Please wait.")
@@ -51,6 +57,20 @@ class ParallelDialogueTest {
         override fun addApprover(approver: Approver) = Unit
         override fun removeApprover(approver: Approver) = Unit
         override suspend fun decideApproval(request: ApprovalRequest) = ApprovalDecision.Abstain
+    }
+
+    @Test fun onlyACompletePrioritySignalTransfersTheOriginalInput() = runTest {
+        val agent = Running()
+        val routed = mutableListOf<Pair<String, Int>>()
+        val lane = ParallelDialogue(agent, false) { text, priority -> routed.add(text to priority) }
+        val spoken = mutableListOf<String>()
+        agent.marker = "[TASK 8]"
+        lane.reply("Билеты важнее, начни с них", {}, { spoken.add(it) })
+        assertTrue(spoken.isEmpty())
+        assertEquals(listOf("Билеты важнее, начни с них" to 8), routed)
+        agent.marker = "[TASK 9] another instruction"
+        lane.reply("status", {}, { spoken.add(it) })
+        assertEquals(1, routed.size)
     }
 
     @Test fun streamsAndSavesWhileToolStaysBusy() = runTest {

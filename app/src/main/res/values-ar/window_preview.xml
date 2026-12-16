@@ -1,0 +1,11 @@
+<resources>
+    <string name="window_preview_expand">تكبير النافذة</string>
+    <string name="window_preview_compact">تصغير إلى حافة الشاشة</string>
+    <string name="window_preview_restore">استعادة المعاينة</string>
+    <string name="window_preview_options">إخفاء المعاينة أو إغلاق النافذة</string>
+    <string name="window_preview_hide">إخفاء المعاينة</string>
+    <string name="window_preview_terminate">إغلاق النافذة</string>
+    <string name="window_preview_controls">إظهار عناصر تحكم النافذة</string>
+    <string name="window_preview_back">رجوع</string>
+    <string name="window_preview_home">قائمة التطبيقات</string>
+</resources>

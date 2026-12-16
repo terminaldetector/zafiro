@@ -51,6 +51,13 @@ internal class WindowBrowser(context: Context, display: Display) {
         web.loadUrl(url)
     }
 
+    // A static page has no reason to submit a new frame after the preview was paused.
+    fun requestPreviewFrame() {
+        Handler(Looper.getMainLooper()).post {
+            if (!closed && dialog.isShowing) web.invalidate()
+        }
+    }
+
     // Accessibility screenshots are not available for every private display. PixelCopy is restricted
     // to this WebView's own window and cannot read another app's content.
     suspend fun frame(id: ScreenId): ImageFrame {

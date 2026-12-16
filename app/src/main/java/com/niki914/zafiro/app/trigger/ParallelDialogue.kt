@@ -16,7 +16,11 @@ internal fun deferredCommand(text: String): String? {
     return null
 }
 
-internal class ParallelDialogue(private val agent: Agent, private val english: Boolean) {
+internal class ParallelDialogue(
+    private val agent: Agent,
+    private val english: Boolean,
+    private val transfer: (String, Int) -> Boolean = { _, _ -> false },
+) {
     private val recent = ArrayDeque<String>()
 
     private fun progress(state: AgentState) = if (english) {
@@ -48,6 +52,8 @@ internal class ParallelDialogue(private val agent: Agent, private val english: B
             recent.joinToString("\n").takeLast(1200) + "\nSpoken question: ${question.take(2000)}"
         val output = StringBuilder()
         val phrases = SpokenStream()
+        var buffered = true
+        var finished = false
         if (spokenCommand(question) in setOf("как дела с задачей", "что с задачей", "что задачи", "статус задачи", "что ты делаешь", "что ты сейчас делаешь",
                 "task status", "what are you doing", "how is the task going")) {
             output.append(status)
@@ -59,17 +65,32 @@ internal class ParallelDialogue(private val agent: Agent, private val english: B
                         if (output.length < 2400) {
                             val part = delta.take(2400 - output.length)
                             output.append(part)
-                            display("$question\n$output")
-                            phrases.push(part).forEach(speak)
+                            // Hold a possible routing marker until the whole response has arrived.
+                            val prefix = output.toString().trimStart()
+                            if (!buffered || (!"[TASK ".startsWith(prefix) && !prefix.startsWith("[TASK "))) {
+                                display("$question\n$output")
+                                phrases.push(if (buffered) output.toString() else part).forEach(speak)
+                                buffered = false
+                            }
                         }
                     }
+                    finished = true
                 }
             } catch (e: CancellationException) {
                 throw e
             } catch (_: Exception) {
                 // A failed side request never retries as a device command or interrupts the main task.
             }
-            phrases.push("", final = true).forEach(speak)
+            if (buffered) {
+                val priority = Regex("""\[TASK ([0-9])\]""").matchEntire(output.toString().trim())
+                    ?.groupValues?.get(1)?.toIntOrNull()
+                if (finished && priority != null) {
+                    if (transfer(question, priority)) return
+                    output.clear()
+                    output.append(if (english) "The task queue is full." else "В очереди нет места.")
+                } else if (!finished || output.toString().trimStart().startsWith("[TASK ")) output.clear()
+            }
+            phrases.push(if (buffered) output.toString() else "", final = true).forEach(speak)
             if (output.isBlank()) {
                 output.append(if (english) "Voice reply unavailable. " else "Не удалось получить ответ. ").append(status)
                 speak(output.toString())

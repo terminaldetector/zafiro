@@ -1,0 +1,11 @@
+<resources>
+    <string name="window_preview_expand">Expand window</string>
+    <string name="window_preview_compact">Minimize to screen edge</string>
+    <string name="window_preview_restore">Restore preview</string>
+    <string name="window_preview_options">Hide preview or close window</string>
+    <string name="window_preview_hide">Hide preview</string>
+    <string name="window_preview_terminate">Close window</string>
+    <string name="window_preview_controls">Show window controls</string>
+    <string name="window_preview_back">Back</string>
+    <string name="window_preview_home">App list</string>
+</resources>

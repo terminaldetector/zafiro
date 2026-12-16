@@ -98,7 +98,7 @@ object AppScreens : Screens {
         }
         prepareWindow(owner)?.let { return OpenResult.Rejected(it.code) }
         return gate.withLock {
-            if (windows(owner).size >= 3) return@withLock OpenResult.Rejected("WINDOW_LIMIT")
+            if (windows(owner).size >= 8) return@withLock OpenResult.Rejected("WINDOW_LIMIT")
             openVirtualLocked(owner, orientation, additional = true)
         }
     }
@@ -385,6 +385,9 @@ object AppScreens : Screens {
                     }
                 }
             },
+            onNextWindow = { screen.ownerConversationId?.let { owner -> cardScope.launch { nextWindow(owner) } } },
+            onTerminate = { cardScope.launch { close(screen.id, screen.ownerConversationId) } },
+            onPreviewPaused = { paused -> screen.setPaused(paused) },
             onNavKey = { keyCode ->
                 cardScope.launch {
                     runCatchingCancellable {
@@ -435,6 +438,7 @@ object AppScreens : Screens {
             }
             return OpenResult.Opened(existing.info())
         }
+        if (windows(key).size >= 8 || virtualScreens.size >= 12) return OpenResult.Rejected("WINDOW_LIMIT")
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) return OpenResult.Rejected("WINDOW_REQUIRES_ANDROID_11")
         return runCatchingCancellable {
             val (width, height, dpi) = virtualDisplaySize(applicationContext(), orientation)

@@ -3,6 +3,8 @@ package com.niki914.zafiro.app.screen
 import android.animation.ValueAnimator
 import android.annotation.SuppressLint
 import android.content.Context
+import android.content.res.Configuration
+import android.view.Gravity
 import android.view.MotionEvent
 import android.view.View
 import android.view.ViewConfiguration
@@ -10,6 +12,9 @@ import android.view.ViewTreeObserver
 import android.view.WindowManager
 import android.view.animation.DecelerateInterpolator
 import android.widget.FrameLayout
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import com.niki914.zafiro.api.util.runCatchingCancellable
 import com.niki914.zafiro.app.overlay.FloatingBallMotionPredictor
 import com.niki914.zafiro.remoteview.floatingball.DockSide
@@ -32,6 +37,9 @@ internal class VirtualDisplayTouchLayout(
     private var currentX = params.x
     private var currentY = params.y
     private var animator: ValueAnimator? = null
+    private val previewFlags = params.flags
+    var compactSide: DockSide? by mutableStateOf(null)
+        private set
 
     val ballX: Int get() = currentX
     val ballY: Int get() = currentY
@@ -42,7 +50,42 @@ internal class VirtualDisplayTouchLayout(
     private val widthPx: Int get() = (100 * density).toInt()
 
     fun getDockSide(): DockSide =
-        FloatingBallGeometry.resolveDockSide(currentX.toFloat(), widthPx, screenWidth)
+        compactSide ?: FloatingBallGeometry.resolveDockSide(currentX.toFloat(), widthPx, screenWidth)
+
+    // Resize the actual input window. A transparent 100 × 220 dp preview would still eat touches.
+    fun compact() {
+        animator?.cancel()
+        dragging = false
+        val side = getDockSide()
+        compactSide = side
+        params.width = (24 * density).toInt()
+        params.height = (56 * density).toInt()
+        params.flags = WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
+            WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL
+        params.gravity = Gravity.TOP or (if (side.isRight) Gravity.RIGHT else Gravity.LEFT)
+        params.x = 0
+        val safe = (32 * density).toInt()
+        params.y = (currentY + ((220 * density).toInt() - params.height) / 2)
+            .coerceIn(safe, (screenHeight - safe - params.height).coerceAtLeast(safe))
+        if (isAttachedToWindow) manager.updateViewLayout(this, params)
+    }
+
+    fun restorePreview() {
+        val side = compactSide ?: return
+        compactSide = null
+        params.width = widthPx
+        params.height = (220 * density).toInt()
+        params.flags = previewFlags
+        params.gravity = Gravity.TOP or Gravity.LEFT
+        val margin = (16 * density).toInt()
+        val x = if (side.isRight) screenWidth - widthPx - margin else margin
+        syncPosition(x, params.y - (params.height - (56 * density).toInt()) / 2)
+    }
+
+    override fun onConfigurationChanged(newConfig: Configuration) {
+        super.onConfigurationChanged(newConfig)
+        if (compactSide != null) compact() else syncPosition(currentX, currentY)
+    }
 
     fun syncPosition(newX: Int, newY: Int) {
         val minY = (32 * density).toInt()
@@ -109,6 +152,7 @@ internal class VirtualDisplayTouchLayout(
     }
 
     override fun onInterceptTouchEvent(event: MotionEvent): Boolean {
+        if (compactSide != null) return false
         when (event.actionMasked) {
             MotionEvent.ACTION_DOWN -> {
                 animator?.cancel()
@@ -141,6 +185,7 @@ internal class VirtualDisplayTouchLayout(
     }
 
     override fun onTouchEvent(event: MotionEvent): Boolean {
+        if (compactSide != null) return super.onTouchEvent(event)
         when (event.actionMasked) {
             MotionEvent.ACTION_DOWN -> {
                 motionPredictor.recordPoint(event.rawX, event.rawY, event.eventTime)

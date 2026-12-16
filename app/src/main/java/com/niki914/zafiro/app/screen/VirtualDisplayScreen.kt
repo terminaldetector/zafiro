@@ -205,7 +205,10 @@ internal class VirtualDisplayScreen(
 
     fun setHighQuality(enabled: Boolean) = frames.setHighQuality(enabled)
 
-    fun setPaused(isPaused: Boolean) = frames.setPaused(isPaused)
+    fun setPaused(isPaused: Boolean) {
+        frames.setPaused(isPaused)
+        if (!isPaused) browser?.requestPreviewFrame()
+    }
 
     val width: Int get() = frames.width
     val height: Int get() = frames.height

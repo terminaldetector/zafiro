@@ -13,5 +13,5 @@ object ScreenPolicy {
     fun requiresWindow(text: String) = background.containsMatchIn(text)
 
     fun backgroundOnly(source: String, text: String): Boolean =
-        source == "recurring_task" || source == "parallel_task" || requiresWindow(text)
+        source == "followup_private" || source == "recurring_task" || source == "parallel_task" || requiresWindow(text)
 }

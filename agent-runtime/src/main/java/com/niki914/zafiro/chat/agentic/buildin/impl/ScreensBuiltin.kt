@@ -20,7 +20,7 @@ class ScreensBuiltin : TextResultBuiltinTool() {
             "kind, and dimensions), 'open' (create a new 'virtual_display' or 'browser' screen), " +
             "'close' (destroy an active screen other than 'phone'). Use the returned screen id with " +
             "screen_operation, screenshot, and open. Use open_window to allocate an independent virtual display " +
-            "for another app in this chat (maximum three). Opening kind browser creates a fresh window for open(kind=global, uri=https://...). Prefer phone for ordinary visible actions via Accessibility. Do not use phone for explicitly background work."
+            "for another app in this chat (up to eight). Opening kind browser creates a fresh window for open(kind=global, uri=https://...). Prefer phone for ordinary visible actions via Accessibility. Do not use phone for explicitly background work."
     override val inputSchemaJson: String? = SCHEMA
 
     override suspend fun invokeText(request: BuiltinToolRequest): TextToolResult {

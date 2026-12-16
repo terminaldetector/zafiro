@@ -2,6 +2,8 @@
 package com.niki914.zafiro.app.parallel
 
 import com.niki914.zafiro.api.Agent
+import com.niki914.zafiro.chat.agentic.buildin.impl.TaskPlan
+import com.niki914.zafiro.chat.agentic.buildin.impl.PoolCommand
 import com.niki914.zafiro.api.Approver
 import com.niki914.zafiro.api.TurnStart
 import com.niki914.zafiro.api.model.AgentState
@@ -53,11 +55,11 @@ class ParallelTasksTest {
         var paused = false
         val queue = ParallelTaskQueue(backgroundScope, pause = { paused = true; LocalResult(true, "") }) { FakeAgent() }
         val owner = FakeAgent()
-        repeat(2) { assertTrue(queue.start(owner, "Task $it")) }
+        repeat(TASK_CAPACITY - 1) { assertTrue(queue.start(owner, "Task $it")) }
         assertFalse(queue.startBatch(owner, listOf("Pause music", "Open Maps")))
         runCurrent()
         assertFalse(paused)
-        assertEquals(2, queue.state.value.size)
+        assertEquals(TASK_CAPACITY - 1, queue.state.value.size)
     }
 
     @Test
@@ -67,21 +69,23 @@ class ParallelTasksTest {
         val owner = FakeAgent()
 
         repeat(3) { assertTrue(queue.start(owner, "Task $it")) }
-        assertFalse(queue.start(owner, "Fourth task"))
+        assertTrue(queue.start(owner, "Fourth task"))
+        assertEquals("queued", queue.state.value.last().status)
         val first = queue.state.value.first().id
 
         queue.stop(first)
         queue.stop(first)
         assertEquals(listOf(1, 0, 0), agents.map { it.stopCalls })
         assertEquals(0, owner.stopCalls)
-        assertFalse(queue.start(owner, "Still full"))
+        assertEquals(3, agents.size)
         assertEquals("stopping", queue.state.value.first().status)
 
         agents.first().status.value = AgentState.Idle(TurnOutcome.Interrupted)
         runCurrent()
 
         assertEquals("cancelled", queue.state.value.single { it.id == first }.status)
-        assertTrue(queue.start(owner, "Slot became available"))
+        assertEquals(4, agents.size)
+        assertTrue(agents.last().draft.value.text.startsWith("Fourth task"))
     }
 
     @Test
@@ -117,12 +121,42 @@ class ParallelTasksTest {
         val queue = ParallelTaskQueue(backgroundScope) { FakeAgent().also(agents::add) }
         val owner = FakeAgent()
         assertTrue(queue.start(owner, "Long task"))
-        repeat(12) { index ->
+        repeat(17) { index ->
             assertTrue(queue.start(owner, "Task $index"))
             agents.last().status.value = AgentState.Idle(TurnOutcome.Completed)
             runCurrent()
         }
-        assertEquals(listOf("Long task") + (2..11).map { "Task $it" }, queue.state.value.map { it.title })
+        assertEquals(listOf("Long task") + (2..16).map { "Task $it" }, queue.state.value.map { it.title })
+    }
+
+    @Test fun modelPrioritiesApplyBeforeStartAndReorderingCannotCrossChats() = runTest {
+        val agents = mutableListOf<FakeAgent>()
+        val queue = ParallelTaskQueue(backgroundScope) { FakeAgent().also(agents::add) }
+        val owner = FakeAgent()
+        val other = FakeAgent()
+        val plans = listOf("A" to 1, "B" to 7, "C" to 8, "D" to 7, "E" to 2, "F" to 1)
+        queue.command(owner, PoolCommand("submit", jobs = plans.map { TaskPlan(it.first, it.second) }))
+        assertEquals(listOf("C","B","D"), agents.map { it.draft.value.text.lineSequence().first() })
+        val low = queue.state.value.single { it.title == "A" }.id
+        assertEquals("NOT_FOUND", queue.command(other, PoolCommand("cancel", low)).code)
+        assertEquals("[]", queue.command(other, PoolCommand("list")).payload)
+        queue.command(owner, PoolCommand("reprioritize", low, 9))
+        val removed = queue.state.value.single { it.title == "E" }.id
+        queue.command(owner, PoolCommand("cancel", removed))
+        agents.first().status.value = AgentState.Idle(TurnOutcome.Completed)
+        runCurrent()
+        assertEquals("A", agents.last().draft.value.text.lineSequence().first())
+        assertEquals("cancelled", queue.state.value.single { it.id == removed }.status)
+        assertEquals("NOT_WAITING", queue.command(owner, PoolCommand("reprioritize", low, 2)).code)
+        assertEquals("DUPLICATE", queue.command(owner, PoolCommand("submit", jobs = listOf(TaskPlan("A", 1)))).code)
+    }
+
+    @Test fun delegatedTextCannotTriggerNativeMediaOrPhysicalScreenShortcuts() = runTest {
+        val agents = mutableListOf<FakeAgent>()
+        val queue = ParallelTaskQueue(backgroundScope, pause = { error("media key") }) { FakeAgent().also(agents::add) }
+        queue.command(FakeAgent(), PoolCommand("submit", jobs = listOf(TaskPlan("Pause music", 7), TaskPlan("Open Maps", 1))))
+        assertEquals(2, agents.size)
+        assertTrue(agents.all { it.draft.value.text.contains("Never use the physical phone screen") })
     }
 
     private class FakeAgent : Agent {

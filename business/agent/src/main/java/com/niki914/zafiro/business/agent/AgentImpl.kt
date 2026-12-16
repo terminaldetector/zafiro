@@ -259,9 +259,11 @@ class AgentImpl(
                     val displays = findService<Screens>()
                     displays?.beginTurn(conversationId.value, ScreenPolicy.backgroundOnly(source, query))
                     try {
+                        canCoordinate = source in setOf("chat", "voice", "overlay", "followup", "followup_private")
                         engine.stream(query = query, images = contentImages, files = files)
                             .collect { event -> fold(event) }
                     } finally {
+                        canCoordinate = false
                         displays?.endTurn(conversationId.value)
                     }
                 }.onFailure { throwable ->
@@ -392,6 +394,9 @@ class AgentImpl(
         }
         scope.cancel()
     }
+
+    @Volatile override var canCoordinate: Boolean = false
+        private set
 
     override val boundConfigId: String get() = engine.boundConfigId
 
@@ -556,7 +561,7 @@ class AgentImpl(
                 Logger.i(LOG_TAG, "conversation created id=${sessionId.value}")
                 created = true
             }
-            if (source != "parallel_task" && source != "parallel_phone" && source != "recurring_task") store().setLastOpened(sessionId)
+            if (source != "followup_private" && source != "followup" && source != "parallel_task" && source != "parallel_phone" && source != "recurring_task") store().setLastOpened(sessionId)
         } else {
             created = true
         }

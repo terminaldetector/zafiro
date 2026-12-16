@@ -1,0 +1,11 @@
+<resources>
+    <string name="window_preview_expand">بزرگ کردن پنجره</string>
+    <string name="window_preview_compact">کوچک کردن در لبهٔ صفحه</string>
+    <string name="window_preview_restore">بازگرداندن پیش‌نمایش</string>
+    <string name="window_preview_options">پنهان کردن پیش‌نمایش یا بستن پنجره</string>
+    <string name="window_preview_hide">پنهان کردن پیش‌نمایش</string>
+    <string name="window_preview_terminate">بستن پنجره</string>
+    <string name="window_preview_controls">نمایش کنترل‌های پنجره</string>
+    <string name="window_preview_back">بازگشت</string>
+    <string name="window_preview_home">فهرست برنامه‌ها</string>
+</resources>
