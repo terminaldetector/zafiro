@@ -1,0 +1,8 @@
+<resources>
+    <string name="voice_bilingual">同时识别俄语和英语</string>
+    <string name="voice_bilingual_add_ru">可使用任一语言说话。上方选项决定回复语音。俄语模型需额外下载 24 MB。</string>
+    <string name="voice_bilingual_add_en">可使用任一语言说话。上方选项决定回复语音。英语模型需额外下载 57 MB。</string>
+    <string name="voice_listening_bilingual">正在聆听 · RU + EN</string>
+    <string name="voice_bilingual_fallback">第二个模型不可用。继续使用所选语言。</string>
+    <string name="voice_bilingual_badge">RU/EN</string>
+</resources>

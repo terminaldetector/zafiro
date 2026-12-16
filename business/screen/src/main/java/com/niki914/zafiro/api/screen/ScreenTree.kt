@@ -29,6 +29,8 @@ data class NodeInfo(
     val isChecked: Boolean,
     val children: List<NodeInfo>,
     val moreSummary: List<String> = emptyList(),
+    val hint: String = "",
+    val viewId: String = "",
 )
 
 data class SemanticToken(val version: String, val index: Int)

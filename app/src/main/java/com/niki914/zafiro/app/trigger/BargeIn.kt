@@ -4,12 +4,26 @@ import com.niki914.zafiro.app.parallel.TaskRouting
 
 /** A playback reference only lives for the current utterance. No audio samples are stored. */
 internal class PlaybackReference(text: String) {
-    val words = wordsOf(text).toHashSet()
-    private val stems = words.filter { it.length >= 4 }.map { it.take(4) }.toHashSet()
+    private class Transcript(text: String) {
+        val tokens = wordsOf(text)
+        val words = tokens.toHashSet()
+        val stems = words.filter { it.length >= 4 }.map { it.take(4) }.toHashSet()
+        val line = tokens.joinToString(" ")
+    }
+
+    // Maintain identity for the microphone while the remote transcript grows.
+    @Volatile private var transcript = Transcript(text)
+    fun update(text: String) { transcript = Transcript(text) }
+    val words get() = transcript.words
+    private val stems get() = transcript.stems
 
     // Streaming hypotheses often truncate the last word or change a Russian inflection.
     fun resembles(word: String) = word in words || (word.length >= 4 && word.take(4) in stems)
-    val line = wordsOf(text).joinToString(" ")
+    val line get() = transcript.line
+    fun matchesSpeech(text: String): Boolean {
+        val phrase = wordsOf(text).joinToString(" ")
+        return phrase.isNotEmpty() && line.contains(phrase)
+    }
 }
 
 private val tokens = Regex("[\\p{L}\\p{N}]+")

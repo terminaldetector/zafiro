@@ -1,0 +1,8 @@
+<resources>
+    <string name="voice_bilingual">Русский и английский вместе</string>
+    <string name="voice_bilingual_add_ru">Говори на любом из двух языков. Язык сверху определяет голос ответов. Русская модель займёт ещё 24 МБ.</string>
+    <string name="voice_bilingual_add_en">Говори на любом из двух языков. Язык сверху определяет голос ответов. Английская модель займёт ещё 57 МБ.</string>
+    <string name="voice_listening_bilingual">Слушаю · RU + EN</string>
+    <string name="voice_bilingual_fallback">Вторая модель недоступна. Слушаю на выбранном языке.</string>
+    <string name="voice_bilingual_badge">RU/EN</string>
+</resources>

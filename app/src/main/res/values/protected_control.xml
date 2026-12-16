@@ -1,0 +1,12 @@
+<resources>
+    <string name="rt_title">Realtime 语音 API</string>
+    <string name="rt_detail">在对话中使用当前提供商的实时语音。发送识别出的文本和简短上下文，不发送麦克风录音。API 可能收费。</string>
+    <string name="rt_model">模型</string>
+    <string name="rt_voice">声音</string>
+    <string name="voice_realtime_fallback">Realtime 不可用，使用常规回复。</string>
+    <string name="screen_exclusions">禁止访问的应用</string>
+    <string name="screen_exclusions_count">已禁止 %1$d 个应用 · 仅手动控制系统设置</string>
+    <string name="screen_exclusions_detail">禁止智能体启动、读取或操作勾选的应用。更改立即生效。系统设置仅允许手动操作。</string>
+    <string name="screen_exclusions_search">搜索名称或包名</string>
+    <string name="screen_exclusions_done">完成</string>
+</resources>

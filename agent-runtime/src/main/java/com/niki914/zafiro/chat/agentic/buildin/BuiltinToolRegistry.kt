@@ -7,6 +7,8 @@ import com.niki914.zafiro.chat.agentic.buildin.impl.EditFileBuiltin
 import com.niki914.zafiro.chat.agentic.buildin.impl.ExecutePythonBuiltin
 import com.niki914.zafiro.chat.agentic.buildin.impl.FindInstalledAppsBuiltin
 import com.niki914.zafiro.chat.agentic.buildin.impl.LoadSkillBuiltin
+import com.niki914.zafiro.chat.agentic.buildin.impl.ImageGenBuiltin
+import com.niki914.zafiro.chat.agentic.buildin.impl.VideoGenBuiltin
 import com.niki914.zafiro.chat.agentic.buildin.impl.MemoryBuiltin
 import com.niki914.zafiro.chat.agentic.buildin.impl.NotifyBuiltin
 import com.niki914.zafiro.chat.agentic.buildin.impl.OpenBuiltin
@@ -58,6 +60,8 @@ class BuiltinToolRegistry(
                 ScreenshotBuiltin(),
                 OpenBuiltin(),
                 ScreensBuiltin(),
+                ImageGenBuiltin(),
+                VideoGenBuiltin(),
                 ViewImageBuiltin(),
             )
         )

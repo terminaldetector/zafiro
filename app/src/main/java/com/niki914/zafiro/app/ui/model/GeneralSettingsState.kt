@@ -8,7 +8,12 @@ import com.niki914.zafiro.business.permission.PermissionState
 import com.niki914.zafiro.repo.XRepo
 import com.niki914.zafiro.service.requireService
 
+data class ExclusionApp(val pkg: String, val title: String)
+
 data class GeneralSettingsUiState(
+    val showExclusions: Boolean = false,
+    val blockedApps: Set<String> = com.niki914.zafiro.api.screen.ScreenRestrictions.blocked(),
+    val packages: List<ExclusionApp> = emptyList(),
     val residentNotificationEnabled: Boolean = false,
     val turnNotificationEnabled: Boolean = false,
     val loadLastConversation: Boolean = true,
@@ -20,6 +25,9 @@ data class GeneralSettingsUiState(
 
 sealed interface GeneralSettingsIntent {
     data object Load : GeneralSettingsIntent
+    data object OpenExclusions : GeneralSettingsIntent
+    data object CloseExclusions : GeneralSettingsIntent
+    data class Block(val pkg: String, val blocked: Boolean) : GeneralSettingsIntent
     data class ToggleResidentNotification(val enabled: Boolean) : GeneralSettingsIntent
     data class ToggleTurnNotification(val enabled: Boolean) : GeneralSettingsIntent
     data class ToggleLoadLastConversation(val enabled: Boolean) : GeneralSettingsIntent
@@ -36,6 +44,27 @@ class GeneralSettingsViewModel :
     override suspend fun handleIntent(intent: GeneralSettingsIntent) {
         when (intent) {
             GeneralSettingsIntent.Load -> loadSettings()
+            GeneralSettingsIntent.OpenExclusions -> {
+                val blocked = com.niki914.zafiro.api.screen.ScreenRestrictions.blocked()
+                updateState { copy(showExclusions = true, blockedApps = blocked) }
+                val apps = com.niki914.zafiro.api.util.runCatchingCancellable {
+                    kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                        com.niki914.zafiro.chat.agentic.device.AppInfoProvider.cache().listAll()
+                            .map { ExclusionApp(it.packageName, it.appName) }
+                    }
+                }.getOrDefault(emptyList())
+                val rows = (apps + blocked.map { ExclusionApp(it, it) }).distinctBy { it.pkg }
+                    .sortedWith(compareByDescending<ExclusionApp> { it.pkg in blocked }.thenBy { it.title.lowercase() })
+                updateState { copy(packages = rows) }
+            }
+            GeneralSettingsIntent.CloseExclusions -> updateState { copy(showExclusions = false) }
+            is GeneralSettingsIntent.Block -> {
+                if (!currentState.showExclusions || currentState.packages.none { it.pkg == intent.pkg }) return
+                val next = if (intent.blocked) currentState.blockedApps + intent.pkg
+                    else currentState.blockedApps - intent.pkg
+                com.niki914.zafiro.app.screen.saveExclusions(next)
+                updateState { copy(blockedApps = next) }
+            }
             is GeneralSettingsIntent.ToggleResidentNotification -> toggleResidentNotification(intent.enabled)
             is GeneralSettingsIntent.ToggleTurnNotification -> toggleTurnNotification(intent.enabled)
             is GeneralSettingsIntent.ToggleLoadLastConversation -> toggleLoadLastConversation(intent.enabled)

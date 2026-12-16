@@ -1,0 +1,6 @@
+<resources>
+    <string name="tool_group_media_gen">Генерация медиа</string>
+    <string name="tool_group_media_gen_summary">Создание изображений и видео через API текущего провайдера. Платные запросы требуют подтверждения.</string>
+    <string name="ui_tool_display_image_gen">Генерация изображения</string>
+    <string name="ui_tool_display_video_gen">Генерация видео</string>
+</resources>

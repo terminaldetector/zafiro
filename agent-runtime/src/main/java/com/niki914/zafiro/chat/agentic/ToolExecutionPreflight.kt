@@ -42,6 +42,9 @@ class ToolExecutionPreflight(
         toolName: String,
         identity: String? = null,
     ): PreflightDecision {
+        if (isAccessibilityChange(command)) {
+            return PreflightDecision(false, "MANUAL_SETTINGS_ONLY", "Only the user may manage accessibility services.")
+        }
         val rules = listExecutionRules()
         if (rules.isEmpty()) {
             return PreflightDecision(allowed = true)
@@ -268,3 +271,9 @@ class ToolExecutionPreflight(
         }
     }
 }
+
+// Defense in depth for direct settings commands, including when custom execution rules are empty.
+private val accessibilityChange = Regex(
+    """(?i)\b(?:settings\b[^;|&\n]{0,100}\b(?:put|delete|reset)\b[^;|&\n]{0,64}\bsecure\s+(?:enabled_accessibility_services|accessibility_enabled)\b|android\.settings\.ACCESSIBILITY(?:_DETAILS)?_SETTINGS\b)""",
+)
+internal fun isAccessibilityChange(command: String) = accessibilityChange.containsMatchIn(command)

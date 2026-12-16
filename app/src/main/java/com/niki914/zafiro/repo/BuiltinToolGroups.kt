@@ -38,6 +38,13 @@ object BuiltinToolGroups {
             members = listOf("find_installed_apps", "notify", "chat_reminder", "watch", "recurring_task", "task_pool", "view_image"),
         ),
         BuiltinToolGroup(
+            id = "media_generation",
+            titleRes = R.string.tool_group_media_gen,
+            summaryRes = R.string.tool_group_media_gen_summary,
+            mode = BuiltinToolGroupMode.PER_TOOL,
+            members = listOf("image_gen", "video_generation"),
+        ),
+        BuiltinToolGroup(
             id = "screen_operation",
             titleRes = R.string.tool_group_screen_operation,
             summaryRes = R.string.tool_group_screen_operation_summary,

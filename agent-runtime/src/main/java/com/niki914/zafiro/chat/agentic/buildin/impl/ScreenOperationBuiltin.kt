@@ -1,6 +1,7 @@
 package com.niki914.zafiro.chat.agentic.buildin.impl
 
 import com.niki914.zafiro.api.screen.NodeInfo
+import com.niki914.zafiro.api.screen.SemanticType
 import com.niki914.zafiro.api.screen.Screen
 import com.niki914.zafiro.api.screen.ScreenAction
 import com.niki914.zafiro.api.screen.ScreenInfo
@@ -215,9 +216,19 @@ class ScreenOperationBuiltin : TextResultBuiltinTool() {
     }
 
     private suspend fun search(screen: Screen, args: JsonObject): TextToolResult {
-        val keywords = args.strings("keywords")
-        if (keywords.isNullOrEmpty()) return invalidArguments("search requires keywords.")
-        val matchAll = args.text("match_mode") == "all"
+        val keywords = args.strings("keywords").orEmpty()
+        val role = args.text("role")?.lowercase()
+        if ("role" in args && (role == null || role !in SEARCH_ROLES)) {
+            return invalidArguments("Unknown role. Choose one of ${SEARCH_ROLES.joinToString()}.")
+        }
+        if (keywords.isEmpty() && (role == null || "keywords" in args)) {
+            return invalidArguments("search needs keywords or a role.")
+        }
+        val matchAll = when (args.text("match_mode")) {
+            "all" -> true
+            "any", null -> false
+            else -> return invalidArguments("match_mode must be any or all.")
+        }
         val limit = args.int("limit") ?: 10
         if (limit < 1) return invalidArguments("limit must be at least 1.")
         val snapshot = try {
@@ -227,8 +238,8 @@ class ScreenOperationBuiltin : TextResultBuiltinTool() {
         } catch (error: ScreenTreeUnavailable) {
             return captureFailure(error)
         }
-        val hits = filterNodes(snapshot.nodes, keywords, matchAll, limit)
-        return TextToolResult.success(searchPayload(snapshot, hits))
+        val hits = filterNodes(snapshot.nodes, keywords, matchAll, limit, role)
+        return TextToolResult.success(searchPayload(snapshot, hits, keywords))
     }
 
     private fun captureFailure(error: ScreenTreeUnavailable): TextToolResult {
@@ -277,7 +288,11 @@ class ScreenOperationBuiltin : TextResultBuiltinTool() {
                 "keywords": {
                   "type": "array",
                   "items": { "type": "string" },
-                  "description": "Keywords to search against node text and content descriptions. Required for search."
+                  "description": "Search visible labels, descriptions, input hints or Android resource IDs, e.g. url_bar. Optional with role."
+                },
+                "role": {
+                  "type": "string",
+                  "description": "Search filter. Use control to list interactive nodes or input to find fields independently of language. Results begin with actionable version_index tokens. Other roles: button, text, image, list, list_item, switch, checkbox, tab, chip, toolbar, dialog, container."
                 },
                 "match_mode": {
                   "type": "string",
@@ -339,26 +354,81 @@ class ScreenOperationBuiltin : TextResultBuiltinTool() {
     }
 }
 
+private val SEARCH_ROLES = SemanticType.entries.map { it.name.lowercase() }.toSet() + "control"
+
 internal fun filterNodes(
     nodes: List<NodeInfo>,
     keywords: List<String>,
     matchAll: Boolean,
     limit: Int,
+    role: String? = null,
 ): List<NodeInfo> {
-    val keys = keywords.map { it.lowercase() }
     val hits = ArrayList<NodeInfo>()
     fun walk(node: NodeInfo) {
-        if (hits.size >= limit) return
-        val haystack = (node.text + " " + node.contentDesc).lowercase()
-        val matched = if (matchAll) keys.all { it in haystack } else keys.any { it in haystack }
-        if (matched) hits.add(node)
-        node.children.forEach { walk(it) }
+        val eligible = when (role) {
+            null -> true
+            "control" -> node.isEditable || node.isClickable || node.isLongClickable || node.isScrollable
+            "input" -> node.isEditable || node.semanticType == SemanticType.INPUT
+            else -> node.semanticType.name.equals(role, ignoreCase = true)
+        }
+        if (eligible) {
+            // Avoid building and lowercasing a combined copy of potentially long browser text.
+            fun contains(key: String) = node.text.contains(key, ignoreCase = true) ||
+                node.contentDesc.contains(key, ignoreCase = true) || node.hint.contains(key, ignoreCase = true) ||
+                node.viewId.contains(key, ignoreCase = true)
+            val matched = when {
+                keywords.isEmpty() -> true
+                matchAll -> keywords.all(::contains)
+                else -> keywords.any(::contains)
+            }
+            if (matched) hits.add(node)
+        }
+        for (child in node.children) {
+            if (hits.size >= limit) break
+            walk(child)
+        }
     }
-    nodes.forEach { walk(it) }
+    for (node in nodes) {
+        if (hits.size >= limit) break
+        walk(node)
+    }
     return hits
 }
 
-internal fun searchPayload(snapshot: ScreenSnapshot, hits: List<NodeInfo>): String {
-    val body = hits.joinToString("\n") { node -> "${node.index}\t${node.text}" }
-    return "version: ${snapshot.version}\nscreen: ${snapshot.screen.value}\n$body"
+internal fun searchPayload(snapshot: ScreenSnapshot, hits: List<NodeInfo>, keywords: List<String>): String = buildString {
+    append("version: ").append(snapshot.version).append("\nscreen: ").append(snapshot.screen.value)
+    for (node in hits) {
+        append('\n').append(snapshot.version).append('_').append(node.index).append('\t')
+        if (node.text.isNotBlank()) append(snippet(node.text, keywords))
+        if (node.contentDesc.isNotBlank() && node.contentDesc != node.text) {
+            if (node.text.isNotBlank()) append(" / ")
+            append(snippet(node.contentDesc, keywords))
+        }
+        if (node.hint.isNotBlank()) append(" hint=").append(snippet(node.hint, keywords))
+        if (node.viewId.isNotEmpty()) append(" id=").append(node.viewId)
+        append('\t').append(node.semanticType.name.lowercase())
+        if (node.isEditable) append(" edit")
+        if (node.isClickable) append(" tap")
+        if (node.isLongClickable) append(" hold")
+        if (node.isScrollable) append(" scroll")
+        if (node.isChecked) append(" checked")
+    }
+}
+
+// Bound long web paragraphs without dropping the matched phrase or allowing extra result rows.
+private fun snippet(text: String, keywords: List<String>): String {
+    val size = 120
+    val match = if (text.length > size) keywords.firstNotNullOfOrNull { key ->
+        text.indexOf(key, ignoreCase = true).takeIf { it >= 0 }
+    } ?: 0 else 0
+    val start = (match - 32).coerceIn(0, (text.length - size).coerceAtLeast(0))
+    val end = minOf(start + size, text.length)
+    return buildString {
+        if (start > 0) append('…')
+        for (i in start until end) {
+            val c = text[i]
+            append(if (c.isISOControl() || c == '\u2028' || c == '\u2029') ' ' else c)
+        }
+        if (end < text.length) append('…')
+    }
 }

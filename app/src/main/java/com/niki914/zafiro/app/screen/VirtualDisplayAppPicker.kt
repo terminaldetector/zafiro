@@ -81,7 +81,9 @@ internal sealed interface AppIconState {
 
 internal suspend fun loadVirtualDisplayAppItems(): List<VirtualDisplayAppItem> {
     return runCatchingCancellable {
-        AppInfoProvider.cache().listAll().map { info ->
+        AppInfoProvider.cache().listAll().filter {
+            com.niki914.zafiro.api.screen.ScreenRestrictions.denied(it.packageName, input = true) == null
+        }.map { info ->
             VirtualDisplayAppItem(
                 packageName = info.packageName,
                 appName = info.appName,

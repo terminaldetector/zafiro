@@ -1,0 +1,6 @@
+<resources>
+    <string name="tool_group_media_gen">媒体生成</string>
+    <string name="tool_group_media_gen_summary">使用当前 API 服务生成图片和视频。付费请求需要确认。</string>
+    <string name="ui_tool_display_image_gen">生成图片</string>
+    <string name="ui_tool_display_video_gen">生成视频</string>
+</resources>

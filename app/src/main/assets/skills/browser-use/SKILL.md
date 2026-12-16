@@ -1,7 +1,16 @@
 ---
 name: browser-use
-description: Use for user-requested website checks in Zephyr or ordinary browsing with Chrome.
+description: Use for requested website checks in Zephyr, Chrome, Firefox or other installed Android browsers.
 ---
+
+## Installed browser
+
+When the user requests an installed browser, find its exact package with `find_installed_apps`. For a known HTTPS address use one `open` call, for example `{"kind":"global","screen":"auto","browser_package":"com.android.chrome","uri":"https://example.org/"}`. Substitute the requested browser package and URL. For Firefox use its installed variant. Do not add `package_name` when passing a URI.
+
+- `auto` reuses a matching private app window in this chat or creates one. Use `new_window` when a separate window is needed. Use `phone` only for visible work. If the user wants to resume a specific window, use the corresponding vd-ID.
+- Without a known URL, launch with `package_name` instead and use the address field. Search or read the returned display for the actual page, domain and requested control. A launch request alone cannot confirm the page loaded. Browser tabs must be managed through that browser's UI.
+- To locate an address field without guessing the UI language, call `screen_operation` with `{"screen":"vd-7","operation":"search","role":"input","limit":4}`. Replace the ID. Verify the browser toolbar or address field identity before typing. If the field is collapsed, search for a toolbar or `url_bar` by keyword and inspect its latest token. Never type a URL into an unrelated page form.
+- If the browser is unavailable, already on the main screen or forbidden by Android, explain the limitation. Never switch to the main screen, another browser or a different account as a fallback. A WebView has a separate profile from an installed browser.
 
 ## Private HTTPS browsing
 

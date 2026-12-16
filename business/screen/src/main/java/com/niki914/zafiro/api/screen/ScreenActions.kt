@@ -40,7 +40,7 @@ sealed interface ActResult {
 }
 
 sealed interface ShowTarget {
-    data class PackageName(val packageName: String) : ShowTarget
+    data class PackageName(val packageName: String, val browserUrl: String? = null) : ShowTarget
     data class Uri(val uri: String) : ShowTarget
     data class InAppPreview(val url: String) : ShowTarget
 }

@@ -1,0 +1,6 @@
+<resources>
+    <string name="tool_group_media_gen">Media generation</string>
+    <string name="tool_group_media_gen_summary">Create images and videos with the current API provider. Confirm before paid requests.</string>
+    <string name="ui_tool_display_image_gen">Generate image</string>
+    <string name="ui_tool_display_video_gen">Generate video</string>
+</resources>

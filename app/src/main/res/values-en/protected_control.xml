@@ -1,0 +1,12 @@
+<resources>
+    <string name="rt_title">Realtime voice API</string>
+    <string name="rt_detail">Send recognized text and brief context to the chat provider for spoken dialogue. Microphone audio stays on the device. API charges may apply.</string>
+    <string name="rt_model">Model</string>
+    <string name="rt_voice">Voice</string>
+    <string name="voice_realtime_fallback">Realtime unavailable. Using standard replies.</string>
+    <string name="screen_exclusions">Blocked apps</string>
+    <string name="screen_exclusions_count">%1$d apps blocked. System settings require manual input.</string>
+    <string name="screen_exclusions_detail">Computer Use cannot launch, read or control checked apps. Changes apply immediately. System settings require manual input.</string>
+    <string name="screen_exclusions_search">Name or package</string>
+    <string name="screen_exclusions_done">Done</string>
+</resources>

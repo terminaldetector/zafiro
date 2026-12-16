@@ -91,7 +91,7 @@ class PhoneScreenAccessTest {
     }
 
     @Test
-    fun allowedConsentOnlyRequestsAccessibility() = runTest {
+    fun consentNeverOpensAccessibilitySettings() = runTest {
         withTimeout(2_000) {
             val permissions = permissions(granted = false, grantOnRequest = true)
             val settings = MemorySettings(granted = false)
@@ -103,17 +103,14 @@ class PhoneScreenAccessTest {
                 waitUntilConnected = { true },
             )
 
-            assertNull(access.prepare(PhoneScreenAccess.Need.Control))
-            assertEquals(
-                listOf(Permission.ACCESSIBILITY),
-                permissions.requested,
-            )
+            assertEquals("ACCESSIBILITY_UNAVAILABLE", access.prepare(PhoneScreenAccess.Need.Control)?.code)
+            assertTrue(permissions.requested.isEmpty())
             assertTrue(settings.phoneUseConsentGranted.value)
         }
     }
 
     @Test
-    fun captureRequestsOnlyAccessibility() = runTest {
+    fun captureDoesNotOpenPermissionUi() = runTest {
         withTimeout(2_000) {
             val permissions = permissions(granted = false, grantOnRequest = true)
             var asked = false
@@ -127,8 +124,8 @@ class PhoneScreenAccessTest {
                 waitUntilConnected = { true },
             )
 
-            assertNull(access.prepare(PhoneScreenAccess.Need.Capture))
-            assertEquals(listOf(Permission.ACCESSIBILITY), permissions.requested)
+            assertEquals("ACCESSIBILITY_UNAVAILABLE", access.prepare(PhoneScreenAccess.Need.Capture)?.code)
+            assertTrue(permissions.requested.isEmpty())
             assertTrue(!asked)
         }
     }
@@ -253,7 +250,7 @@ class PhoneScreenAccessTest {
     }
 
     @Test
-    fun virtualDisplayRequestsConsentAndPermissionsOnApproval() = runTest {
+    fun privateWindowDoesNotOpenPermissionUi() = runTest {
         withTimeout(2_000) {
             val permissions = permissions(granted = false, grantOnRequest = true)
             val settings = MemorySettings(granted = false)
@@ -265,11 +262,8 @@ class PhoneScreenAccessTest {
                 waitUntilConnected = { true },
             )
 
-            assertNull(access.prepare(PhoneScreenAccess.Need.VirtualDisplay))
-            assertEquals(
-                listOf(Permission.ACCESSIBILITY),
-                permissions.requested,
-            )
+            assertEquals("ACCESSIBILITY_UNAVAILABLE", access.prepare(PhoneScreenAccess.Need.VirtualDisplay)?.code)
+            assertTrue(permissions.requested.isEmpty())
             assertTrue(settings.phoneUseConsentGranted.value)
         }
     }

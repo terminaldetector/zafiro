@@ -20,6 +20,7 @@ import com.niki914.zafiro.api.screen.ImageFrame
 import com.niki914.zafiro.api.screen.NodeAction
 import com.niki914.zafiro.api.screen.NodeInfo
 import com.niki914.zafiro.api.screen.PointerAction
+import com.niki914.zafiro.api.screen.ScreenRestrictions
 import com.niki914.zafiro.api.screen.ScreenId
 import com.niki914.zafiro.api.screen.ScreenImageUnavailable
 import com.niki914.zafiro.api.screen.SemanticToken
@@ -182,8 +183,12 @@ open class A11yDisplayPort(
         action: NodeAction,
         text: String?,
     ): ActionStatus {
+        ScreenRestrictions.denied(publishedPackage, input = true)?.let { reason ->
+            if (publishedPackage != null) return ActionStatus.Failed(reason)
+        }
         val node = rawNodeCache[token.index] ?: return ActionStatus.Failed("NODE_STALE")
 
+        ScreenRestrictions.denied(node.packageName?.toString(), input = true)?.let { return ActionStatus.Failed(it) }
         val success = when (action) {
             NodeAction.Click -> {
                 if (node.isClickable && driver.performNodeAction(node, AccessibilityNodeInfo.ACTION_CLICK)) {

@@ -66,7 +66,7 @@ object ToolPresentation {
         name.contains("python", ignoreCase = true) -> IconSource.DrawableRes(R.drawable.python_logo)
         name == "codemode" || name.contains("shell", ignoreCase = true) || name.contains("ssh", ignoreCase = true) ->
             IconSource.Vector(TerminalIcon)
-        name == "view_image" -> IconSource.Vector(ImageTool)
+        name == "view_image" || name == "image_gen" || name == "video_generation" -> IconSource.Vector(ImageTool)
         name == "write" || name == "edit" -> IconSource.Vector(Pen)
         name.contains("skill", ignoreCase = true) -> IconSource.Vector(Skill)
         else -> IconSource.Vector(Default)
@@ -89,6 +89,8 @@ object ToolPresentation {
         "find_installed_apps" -> R.string.ui_tool_display_find_installed_apps
         "screenshot" -> R.string.ui_tool_display_screenshot
         "view_image" -> R.string.ui_tool_display_view_image
+        "image_gen" -> R.string.ui_tool_display_image_gen
+        "video_generation" -> R.string.ui_tool_display_video_gen
         "py_meta_tools" -> R.string.ui_tool_display_py_meta_tools
         else -> null
     }

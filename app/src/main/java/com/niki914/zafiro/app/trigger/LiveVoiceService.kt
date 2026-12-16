@@ -49,6 +49,7 @@ internal data class VoiceState(
     val active: Boolean = false,
     val ready: Boolean = false,
     val english: Boolean = false,
+    val bilingual: Boolean = false,
     val dialogue: String = "",
     val spoken: String = "",
     val paused: Boolean = false,
@@ -124,6 +125,7 @@ class LiveVoiceService : Service() {
     private var refining = 0
     private val listening get() = when {
         state.value.paused -> R.string.voice_paused
+        state.value.bilingual -> R.string.voice_listening_bilingual
         state.value.english -> R.string.voice_listening_en
         else -> R.string.voice_listening
     }
@@ -215,6 +217,10 @@ class LiveVoiceService : Service() {
             }
         }
         val english = state.value.english
+        val audioPrefs = getSharedPreferences("zephyr_audio", 0)
+        var realtime = audioPrefs.getBoolean("realtime_enabled", false)
+        val realtimeModel = audioPrefs.getString("realtime_model", null)?.trim().orEmpty().ifBlank { "gpt-realtime" }
+        val realtimeVoice = audioPrefs.getString("realtime_voice", null)?.trim().orEmpty().ifBlank { "marin" }
         val progress = VoiceProgress(english)
         val progressQuestions = setOf(
             "что ты делаешь", "что ты сейчас делаешь", "статус задачи", "что с задачей", "на каком ты этапе",
@@ -242,9 +248,12 @@ class LiveVoiceService : Service() {
         fun submit(message: String): Boolean {
             val busy = agent.status.value.isRunning || answering ||
                 (spokenCommand(message) in progressQuestions && progress.description() != null)
-            return when (val route = TaskRouting.route(message, busy)) {
-                is TaskRoute.Parallel -> startParallel(route)
-                is TaskRoute.Deferred -> queue(route.text)
+            val route = TaskRouting.route(message, busy)
+            val askRealtime = realtime && route == TaskRoute.Main && turns.pending.isEmpty() &&
+                realtimeQuestion(message)
+            return when (val selected = if (askRealtime) TaskRoute.Dialogue else route) {
+                is TaskRoute.Parallel -> startParallel(selected)
+                is TaskRoute.Deferred -> queue(selected.text)
                 TaskRoute.Main -> queue(message)
                 TaskRoute.Dialogue -> {
                     val accepted = questions.enqueue(message)
@@ -261,24 +270,39 @@ class LiveVoiceService : Service() {
             accepted
         }
         val models = VoiceModels(applicationContext)
+        val bilingual = getSharedPreferences("zephyr_audio", 0).getBoolean("bilingual_asr", false)
         val precise = getSharedPreferences("zephyr_audio", 0).getBoolean("precise_asr", false)
         fun baseProgress(progress: Int) {
-            if (LiveVoice.owner === agent) state.update { it.copy(download = if (precise) progress / 4 else progress) }
+            if (LiveVoice.owner === agent) state.update { it.copy(download = if (precise) progress / 3 else progress) }
         }
         val model = models.prepare(if (english) VoiceModels.Pack.English else VoiceModels.Pack.Speech) { progress ->
-            baseProgress(if (english) progress else progress * 53 / 100)
+            baseProgress(when {
+                bilingual -> if (english) progress * 70 / 100 else progress * 24 / 100
+                english -> progress
+                else -> progress * 53 / 100
+            })
         }
         if (!english) try {
             val voice = models.prepare(VoiceModels.Pack.Voice) { progress ->
-                baseProgress(53 + progress * 47 / 100)
+                baseProgress(if (bilingual) 24 + progress * 21 / 100 else 53 + progress * 47 / 100)
             }
             piper = PiperVoice(voice)
         } catch (_: IOException) {
             // Android offline TTS remains available if only the optional voice failed to download.
         }
+        val alternate = if (!bilingual) null else try {
+            models.prepare(if (english) VoiceModels.Pack.Speech else VoiceModels.Pack.English) { progress ->
+                baseProgress(if (english) 70 + progress * 30 / 100 else 45 + progress * 55 / 100)
+            }
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (_: Exception) {
+            // A cached primary must remain usable offline even if the second model is unavailable.
+            null
+        }
         val accurate = if (!precise) null else try {
             models.prepare(VoiceModels.Pack.Accurate) { progress ->
-                if (LiveVoice.owner === agent) state.update { it.copy(download = 25 + progress * 75 / 100) }
+                if (LiveVoice.owner === agent) state.update { it.copy(download = 33 + progress * 67 / 100) }
             }
         } catch (e: CancellationException) {
             throw e
@@ -322,6 +346,28 @@ class LiveVoiceService : Service() {
                     play(local, ticket = ticket)
                 }
                 return@start
+            }
+            if (realtime && ticket == questions.generation) {
+                val reply = playRealtime(agent, ticket, question, dialogue.contextFor(question), realtimeModel, realtimeVoice)
+                if (stopping || !turns.matches(manager.main) || ticket != questions.generation) return@start
+                when (reply) {
+                    is RealtimeReply.Spoken -> {
+                        if (reply.transcript.isNotBlank()) dialogue.remember(question, reply.transcript)
+                        lastReply = SystemClock.elapsedRealtime()
+                        return@start
+                    }
+                    RealtimeReply.Interrupted -> return@start
+                    RealtimeReply.Unavailable -> {
+                        // One failing endpoint must not introduce a timeout on every subsequent turn.
+                        realtime = false
+                        state.update { it.copy(error = R.string.voice_realtime_fallback) }
+                    }
+                    RealtimeReply.Handoff -> Unit
+                }
+                if (!agent.status.value.isRunning) {
+                    queue(question)
+                    return@start
+                }
             }
             val parts = Channel<String>(Channel.UNLIMITED)
             val reader = launch {
@@ -446,7 +492,7 @@ class LiveVoiceService : Service() {
                 "repeat your answer" -> launch { play(turns.answer()) }
                 "останови задачу", "stop the task" -> agent.stop()
                 else -> {
-                    val cleaned = cleanTranscript(command, english)
+                    val cleaned = cleanTranscript(command, english && !state.value.bilingual)
                     submit(cleaned)
                 }
             }
@@ -499,9 +545,15 @@ class LiveVoiceService : Service() {
                     true
                 }
             },
-            ready = {
+            alternateModel = alternate,
+            ready = { dual ->
                 launch {
-                    state.update { it.copy(ready = true, download = null) }
+                    state.update { it.copy(
+                        ready = true,
+                        download = null,
+                        bilingual = dual,
+                        error = if (bilingual && !dual) R.string.voice_bilingual_fallback else it.error,
+                    ) }
                     getSystemService(NotificationManager::class.java).notify(ID, notification(listening))
                 }
             },
@@ -532,6 +584,49 @@ class LiveVoiceService : Service() {
                 }
             }
         }
+    }
+
+    private suspend fun playRealtime(
+        agent: Agent, ticket: Long, question: String, prompt: String, model: String, voice: String,
+    ): RealtimeReply = audioGate.withLock {
+        fun valid() = !stopping && !state.value.paused && ticket == questions.generation &&
+            LiveVoice.owner === agent && manager.main === agent
+        if (!valid()) return@withLock RealtimeReply.Interrupted
+        var result: RealtimeReply = RealtimeReply.Interrupted
+        val job = scope.launch {
+            var reference: PlaybackReference? = null
+            try {
+                result = RealtimeVoice.answer(agent.boundConfigId, model, voice, prompt) { text ->
+                    withContext(Dispatchers.Main.immediate) {
+                        if (!valid() || refining > 0 || state.value.partial.isNotBlank()) return@withContext false
+                        val current = reference
+                        if (current == null) {
+                            reference = PlaybackReference(text)
+                            playbackRef = reference
+                            getSystemService(NotificationManager::class.java).notify(ID, notification(R.string.voice_speaking))
+                        } else current.update(text)
+                        state.update { it.copy(speaking = true, spoken = text, dialogue = "$question\n$text") }
+                        true
+                    }
+                }
+            } finally {
+                if (reference != null && playbackRef === reference) {
+                    playbackRef = null
+                    state.update { it.copy(speaking = false) }
+                    if (!stopping) getSystemService(NotificationManager::class.java).notify(ID, notification(listening))
+                }
+            }
+        }
+        speech = job
+        try {
+            while (job.isActive && valid()) delay(60)
+            if (!valid()) job.cancel()
+            job.join()
+        } finally {
+            job.cancel()
+            speech = null
+        }
+        result
     }
 
     private suspend fun play(

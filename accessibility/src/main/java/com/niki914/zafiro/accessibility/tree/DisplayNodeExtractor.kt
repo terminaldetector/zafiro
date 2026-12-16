@@ -25,6 +25,7 @@ class ExtractedScreenTree(
 
 object DisplayNodeExtractor {
 
+    private val resourceName = Regex("[A-Za-z_][A-Za-z0-9_]{0,63}")
     private const val MAX_NODES = 200
     private const val MAX_RAW_VISITED = 1000
     private const val MAX_RAW_DEPTH = 70
@@ -97,17 +98,22 @@ object DisplayNodeExtractor {
 
         val rawNodeMap = HashMap<Int, AccessibilityNodeInfo>()
         val flatNodes = mutableListOf<NodeInfo>()
-        var indexCounter = 0
 
         fun materialize(node: PrunedNode): NodeInfo? {
-            if (indexCounter >= MAX_NODES) return null
-            val idx = indexCounter++
+            if (flatNodes.size >= MAX_NODES) return null
+            val idx = flatNodes.size
             rawNodeMap[idx] = node.rawNode
 
-            val materializedChildren = node.children.mapNotNull { child ->
-                materialize(child)
-            }
-
+            val raw = node.rawNode
+            // Android view IDs are useful for unlabelled controls. Do not surface arbitrary
+            // Compose test tags, package prefixes or dynamic strings as resource identifiers.
+            val viewId = if (!raw.isPassword && (node.isClickable || node.isEditable ||
+                    node.isLongClickable || node.isScrollable || node.semanticType == SemanticType.INPUT)) {
+                raw.viewIdResourceName?.substringAfter(":id/", "")?.takeIf(resourceName::matches).orEmpty()
+            } else ""
+            val hint = if (!raw.isPassword && (node.isEditable || node.semanticType == SemanticType.INPUT)) {
+                raw.hintText?.toString()?.take(100)?.takeUnless { it == node.text || it == node.contentDesc }.orEmpty()
+            } else ""
             val info = NodeInfo(
                 index = idx,
                 semanticType = node.semanticType,
@@ -119,11 +125,16 @@ object DisplayNodeExtractor {
                 isEditable = node.isEditable,
                 isScrollable = node.isScrollable,
                 isChecked = node.isChecked,
-                children = materializedChildren,
+                children = emptyList(),
                 moreSummary = node.moreSummary,
+                hint = hint,
+                viewId = viewId,
             )
-            flatNodes.add(info.copy(children = emptyList()))
-            return info
+            // Preserve preorder in the action table. Only branches need a second representation.
+            flatNodes.add(info)
+            if (node.children.isEmpty() || flatNodes.size == MAX_NODES) return info
+            val children = node.children.mapNotNull { materialize(it) }
+            return info.copy(children = children)
         }
 
         val finalizedChildren = prunedRoots.mapNotNull { materialize(it) }
@@ -147,7 +158,7 @@ object DisplayNodeExtractor {
 
         return ExtractedScreenTree(
             root = rootNode,
-            flatNodes = flatNodes.sortedBy { it.index },
+            flatNodes = flatNodes,
             rawNodeMap = rawNodeMap,
             appPackage = appPackage,
             version = version,
@@ -173,8 +184,9 @@ object DisplayNodeExtractor {
         }
 
         val className = node.className?.toString().orEmpty()
-        val text = node.text?.toString().orEmpty()
-        val contentDesc = node.contentDescription?.toString().orEmpty()
+        // Redact before the tree is used for search, snapshots, watches or scroll summaries.
+        val text = if (node.isPassword) "" else node.text?.toString().orEmpty()
+        val contentDesc = if (node.isPassword) "[password]" else node.contentDescription?.toString().orEmpty()
         val isClickable = node.isClickable
         val isLongClickable = node.isLongClickable
         val isEditable = node.isEditable
@@ -185,7 +197,7 @@ object DisplayNodeExtractor {
         node.getBoundsInScreen(androidRect)
         val bounds = Rect(androidRect.left, androidRect.top, androidRect.right, androidRect.bottom)
 
-        val nodeType = PruningRules.mapSemanticType(className, parentType)
+        val nodeType = if (isEditable) SemanticType.INPUT else PruningRules.mapSemanticType(className, parentType)
 
         val isCollapsible = (rawDepth > 0) &&
                 nodeType == SemanticType.CONTAINER &&
@@ -201,7 +213,7 @@ object DisplayNodeExtractor {
         val effectiveParentType = if (isCollapsible) parentType else nodeType
 
         val childResults = mutableListOf<PrunedNode>()
-        val childCount = node.childCount
+        val childCount = if (node.isPassword) 0 else node.childCount
         for (i in 0 until childCount) {
             if (pool.isExhausted) break
             val rawChild = node.getChild(i) ?: continue

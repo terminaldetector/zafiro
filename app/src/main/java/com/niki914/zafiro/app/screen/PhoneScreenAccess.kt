@@ -41,9 +41,7 @@ open class PhoneScreenAccess {
         if (need == Need.OpenApp) return null
         if (connected()) return null
 
-        // Overlay is only needed for the floating panel, not for Accessibility node or image access.
-        ensureOne(Permission.ACCESSIBILITY)
-        if (waitUntilConnected()) return null
+        // A tool call must never navigate to the switch that controls its own service.
         if (permissions.status(Permission.ACCESSIBILITY) != PermissionState.GRANTED) {
             return PhoneScreenDenial(
                 code = "ACCESSIBILITY_UNAVAILABLE",
@@ -51,6 +49,7 @@ open class PhoneScreenAccess {
                     "Enable Zephyr in Settings > Accessibility, then retry.",
             )
         }
+        if (waitUntilConnected()) return null
         return PhoneScreenDenial(
             code = "SERVICE_NOT_CONNECTED",
             message = "Accessibility is granted, but the service did not connect. Retry in a moment.",
@@ -71,11 +70,6 @@ open class PhoneScreenAccess {
         return null
     }
 
-    private suspend fun ensureOne(permission: Permission) {
-        val manager = permissions
-        if (manager.status(permission) == PermissionState.GRANTED) return
-        manager.request(permission)
-    }
 }
 
 data class PhoneScreenDenial(

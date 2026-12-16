@@ -68,14 +68,25 @@ internal class ParallelDialogue(
         }
     }
 
-    suspend fun reply(question: String, display: (String) -> Unit, speak: (String) -> Unit) {
+    fun contextFor(question: String): String {
         val task = agent.conversation.value.turns.lastOrNull()
         val visible = task?.blocks?.filterIsInstance<TurnBlock.Text>()?.lastOrNull()?.text.orEmpty()
         val status = progress(agent.status.value)
-        val prompt = "Running request: ${task?.userText.orEmpty().take(600)}\nStatus: $status\n" +
+        return "Latest request: ${task?.userText.orEmpty().take(600)}\nStatus: $status\n" +
             voiceActionTrace(task?.blocks.orEmpty()) +
             "Visible progress: ${PreviewMarkers.strip(visible).takeLast(500)}\n" +
             recent.joinToString("\n").takeLast(1200) + "\nSpoken question: ${question.take(2000)}"
+    }
+
+    fun remember(question: String, answer: String) {
+        recent.addLast("User: $question\nZephyr: $answer")
+        if (recent.size > 4) recent.removeFirst()
+        agent.recordDialogue(question, answer)
+    }
+
+    suspend fun reply(question: String, display: (String) -> Unit, speak: (String) -> Unit) {
+        val status = progress(agent.status.value)
+        val prompt = contextFor(question)
         val output = StringBuilder()
         val phrases = SpokenStream()
         var buffered = true
@@ -123,8 +134,6 @@ internal class ParallelDialogue(
             }
         }
         display("$question\n$output")
-        recent.addLast("User: $question\nZephyr: $output")
-        if (recent.size > 4) recent.removeFirst()
-        agent.recordDialogue(question, output.toString())
+        remember(question, output.toString())
     }
 }

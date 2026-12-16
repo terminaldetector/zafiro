@@ -14,6 +14,7 @@ import android.view.Display
 import android.view.accessibility.AccessibilityNodeInfo
 import android.view.accessibility.AccessibilityWindowInfo
 import com.niki914.logging.Logger
+import com.niki914.zafiro.api.screen.ScreenRestrictions
 import com.niki914.zafiro.api.util.runCatchingCancellable
 import com.niki914.zafiro.api.util.tryOrNull
 import kotlinx.coroutines.suspendCancellableCoroutine
@@ -128,24 +129,46 @@ object SystemAccessibilityDriver : AccessibilityDriver {
             return null
         }
 
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-            val windows = service.windowsOnAllDisplays.get(displayId)
-            if (!windows.isNullOrEmpty()) {
-                try {
-                    val root = firstRoot(windows)
-                    if (root != null) return root
-                } finally {
-                    recycleWindows(windows)
-                }
+        val root = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            val all = service.windowsOnAllDisplays
+            try {
+                // rootInActiveWindow may refer to a different display. Never cross that boundary.
+                firstRoot(all.get(displayId).orEmpty())
+            } finally {
+                for (i in 0 until all.size()) recycleWindows(all.valueAt(i))
             }
+        } else if (displayId == Display.DEFAULT_DISPLAY) service.rootInActiveWindow else null
+        if (root != null && ScreenRestrictions.denied(root.packageName?.toString(), input = false) != null) {
+            @Suppress("DEPRECATION")
+            root.recycle()
+            return null
         }
+        return root
+    }
 
-        if (displayId == Display.DEFAULT_DISPLAY) {
-            return service.rootInActiveWindow
-        }
-
-        Logger.w(TAG, "No active window found on displayId=$displayId")
-        return null
+    // Check inside the gesture queue, after any earlier swipe has finished. Coordinates and full
+    // screenshots can affect a second application in split-screen, even when it has no focus.
+    @Suppress("DEPRECATION")
+    private fun permitted(display: Int, input: Boolean): Boolean {
+        val service = serviceRef ?: return false
+        return tryOrNull {
+            val all = if (Build.VERSION.SDK_INT >= 30) service.windowsOnAllDisplays else null
+            val windows = if (all != null) all.get(display).orEmpty() else service.windows
+            try {
+                var found = false
+                for (window in windows) {
+                    if (window.type != AccessibilityWindowInfo.TYPE_APPLICATION) continue
+                    val root = window.root ?: return@tryOrNull false
+                    val pkg = try { root.packageName?.toString() } finally { root.recycle() }
+                    if (ScreenRestrictions.denied(pkg, input) != null) return@tryOrNull false
+                    found = true
+                }
+                found
+            } finally {
+                if (all == null) recycleWindows(windows)
+                else for (i in 0 until all.size()) recycleWindows(all.valueAt(i))
+            }
+        } == true
     }
 
     override suspend fun dispatchGesture(
@@ -161,6 +184,7 @@ object SystemAccessibilityDriver : AccessibilityDriver {
             return@dispatch false
         }
 
+        if (!permitted(displayId, input = true)) return@dispatch false
         val path = Path().apply {
             moveTo(startX, startY)
             lineTo(endX, endY)
@@ -206,7 +230,8 @@ object SystemAccessibilityDriver : AccessibilityDriver {
             return null
         }
 
-        return withTimeoutOrNull(SCREENSHOT_TIMEOUT_MS) {
+        if (!permitted(displayId, input = false)) return null
+        val shot: Bitmap? = withTimeoutOrNull(SCREENSHOT_TIMEOUT_MS) {
             suspendCancellableCoroutine { cont ->
                 service.takeScreenshot(
                     displayId,
@@ -229,6 +254,11 @@ object SystemAccessibilityDriver : AccessibilityDriver {
                 )
             }
         }
+        if (shot != null && !permitted(displayId, input = false)) {
+            shot.recycle()
+            return null
+        }
+        return shot
     }
 
     override fun performNodeAction(
@@ -237,6 +267,7 @@ object SystemAccessibilityDriver : AccessibilityDriver {
         text: String?,
     ): Boolean {
         return tryOrNull {
+            if (ScreenRestrictions.denied(node.packageName?.toString(), input = true) != null) return@tryOrNull false
             if (action == AccessibilityNodeInfo.ACTION_SET_TEXT && text != null) {
                 val bundle = Bundle().apply {
                     putCharSequence(AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE, text)
@@ -249,6 +280,7 @@ object SystemAccessibilityDriver : AccessibilityDriver {
     }
 
     override fun performGlobalAction(action: Int): Boolean {
+        if (!permitted(Display.DEFAULT_DISPLAY, input = true)) return false
         return tryOrNull { serviceRef?.performGlobalAction(action) } ?: false
     }
 

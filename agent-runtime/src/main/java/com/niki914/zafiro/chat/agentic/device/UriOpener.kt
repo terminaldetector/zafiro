@@ -1,6 +1,7 @@
 package com.niki914.zafiro.chat.agentic.device
 
 import android.content.Intent
+import com.niki914.zafiro.api.screen.ScreenRestrictions
 import android.net.Uri
 import com.niki914.xposed.api.util.ContextProvider
 import com.niki914.zafiro.api.screen.ShowResult
@@ -20,6 +21,12 @@ object UriOpener {
             ?: return ShowResult.Failed("CONTEXT_UNAVAILABLE")
         return runCatchingCancellable {
             val intent = Intent(Intent.ACTION_VIEW, parsed).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            val handler = intent.resolveActivity(context.packageManager)
+                ?: return ShowResult.Failed("URI_OPEN_FAILED")
+            ScreenRestrictions.denied(handler.packageName, input = true)?.let { return ShowResult.Failed(it) }
+            // Pin a resolved handler so a changed default cannot race the package check.
+            if (handler.packageName != "android") intent.component = handler
+            else if (ScreenRestrictions.blocked().isNotEmpty()) return ShowResult.Failed("CHOOSE_BROWSER_PACKAGE")
             context.startActivity(intent)
             ShowResult.Shown("URI opened.")
         }.getOrElse {

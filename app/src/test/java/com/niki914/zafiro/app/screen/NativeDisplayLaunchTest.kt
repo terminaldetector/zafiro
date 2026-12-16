@@ -28,6 +28,20 @@ class NativeDisplayLaunchTest {
         assertEquals(40L, testScheduler.currentTime)
     }
 
+    @Test fun existingBrowserStillReceivesTheUrlOnceAndItsDisplayIsCheckedAgain() = runTest {
+        val observations = ArrayDeque(listOf(NativePresence.Target, NativePresence.Target))
+        var starts = 0
+        val result = launchAndVerify({ observations.removeFirst() }, navigate = true) { starts++; true }
+        assertEquals(StartAppResult.Ok, result)
+        assertEquals(1, starts)
+        assertEquals(0, observations.size)
+    }
+
+    @Test fun existingBrowserOnThePhoneDoesNotReceiveBackgroundNavigation() = runTest {
+        val result = launchAndVerify({ NativePresence.Main }, navigate = true) { error("Do not send the URL") }
+        assertEquals(StartAppResult.InUseOnMain, result)
+    }
+
     @Test
     fun appAlreadyOnMainIsNeverMoved() = runTest {
         val result = launchAndVerify({ NativePresence.Main }) { error("Must leave the user app alone") }

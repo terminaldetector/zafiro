@@ -1,3 +1,4 @@
+// 保护：屏幕工具必须校验目标窗口及所属会话，失败时不能误操作手机主屏。
 package com.niki914.zafiro.chat.agentic.buildin.impl
 
 import com.niki914.zafiro.api.screen.ActResult
@@ -12,6 +13,7 @@ import com.niki914.zafiro.api.screen.ScreenAction
 import com.niki914.zafiro.api.screen.ScreenId
 import com.niki914.zafiro.api.screen.ScreenInfo
 import com.niki914.zafiro.api.screen.ScreenKind
+import com.niki914.zafiro.api.screen.ScreenRestrictions
 import com.niki914.zafiro.api.screen.ScreenSnapshot
 import com.niki914.zafiro.api.screen.Screens
 import com.niki914.zafiro.api.screen.SemanticToken
@@ -59,6 +61,12 @@ class ScreenToolsTest {
     fun tearDown() {
         ServiceRegistry.clearForTest()
         ContextProvider.clearForTest()
+    }
+
+    @Test fun accessSwitchCannotBeChangedByDirectSettingsCommands() {
+        assertTrue(com.niki914.zafiro.chat.agentic.isAccessibilityChange("settings put secure accessibility_enabled 0"))
+        assertTrue(com.niki914.zafiro.chat.agentic.isAccessibilityChange("settings --user 0 delete secure enabled_accessibility_services"))
+        assertTrue(!com.niki914.zafiro.chat.agentic.isAccessibilityChange("settings get secure accessibility_enabled"))
     }
 
     @Test
@@ -213,6 +221,65 @@ class ScreenToolsTest {
         withContext(AgentTenantContext(tenantId = "tenant", conversationId = "mine")) {
             invokeText(name, json)
         }
+
+    @Test fun autoRoutesBrowserUriToThisChatsMatchingWindowOnly() = runTest {
+        screens.hints = mapOf(
+            phone to "last_package=com.android.chrome",
+            ScreenId("vd-999") to "last_package=com.android.chrome",
+            screens.first.id to "last_package=com.android.chrome",
+        )
+        val result = inChat("open",
+            """{"kind":"global","screen":"auto","browser_package":"com.android.chrome","uri":"https://example.org"}""")
+        assertTrue(result.payload.startsWith("vd-1\t"))
+        assertEquals(ShowTarget.PackageName("com.android.chrome", "https://example.org"), screens.first.shown)
+        assertNull(screens.second.shown)
+        assertNull(screen.shown)
+    }
+
+    @Test fun rejectedAutoReuseDoesNotDiscardTheExistingWindowOrRetryElsewhere() = runTest {
+        screens.hints = mapOf(screens.first.id to "last_package=org.app")
+        screens.first.reject = true
+        val result = inChat("open", """{"kind":"global","screen":"auto","package_name":"org.app"}""")
+        assertEquals("SECONDARY_ACTIVITY_DENIED", result.code)
+        assertNull(screens.closed)
+        assertNull(screens.second.shown)
+        assertNull(screen.shown)
+    }
+
+    @Test fun autoCreatesANewWindowInsteadOfReusingAnotherApp() = runTest {
+        screens.hints = mapOf(screens.first.id to "last_package=org.app")
+        val result = inChat("open", """{"kind":"global","screen":"auto","package_name":"org.other"}""")
+        assertTrue(result.payload.startsWith("vd-2\t"))
+        assertNull(screens.first.shown)
+        assertEquals(ShowTarget.PackageName("org.other"), screens.second.shown)
+    }
+
+    @Test fun blockedBrowserAndSettingsNeverReachWindowAllocation() = runTest {
+        val before = ScreenRestrictions.blocked()
+        try {
+            ScreenRestrictions.replace(setOf("org.mozilla.firefox"))
+            val result = inChat("open",
+                """{"kind":"global","screen":"auto","browser_package":"org.mozilla.firefox","uri":"https://example.org"}""")
+            assertEquals(ScreenRestrictions.BLOCKED, result.code)
+            val settings = inChat("open", """{"kind":"global","screen":"new_window","package_name":"com.android.settings"}""")
+            assertEquals(ScreenRestrictions.MANUAL, settings.code)
+            assertEquals(0, screens.allocations)
+        } finally {
+            ScreenRestrictions.replace(before)
+        }
+    }
+
+    @Test fun browserRequiresHttpsAndDoesNotFallBackToAnImplicitIntent() = runTest {
+        for (url in listOf("http://example.org", "intent://example.org", "https://user:pwd@example.org", "https:abc")) {
+            val bad = invokeText("open",
+                """{"kind":"global","screen":"phone","browser_package":"org.mozilla.firefox","uri":"$url"}""")
+            assertEquals(SCREEN_INVALID_ARGUMENTS, bad.code)
+            assertNull(screen.shown)
+        }
+        invokeText("open",
+            """{"kind":"global","screen":"phone","browser_package":"org.mozilla.firefox","uri":"https://example.org"}""")
+        assertEquals(ShowTarget.PackageName("org.mozilla.firefox", "https://example.org"), screen.shown)
+    }
 
     @Test fun oneCallOpensAndReturnsOnlyTheNewPrivateWindow() = runTest {
         val result = inChat("open", """{"kind":"global","screen":"new_window","uri":"https://example.org"}""")
@@ -378,9 +445,16 @@ class ScreenToolsTest {
     ) : Screens {
         val first = RecordingScreen(ScreenId("vd-1"), emptyList())
         val second = RecordingScreen(ScreenId("vd-2"), emptyList())
+        var hints: Map<ScreenId, String> = emptyMap()
+        override fun windowHints(owner: String): Map<ScreenId, String> {
+            check(owner == "mine")
+            return hints
+        }
+        var allocations = 0
         var closed: ScreenId? = null
         override suspend fun openWindow(owner: String, orientation: VirtualDisplayOrientation): OpenResult {
             check(owner == "mine")
+            allocations++
             return OpenResult.Opened(ScreenInfo(second.id, second.kind, 100, 200))
         }
 

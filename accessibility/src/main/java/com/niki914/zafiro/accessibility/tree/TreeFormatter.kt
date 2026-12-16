@@ -1,11 +1,8 @@
 package com.niki914.zafiro.accessibility.tree
 
 import com.niki914.zafiro.api.screen.NodeInfo
-import java.util.concurrent.atomic.AtomicBoolean
-import java.util.concurrent.atomic.AtomicInteger
 
 object TreeFormatter {
-
     fun toYaml(
         root: NodeInfo,
         screenWidth: Int,
@@ -14,79 +11,60 @@ object TreeFormatter {
         version: String,
         totalNodesCount: Int,
         depthExceeded: Boolean,
-    ): String {
-        val sb = StringBuilder()
-        sb.append("screen: [$screenWidth, $screenHeight]\n")
-        sb.append("app: $appPackage\n")
-        sb.append("version: \"$version\"\n")
-        sb.append("tree:\n")
+    ): String = buildString {
+        append("screen: [$screenWidth, $screenHeight]\n")
+        append("app: $appPackage\n")
+        append("version: \"$version\"\n")
+        append("tree:\n")
         for (child in root.children) {
-            sb.append("  - ${nodeToYamlLine(child, indent = 2, screenWidth, screenHeight, version)}\n")
+            append("  - ")
+            appendNode(child, 2, screenWidth, screenHeight)
+            append('\n')
         }
-        if (totalNodesCount >= 200) {
-            sb.append("# truncated: max_nodes(200)\n")
-        }
-        if (depthExceeded) {
-            sb.append("# truncated: max_depth(20)\n")
-        }
-        return sb.toString()
+        if (totalNodesCount >= 200) append("# truncated: max_nodes(200)\n")
+        if (depthExceeded) append("# truncated: max_depth(20)\n")
     }
 
-    private fun nodeToYamlLine(
-        node: NodeInfo,
-        indent: Int,
-        screenWidth: Int,
-        screenHeight: Int,
-        version: String,
-    ): String {
-        val sb = StringBuilder()
-        sb.append(
-            "{i: ${node.index}, t: ${node.semanticType.name.lowercase()}, b: [${node.bounds.left},${node.bounds.top},${node.bounds.right},${node.bounds.bottom}], pos: ${
-                PruningRules.posOf(node.bounds, screenWidth, screenHeight)
-            }"
-        )
+    // Append into a single buffer instead of copying a complete subtree at every depth.
+    private fun StringBuilder.appendNode(node: NodeInfo, indent: Int, width: Int, height: Int) {
+        append("{i: ").append(node.index).append(", t: ").append(node.semanticType.name.lowercase())
+        val rect = node.bounds
+        append(", b: [").append(rect.left).append(',').append(rect.top).append(',')
+            .append(rect.right).append(',').append(rect.bottom).append(']')
+        append(", pos: ").append(PruningRules.posOf(rect, width, height))
+        if (node.text.isNotEmpty()) append(", txt: ").append(label(node.text))
+        if (node.contentDesc.isNotEmpty() && node.contentDesc != node.text) append(", h: ").append(label(node.contentDesc))
+        if (node.hint.isNotBlank()) append(", hint: ").append(label(node.hint))
+        if (node.viewId.isNotBlank()) append(", id: ").append(node.viewId)
+        if (node.isClickable) append(", tap: true")
+        if (node.isLongClickable) append(", hold: true")
+        if (node.isEditable) append(", edit: true")
+        if (node.isScrollable) append(", scroll: true")
+        if (node.isChecked) append(", checked: true")
 
-        if (node.text.isNotEmpty()) {
-            sb.append(", txt: ${quoteIfNeeded(PruningRules.normalizeText(node.text))}")
-        }
-
-        if (node.contentDesc.isNotEmpty()) {
-            sb.append(", h: ${quoteIfNeeded(PruningRules.normalizeText(node.contentDesc))}")
-        }
-
-        if (node.isClickable) sb.append(", tap: true")
-        if (node.isLongClickable) sb.append(", hold: true")
-        if (node.isEditable) sb.append(", edit: true")
-        if (node.isScrollable) sb.append(", scroll: true")
-        if (node.isChecked) sb.append(", checked: true")
-
-        val children = node.children
-        if (children.isNotEmpty()) {
-            sb.append(", ch: [\n")
-            for ((index, child) in children.withIndex()) {
-                sb.append(" ".repeat(indent + 2))
-                sb.append("- ${nodeToYamlLine(child, indent + 2, screenWidth, screenHeight, version)}")
-                if (index == children.lastIndex) {
-                    sb.append("]")
-                } else {
-                    sb.append("\n")
-                }
+        if (node.children.isNotEmpty()) {
+            append(", ch: [")
+            for ((index, child) in node.children.withIndex()) {
+                if (index > 0) append(',')
+                append('\n')
+                repeat(indent + 2) { append(' ') }
+                appendNode(child, indent + 2, width, height)
             }
+            append(']')
         }
-
         if (node.moreSummary.isNotEmpty()) {
-            sb.append(", more: [${node.moreSummary.joinToString(", ") { quoteIfNeeded(it) }}]")
+            append(", more: [")
+            node.moreSummary.joinTo(this, ", ") { label(it) }
+            append(']')
         }
-
-        sb.append("}")
-        return sb.toString()
+        append('}')
     }
 
-    private fun quoteIfNeeded(text: String): String {
-        return if (PruningRules.needsQuoting(text)) {
-            "\"${text.replace("\"", "\\\"")}\""
-        } else {
-            text
-        }
+    private fun label(text: String): String {
+        // Normalization truncates after 30 characters. Avoid copying long articles first.
+        val short = PruningRules.normalizeText(text.take(31))
+        return if (PruningRules.needsQuoting(short) || '\\' in short) {
+            "\"" + short.replace("\\", "\\\\").replace("\"", "\\\"") + "\""
+        } else short
     }
 }

@@ -1,6 +1,7 @@
 package com.niki914.zafiro.app.screen
 
 import android.app.KeyguardManager
+import android.content.Intent
 import android.os.PowerManager
 import com.niki914.zafiro.accessibility.port.A11yDisplayScreen
 import com.niki914.zafiro.accessibility.port.DefaultDisplayPort
@@ -18,6 +19,7 @@ import com.niki914.zafiro.api.screen.ScreenTreeUnavailable
 import com.niki914.zafiro.api.screen.ShowResult
 import com.niki914.zafiro.api.screen.ShowTarget
 import com.niki914.zafiro.api.screen.Target
+import com.niki914.zafiro.api.util.runCatchingCancellable
 import com.niki914.zafiro.app.ui.viewer.InAppPreviewBridge
 import com.niki914.zafiro.chat.agentic.device.AppLauncher
 import com.niki914.zafiro.chat.agentic.device.UriOpener
@@ -90,15 +92,26 @@ class PhoneDisplayScreen(
 
     override suspend fun show(target: ShowTarget): ShowResult {
         if (locked()) return ShowResult.Failed("DEVICE_LOCKED")
+        launchDenial(target)?.let { return ShowResult.Failed(it) }
         access.prepare(PhoneScreenAccess.Need.OpenApp)?.let { denied ->
             return ShowResult.Failed(denied.code)
         }
         return when (target) {
-            is ShowTarget.PackageName -> AppLauncher.launch(packageName = target.packageName, appName = null)
+            is ShowTarget.PackageName -> target.browserUrl?.let { launchBrowser(target.packageName, it) }
+                ?: AppLauncher.launch(packageName = target.packageName, appName = null)
             is ShowTarget.Uri -> UriOpener.open(target.uri)
             is ShowTarget.InAppPreview -> showInAppPreview(target.url)
         }
     }
+
+    private fun launchBrowser(pkg: String, url: String): ShowResult = runCatchingCancellable {
+        val context = applicationContext()
+        val intent = browserIntent(context.packageManager, pkg, url)
+            ?: return@runCatchingCancellable ShowResult.Failed("BROWSER_UNAVAILABLE")
+        if (locked()) return@runCatchingCancellable ShowResult.Failed("DEVICE_LOCKED")
+        context.startActivity(intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+        ShowResult.Shown("Browser launch requested. Verify the page on phone.")
+    }.getOrElse { ShowResult.Failed("BROWSER_LAUNCH_FAILED") }
 
     private fun showInAppPreview(url: String): ShowResult {
         val trimmed = url.trim()

@@ -8,6 +8,8 @@ import android.media.audiofx.AcousticEchoCanceler
 import com.k2fsa.sherpa.onnx.OnlineRecognizer
 import com.k2fsa.sherpa.onnx.OnlineRecognizerConfig
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
@@ -38,10 +40,41 @@ internal class LocalSpeech(private val model: File) {
             maxActivePaths = 6
             hotwordsScore = 1.5f
             enableEndpoint = true
-            endpointConfig.rule2.minTrailingSilence = 0.95f
+            endpointConfig.rule2.minTrailingSilence = 0.78f
             endpointConfig.rule3.minUtteranceLength = 60f
         }
         return OnlineRecognizer(null, cfg)
+    }
+
+    private inner class Decoder(val engine: OnlineRecognizer) : AutoCloseable {
+        val stream = if (english) engine.createStream() else engine.createStream(
+            "выключи микрофон/заверши голосовой чат/повтори ответ/останови запись/прочитай последний ответ"
+        )
+
+        init { check(stream.ptr != 0L) }
+
+        fun feed(samples: FloatArray) {
+            stream.acceptWaveform(samples, rate)
+        }
+
+        fun ready() = engine.isReady(stream)
+        fun decode() { while (ready()) engine.decode(stream) }
+        fun result() = engine.getResult(stream)
+        fun end() = engine.isEndpoint(stream)
+        fun reset() = engine.reset(stream)
+        override fun close() {
+            try { stream.release() } finally { engine.release() }
+        }
+    }
+
+    private fun decoder(): Decoder {
+        val engine = recognizer()
+        try {
+            return Decoder(engine)
+        } catch (error: Throwable) {
+            engine.release()
+            throw error
+        }
     }
 
     // Permission is checked by the visible activity and again by the microphone service.
@@ -51,18 +84,25 @@ internal class LocalSpeech(private val model: File) {
         paused: () -> Boolean,
         onLevel: (Float) -> Unit,
         interrupt: suspend (PlaybackReference) -> Boolean,
-        ready: () -> Unit,
+        alternateModel: File?,
+        ready: (Boolean) -> Unit,
         refine: Boolean,
         result: suspend (String, Boolean, FloatArray?) -> Unit,
     ) = withContext(Dispatchers.IO) {
-        val engine = recognizer()
+        val primary = decoder()
         try {
             ensureActive()
-            val stream = if (english) engine.createStream() else engine.createStream(
-                "выключи микрофон/заверши голосовой чат/повтори ответ/останови запись/прочитай последний ответ"
-            )
+            val other = alternateModel?.let {
+                try { LocalSpeech(it).decoder() } catch (_: Exception) { null }
+            }
             try {
-                check(stream.ptr != 0L)
+                val language = VoiceLanguage()
+                fun reset() {
+                    primary.reset()
+                    other?.reset()
+                    language.reset()
+                }
+                ensureActive()
                 val channel = AudioFormat.CHANNEL_IN_MONO
                 val pcm = AudioFormat.ENCODING_PCM_16BIT
                 val minSize = AudioRecord.getMinBufferSize(rate, channel, pcm)
@@ -77,7 +117,7 @@ internal class LocalSpeech(private val model: File) {
                     val barge = BargeIn(runCatching { echo?.setEnabled(true); echo?.enabled == true }.getOrDefault(false))
                     mic.startRecording()
                     check(mic.recordingState == AudioRecord.RECORDSTATE_RECORDING)
-                    ready()
+                    ready(other != null)
                     val samples = ShortArray(960)
                     val buffer = FloatArray(samples.size)
                     val segment = if (refine) VoiceSegment() else null
@@ -89,7 +129,7 @@ internal class LocalSpeech(private val model: File) {
                         if (paused()) {
                             mic.stop()
                             segment?.clear()
-                            engine.reset(stream)
+                            reset()
                             last = ""
                             output = null
                             interrupted = false
@@ -104,7 +144,7 @@ internal class LocalSpeech(private val model: File) {
                         if (output !== current) {
                             segment?.clear()
                             if (!interrupted || current != null) {
-                                engine.reset(stream)
+                                reset()
                                 last = ""
                                 interrupted = false
                             }
@@ -119,14 +159,34 @@ internal class LocalSpeech(private val model: File) {
                         onLevel((kotlin.math.sqrt(power / n) * 14f).coerceIn(0f, 1f))
                         val frame = if (n == buffer.size) buffer else buffer.copyOf(n)
                         if (current == null && !interrupted) segment?.append(frame)
-                        stream.acceptWaveform(frame, rate)
-                        while (engine.isReady(stream)) engine.decode(stream)
-                        val text = engine.getResult(stream).text.trim()
-                        val end = engine.isEndpoint(stream)
+                        primary.feed(frame)
+                        other?.feed(frame)
+                        // Most 60 ms frames do not need an inference step. Fan out only when both do.
+                        if (other != null && other.ready() && primary.ready()) {
+                            coroutineScope {
+                                val secondary = async(Dispatchers.Default) { other.decode() }
+                                primary.decode()
+                                secondary.await()
+                            }
+                        } else {
+                            primary.decode()
+                            other?.decode()
+                        }
+                        val first = primary.result()
+                        val second = other?.result()
+                        val primaryEnd = primary.end()
+                        val secondaryEnd = other?.end() == true
+                        val firstText = speechWords(first.text)
+                        val secondText = speechWords(second?.text.orEmpty())
+                        // One shared endpoint and one final result, even if one language decoded silence.
+                        val end = phraseEnd(firstText, primaryEnd, secondText, secondaryEnd)
+                        val text = if (second != null && language.chooseAlternate(
+                                firstText, first.ysProbs, secondText, second.ysProbs, end, current,
+                            )) secondText else firstText
                         val pcm = if (end && text.isNotBlank() && !interrupted) segment?.take() else null
                         if (end) {
                             segment?.clear()
-                            engine.reset(stream)
+                            reset()
                         }
                         if (current != null && !interrupted) {
                             if (barge.accepts(current, text, end)) interrupted = interrupt(current)
@@ -144,10 +204,10 @@ internal class LocalSpeech(private val model: File) {
                     mic.release()
                 }
             } finally {
-                stream.release()
+                other?.close()
             }
         } finally {
-            engine.release()
+            primary.close()
         }
     }
 }

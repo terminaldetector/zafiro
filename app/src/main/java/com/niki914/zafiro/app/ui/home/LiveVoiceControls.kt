@@ -70,6 +70,7 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 
 private const val ENGLISH = "english"
+private const val BILINGUAL_ASR = "bilingual_asr"
 private const val PRECISE_ASR = "precise_asr"
 private const val HIDE_VOICE_HINT = "hide_voice_hint"
 
@@ -82,6 +83,10 @@ internal fun rememberVoiceClick(visible: Boolean): () -> Unit {
     val shortcut by LiveVoice.shortcut.collectAsState()
     var prompt by rememberSaveable { mutableStateOf(false) }
     var english by rememberSaveable { mutableStateOf(false) }
+    var bilingual by rememberSaveable { mutableStateOf(false) }
+    var realtime by rememberSaveable { mutableStateOf(false) }
+    var realtimeModel by rememberSaveable { mutableStateOf("gpt-realtime") }
+    var realtimeVoice by rememberSaveable { mutableStateOf("marin") }
     var precise by rememberSaveable { mutableStateOf(false) }
     var hideHint by rememberSaveable { mutableStateOf(false) }
 
@@ -93,7 +98,10 @@ internal fun rememberVoiceClick(visible: Boolean): () -> Unit {
         }
         val hideAfterStart = hideHint
         preferences.edit().putBoolean(ENGLISH, english).apply()
-        audio.edit().putBoolean(PRECISE_ASR, precise).apply()
+        audio.edit().putBoolean(PRECISE_ASR, precise).putBoolean(BILINGUAL_ASR, bilingual)
+            .putBoolean("realtime_enabled", realtime)
+            .putString("realtime_model", realtimeModel.trim().ifBlank { "gpt-realtime" })
+            .putString("realtime_voice", realtimeVoice.trim().ifBlank { "marin" }).apply()
         LiveVoice.start(context)
         scope.launch {
             // A denied or failed start must never suppress the explanation.
@@ -109,8 +117,13 @@ internal fun rememberVoiceClick(visible: Boolean): () -> Unit {
 
     fun begin(userTappedMicrophone: Boolean) {
         english = preferences.getBoolean(ENGLISH, false)
+        realtime = audio.getBoolean("realtime_enabled", false)
+        realtimeModel = audio.getString("realtime_model", null) ?: "gpt-realtime"
+        realtimeVoice = audio.getString("realtime_voice", null) ?: "marin"
         precise = audio.getBoolean(PRECISE_ASR, false)
         hideHint = preferences.getBoolean(HIDE_VOICE_HINT, false)
+        // Never download an extra speech model through the old hidden-prompt path without opt-in.
+        bilingual = audio.getBoolean(BILINGUAL_ASR, false)
         if (userTappedMicrophone && hideHint) requestVoiceAccess() else prompt = true
     }
 
@@ -143,6 +156,22 @@ internal fun rememberVoiceClick(visible: Boolean): () -> Unit {
                 }
                 Row(
                     modifier = Modifier.fillMaxWidth()
+                        .toggleable(bilingual, role = Role.Switch) { bilingual = it },
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                        Text(stringResource(R.string.voice_bilingual), style = MaterialTheme.typography.titleSmall)
+                        Text(
+                            stringResource(if (english) R.string.voice_bilingual_add_ru else R.string.voice_bilingual_add_en),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                    ZafiroSwitch(checked = bilingual, onCheckedChange = null)
+                }
+                Row(
+                    modifier = Modifier.fillMaxWidth()
                         .toggleable(precise, role = Role.Switch) { precise = it },
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(12.dp),
@@ -156,6 +185,25 @@ internal fun rememberVoiceClick(visible: Boolean): () -> Unit {
                         )
                     }
                     ZafiroSwitch(checked = precise, onCheckedChange = null)
+                }
+                Row(Modifier.fillMaxWidth().toggleable(realtime, role = Role.Switch) { realtime = it },
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    Column(Modifier.weight(1f)) {
+                        Text(stringResource(R.string.rt_title), style = MaterialTheme.typography.titleSmall)
+                        Text(stringResource(R.string.rt_detail), style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                    ZafiroSwitch(checked = realtime, onCheckedChange = null)
+                }
+                if (realtime) {
+                    Text(stringResource(R.string.rt_model), style = MaterialTheme.typography.labelLarge)
+                    com.niki914.uikit.textfield.ZafiroTextField(realtimeModel, { realtimeModel = it.take(120) },
+                        Modifier.fillMaxWidth(), placeholder = "gpt-realtime", singleLine = true)
+                    Text(stringResource(R.string.rt_voice), style = MaterialTheme.typography.labelLarge)
+                    com.niki914.uikit.textfield.ZafiroTextField(realtimeVoice, { realtimeVoice = it.take(60) },
+                        Modifier.fillMaxWidth(), placeholder = "marin", singleLine = true)
                 }
                 Text(
                     listOf(
@@ -247,8 +295,12 @@ internal fun VoiceStrip() {
                     LiveVoice.shortcut.value = true
                 },
             ) {
-                Text(stringResource(if (english) R.string.voice_en else R.string.voice_ru),
-                    color = Color(0xFFDAE7E0), style = MaterialTheme.typography.labelLarge)
+                Text(stringResource(when {
+                    voice.bilingual -> R.string.voice_bilingual_badge
+                    english -> R.string.voice_en
+                    else -> R.string.voice_ru
+                }), maxLines = 1,
+                    color = Color(0xFFDAE7E0), style = if (voice.bilingual) MaterialTheme.typography.labelSmall else MaterialTheme.typography.labelLarge)
             }
             if (voice.active) {
                 val overlay = pageViewModel<FloatingBallSettingsViewModel>()

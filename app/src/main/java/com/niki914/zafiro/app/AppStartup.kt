@@ -36,6 +36,7 @@ internal object AppStartup {
     private val ioScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
     fun start(application: Application) {
+        com.niki914.zafiro.app.screen.loadExclusions(application)
         launchWarmups()
         watchProcess(application)
     }

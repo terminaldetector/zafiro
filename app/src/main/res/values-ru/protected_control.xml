@@ -1,0 +1,12 @@
+<resources>
+    <string name="rt_title">Голосовые ответы Realtime API</string>
+    <string name="rt_detail">Для диалога отправлять распознанный текст и краткий контекст провайдеру чата. Аудио с микрофона остаётся на устройстве. Возможна плата за API.</string>
+    <string name="rt_model">Модель</string>
+    <string name="rt_voice">Голос</string>
+    <string name="voice_realtime_fallback">Realtime недоступен. Использую обычный ответ.</string>
+    <string name="screen_exclusions">Чёрный список приложений</string>
+    <string name="screen_exclusions_count">Заблокировано приложений: %1$d. Системными настройками управляешь только ты.</string>
+    <string name="screen_exclusions_detail">Агент не сможет запускать, читать и контролировать отмеченные приложения через Computer Use. Изменения действуют сразу. Управление системными настройками остаётся за тобой.</string>
+    <string name="screen_exclusions_search">Название или пакет</string>
+    <string name="screen_exclusions_done">Готово</string>
+</resources>

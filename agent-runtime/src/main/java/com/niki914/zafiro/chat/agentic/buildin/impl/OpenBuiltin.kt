@@ -2,6 +2,7 @@ package com.niki914.zafiro.chat.agentic.buildin.impl
 
 import com.niki914.zafiro.api.screen.OpenResult
 import com.niki914.zafiro.api.screen.ScreenKind
+import com.niki914.zafiro.api.screen.ScreenRestrictions
 import com.niki914.zafiro.api.screen.Screens
 import com.niki914.zafiro.api.screen.VirtualDisplayOrientation
 import kotlinx.coroutines.NonCancellable
@@ -13,13 +14,14 @@ import com.niki914.zafiro.chat.agentic.buildin.BuiltinToolRequest
 import com.niki914.zafiro.chat.agentic.buildin.TextResultBuiltinTool
 import com.niki914.zafiro.chat.agentic.buildin.TextToolResult
 import kotlinx.serialization.json.JsonObject
+import java.net.URI
 
 class OpenBuiltin : TextResultBuiltinTool() {
     override val name: String = "open"
     override val defaultEnabled: Boolean = true
     override val description: String =
         "Open an application or link. Two modes ('kind'):\n" +
-            "1. 'global': Launch a package on phone via Android or on an allowed private display. Use screen=new_window to allocate a separate display and launch the package or HTTPS WebView in one call. Reuse the returned vd-ID. Never request shell privileges.\n" +
+            "1. 'global': Launch a package on phone via Android or on an allowed private display. Prefer screen=auto for private work. It reuses the matching app window or allocates a new display, never the phone. Use screen=new_window for a separate display. For a specific installed browser supply browser_package with an HTTPS uri. Reuse the returned vd-ID. Never request shell privileges.\n" +
             "2. 'in_app_preview': Display a web page or local HTML report inside Zafiro's built-in viewer. " +
             "This mode is strictly for presenting visual results directly to the user when the user asked to see or view something (not for automated task execution)."
     override val inputSchemaJson: String? = SCHEMA
@@ -40,12 +42,33 @@ class OpenBuiltin : TextResultBuiltinTool() {
                     ?: return invalidArguments("screen is required when kind is 'global'.")
                 val target = parseGlobalTarget(args)
                     ?: return invalidArguments(
-                        "Provide exactly one of package_name or uri for kind='global'.",
+                        "Use package_name or uri. browser_package requires an HTTPS uri only.",
                     )
+                if (target is ShowTarget.PackageName) {
+                    ScreenRestrictions.denied(target.packageName, input = true)?.let {
+                        return TextToolResult.failure(it, "This application is excluded from agent control.")
+                    }
+                }
                 val callerConvId = currentAgentConversationId()
-                if (screenId.value == "new_window") {
+                if (screenId.value == "new_window" || screenId.value == "auto") {
                     val owner = callerConvId?.takeIf { it.isNotBlank() }
                         ?: return invalidArguments("An active chat is required.")
+                    if (screenId.value == "auto" && target is ShowTarget.PackageName) {
+                        val hints = screens.windowHints(owner)
+                        val existing = screens.list(owner).firstOrNull {
+                            it.id != PhoneScreenId && it.kind == ScreenKind.VirtualDisplay &&
+                                hints[it.id] == "last_package=${target.packageName}"
+                        }
+                        if (existing != null) {
+                            val window = screens.get(existing.id, owner)
+                                ?.takeIf { it.kind == ScreenKind.VirtualDisplay && it.id == existing.id }
+                                ?: return unknownScreen(existing.id)
+                            val result = showToText(window.show(target))
+                            return if (result.status == TextToolResult.Status.Success) {
+                                TextToolResult.success(existing.encode() + "\n" + result.payload)
+                            } else result
+                        }
+                    }
                     return openPrivate(screens, owner, target)
                 }
                 val (screen, failure) = resolveScreenOrFailure(screens, screenId, callerConvId)
@@ -90,6 +113,14 @@ class OpenBuiltin : TextResultBuiltinTool() {
     private fun parseGlobalTarget(args: JsonObject): ShowTarget? {
         val packageName = args.text("package_name")
         val uri = args.text("uri")
+        if ("browser_package" in args) {
+            val browser = args.text("browser_package") ?: return null
+            if ("package_name" in args || uri == null || uri.length > 8192) return null
+            val parsed = runCatching { URI(uri) }.getOrNull() ?: return null
+            if (!parsed.scheme.equals("https", true) || parsed.host.isNullOrBlank() ||
+                parsed.rawUserInfo != null || (parsed.port != -1 && parsed.port !in 1..65535)) return null
+            return ShowTarget.PackageName(browser, browserUrl = uri)
+        }
         val filled = listOfNotNull(packageName, uri)
         if (filled.size != 1) return null
         return when {
@@ -115,11 +146,15 @@ class OpenBuiltin : TextResultBuiltinTool() {
                 },
                 "screen": {
                   "type": "string",
-                  "description": "Existing display ID or 'new_window' to create a private portrait display. Use its returned ID for follow-ups."
+                  "description": "'auto' for a matching or new private display, 'new_window' for a separate one, a returned vd-ID to resume, or 'phone' for visible work."
                 },
                 "package_name": {
                   "type": "string",
                   "description": "Exact Android package name to launch (e.g. 'com.tencent.mm'). Used when kind='global'."
+                },
+                "browser_package": {
+                  "type": "string",
+                  "description": "Exact package of a requested installed browser. Use with HTTPS uri instead of package_name. Verify the page on the returned display."
                 },
                 "uri": {
                   "type": "string",

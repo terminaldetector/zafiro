@@ -25,7 +25,6 @@ import com.niki914.zafiro.business.application.ApplicationService
 import com.niki914.zafiro.business.permission.Permission
 import com.niki914.zafiro.business.permission.PermissionManager
 import com.niki914.zafiro.business.permission.PermissionState
-import com.niki914.zafiro.chat.agentic.device.AppInfoProvider
 import com.niki914.zafiro.service.requireService
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
@@ -97,6 +96,10 @@ internal class VirtualDisplayScreen(
         prepare(PhoneScreenAccess.Need.Capture)?.let { denied ->
             throw ScreenImageUnavailable(denied.code, denied.message)
         }
+        if (browser != null) {
+            com.niki914.zafiro.api.screen.ScreenRestrictions.denied(applicationContext().packageName, false)
+                ?.let { throw ScreenImageUnavailable(it) }
+        }
         return browser?.frame(id) ?: super.image()
     }
 
@@ -108,12 +111,13 @@ internal class VirtualDisplayScreen(
     }
 
     override suspend fun show(target: ShowTarget): ShowResult {
+        launchDenial(target)?.let { return ShowResult.Failed(it) }
         prepare(PhoneScreenAccess.Need.OpenApp)?.let { denied ->
             return ShowResult.Failed(denied.code)
         }
         return when (target) {
             is ShowTarget.PackageName -> {
-                if (browser != null) ShowResult.Failed("BROWSER_WINDOW_IN_USE") else launch(target.packageName)
+                if (browser != null) ShowResult.Failed("BROWSER_WINDOW_IN_USE") else launch(target.packageName, target.browserUrl)
             }
             is ShowTarget.Uri -> openWebsite(target.uri)
             is ShowTarget.InAppPreview -> ShowResult.Unsupported("in_app_preview")
@@ -162,23 +166,31 @@ internal class VirtualDisplayScreen(
         return true
     }
 
-    private suspend fun launch(packageName: String): ShowResult {
+    private suspend fun launch(packageName: String, browserUrl: String?): ShowResult {
         val previous = _stage.value
-        val resolvedName = runCatchingCancellable {
-            AppInfoProvider.cache().findByPackageName(packageName)?.appName
-        }.getOrNull()?.takeIf { it.isNotBlank() } ?: packageName
+        // Do not warm the entire installed app catalog to get a single launch label.
+        val resolvedName = currentContext().takeIf { it.packageName == packageName }?.appName
+            ?: withContext(Dispatchers.IO) {
+                runCatchingCancellable {
+                    val pm = applicationContext().packageManager
+                    @Suppress("DEPRECATION")
+                    pm.getApplicationInfo(packageName, 0).loadLabel(pm).toString()
+                }.getOrNull()?.takeIf { it.isNotBlank() } ?: packageName
+            }
+        launchDenial(ShowTarget.PackageName(packageName, browserUrl))?.let { return ShowResult.Failed(it) }
         _stage.value = VirtualDisplayStage.Launching(
             packageName = packageName,
             appName = resolvedName,
         )
-        return when (val result = controller.startApp(port.displayId, packageName)) {
+        return when (val result = controller.startApp(port.displayId, packageName, browserUrl)) {
             StartAppResult.Ok -> {
                 _stage.value = VirtualDisplayStage.Running(
                     packageName = packageName,
                     appName = resolvedName,
                 )
                 RecentVirtualDisplayAppsStore.record(packageName)
-                ShowResult.Shown(packageName)
+                ShowResult.Shown(if (browserUrl == null) packageName else
+                    "Browser observed on this window. Verify the requested page before reporting success.")
             }
             StartAppResult.InUseOnMain -> {
                 restoreStageAfterLaunchFailure(previous)
@@ -186,7 +198,7 @@ internal class VirtualDisplayScreen(
             }
             StartAppResult.NotFound -> {
                 restoreStageAfterLaunchFailure(previous)
-                ShowResult.Failed("APP_NOT_FOUND")
+                ShowResult.Failed(if (browserUrl == null) "APP_NOT_FOUND" else "BROWSER_UNAVAILABLE")
             }
             StartAppResult.Unsupported, StartAppResult.Denied, StartAppResult.Locked -> {
                 restoreStageAfterLaunchFailure(previous)

@@ -21,6 +21,7 @@ import com.niki914.zafiro.app.ui.model.GeneralSettingsViewModel
 import com.niki914.zafiro.app.ui.nav.FloatingBallSettingsPage
 import com.niki914.zafiro.app.ui.nav.ZafiroPage
 
+private const val EXCLUSIONS = "general.screen_exclusions"
 private const val VOICE_TASK_ROW_ID = "general.voice_task"
 private const val FLOATING_BALL_NAV_ROW_ID = "general.floating_ball_nav"
 private const val RESIDENT_NOTIFICATION_ROW_ID = "general.resident_notification"
@@ -44,6 +45,13 @@ fun GeneralSettingsContent(
         viewModel.sendIntent(GeneralSettingsIntent.Load)
     }
 
+    if (uiState.showExclusions) {
+        ExclusionDialog(uiState.packages, uiState.blockedApps,
+            onChange = { pkg, value -> viewModel.sendIntent(GeneralSettingsIntent.Block(pkg, value)) },
+            onClose = { viewModel.sendIntent(GeneralSettingsIntent.CloseExclusions) },
+        )
+    }
+
     val spec = SettingsPageSpec(
         description = null,
         sections = listOf(
@@ -51,6 +59,11 @@ fun GeneralSettingsContent(
                 title = stringResource(R.string.ui_settings_general_group_floating_notification),
                 layout = SettingsSectionLayout.GroupedCard,
                 rows = listOf(
+                    SettingsRowSpec.Navigation(
+                        id = EXCLUSIONS,
+                        title = stringResource(R.string.screen_exclusions),
+                        summary = stringResource(R.string.screen_exclusions_count, uiState.blockedApps.size),
+                    ),
                     SettingsRowSpec.Navigation(
                         id = VOICE_TASK_ROW_ID,
                         title = stringResource(R.string.voice_task_title),
@@ -112,6 +125,7 @@ fun GeneralSettingsContent(
             when (action) {
                 is SettingsRowAction.Navigate ->
                     when (action.id) {
+                        EXCLUSIONS -> viewModel.sendIntent(GeneralSettingsIntent.OpenExclusions)
                         VOICE_TASK_ROW_ID -> context.startActivity(Intent(context, VoiceTaskActivity::class.java))
                         FLOATING_BALL_NAV_ROW_ID -> onPush(FloatingBallSettingsPage)
                     }

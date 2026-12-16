@@ -54,7 +54,7 @@ class FindInstalledAppsBuiltin : BuiltinTool() {
             query = args.query,
             includeSystem = args.includeSystem,
             limit = args.limit,
-        )
+        ).filter { com.niki914.zafiro.api.screen.ScreenRestrictions.denied(it.packageName, input = true) == null }
         return BuiltinToolResult.success(
             message = if (apps.isEmpty()) "No matching apps found." else "Matching apps found.",
             data = JsonObject(
