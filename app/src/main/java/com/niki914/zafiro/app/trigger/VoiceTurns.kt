@@ -21,6 +21,8 @@ internal class VoiceTurns(private val owner: Agent) {
         return owner.conversation.value.id == id
     }
 
+    fun clearPending() { pending = "" }
+
     fun append(text: String): Boolean {
         val combined = "$pending $text".trim()
         if (combined.length > 8000) return false

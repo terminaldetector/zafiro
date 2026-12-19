@@ -30,7 +30,9 @@
     <string name="voice_hide_hint">Больше не показывать</string>
     <string name="voice_language_hint">Остановить сеанс и открыть выбор языка, шумоподавление и подсказку</string>
     <string name="voice_noise_filter">Точная расшифровка в шуме</string>
-    <string name="voice_noise_filter_hint">GigaAM v4 уточняет русские и английские фразы локально. Первая загрузка 167 МБ. Требует больше памяти и может добавить задержку.</string>
+    <string name="voice_precise_peridot">GigaAM v4 · рекомендуется для Peridot</string>
+    <string name="voice_precision_status">GigaAM · %1$s</string>
+    <string name="voice_noise_filter_hint">Уточняет русскую и английскую речь на устройстве, включая длинные фразы. Первая загрузка 167 МБ. Использует больше памяти и может добавить задержку.</string>
     <string name="voice_listening_en">Слушаю · EN</string>
     <string name="voice_ru">RU</string>
     <string name="voice_en">EN</string>

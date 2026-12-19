@@ -6,9 +6,13 @@ import com.niki914.zafiro.app.parallel.TaskRoute
 import com.k2fsa.sherpa.onnx.OfflineRecognizer
 import com.k2fsa.sherpa.onnx.OfflineRecognizerConfig
 import java.io.File
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 
-// Raw PCM never leaves memory. Do not transcribe only the tail of a long sentence.
-internal class VoiceSegment(limit: Int = 16_000 * 18) {
+private const val SAMPLE_RATE = 16_000
+
+// The online decoder can keep a single turn for 60 s. Include its last partial frame.
+internal class VoiceSegment(limit: Int = SAMPLE_RATE * 61) {
     private val buffer = FloatArray(limit)
     private var size = 0
     private var overflow = false
@@ -35,10 +39,46 @@ internal class VoiceSegment(limit: Int = 16_000 * 18) {
     }
 }
 
-internal class VoiceRefinement(directory: File) : AutoCloseable {
+/**
+ * Keep model input bounded for long dictation. Prefer a quiet 120 ms window near the
+ * end of each chunk. No overlap, no duplicate words, no partial result on failure.
+ */
+internal suspend fun transcribePhrase(audio: FloatArray, infer: (FloatArray) -> String): String {
+    val maxChunk = SAMPLE_RATE * 18
+    if (audio.size <= maxChunk) return infer(audio).trim()
+    var start = 0
+    val result = mutableListOf<String>()
+    while (start < audio.size) {
+        currentCoroutineContext().ensureActive()
+        val end = if (audio.size - start <= maxChunk) audio.size else {
+            // Reserve enough audio for the final chunk even at 18 s + one sample.
+            val last = minOf(start + maxChunk, audio.size - SAMPLE_RATE * 2)
+            val radius = SAMPLE_RATE * 60 / 1000
+            var best = Double.POSITIVE_INFINITY
+            var split = last
+            for (center in last downTo (start + SAMPLE_RATE * 12) step (SAMPLE_RATE / 50)) {
+                var energy = 0.0
+                for (i in center - radius until center + radius) energy += audio[i] * audio[i]
+                if (energy < best) {
+                    best = energy
+                    split = center
+                }
+            }
+            split
+        }
+        val slice = audio.copyOfRange(start, end)
+        val part = try { infer(slice).trim() } finally { slice.fill(0f) }
+        if (part.none { it.isLetterOrDigit() }) return ""
+        result.add(part)
+        start = end
+    }
+    return result.joinToString(" ")
+}
+
+internal class VoiceRefinement(directory: File, threads: Int) : AutoCloseable {
     private val engine = OfflineRecognizer(null, OfflineRecognizerConfig().apply {
         modelConfig.apply {
-            numThreads = 2
+            numThreads = threads
             tokens = File(directory, "tokens.txt").path
             transducer.encoder = File(directory, "encoder.int8.onnx").path
             transducer.decoder = File(directory, "decoder.onnx").path
@@ -46,7 +86,9 @@ internal class VoiceRefinement(directory: File) : AutoCloseable {
         }
     })
 
-    fun decode(samples: FloatArray): String {
+    suspend fun decode(samples: FloatArray) = transcribePhrase(samples, ::infer)
+
+    private fun infer(samples: FloatArray): String {
         val stream = engine.createStream()
         return try {
             stream.acceptWaveform(samples, 16000)
@@ -60,6 +102,19 @@ internal class VoiceRefinement(directory: File) : AutoCloseable {
     override fun close() = engine.release()
 }
 
+internal val immediateVoiceCommands = setOf(
+    "останови задачу", "stop the task",
+    "выключи микрофон", "заверши голосовой чат", "останови запись", "отключи микрофон",
+    "turn off the microphone", "turn off microphone", "stop recording", "end voice chat",
+    "приостанови микрофон", "пауза микрофона", "pause the microphone", "pause microphone",
+)
+
+private val localVoiceControls = immediateVoiceCommands + setOf(
+    "стоп", "stop", "пауза", "pause", "отмена", "cancel",
+    "останови последнюю параллельную задачу", "stop the last parallel task",
+    "повтори ответ", "прочитай последний ответ", "repeat the answer", "repeat your answer",
+)
+
 private val negation = Regex("""(?<![\p{L}\p{N}])(?:не|ни|нет|никогда|без|not|no|never|don't|don’t|cannot|can't|without)(?![\p{L}\p{N}])""", RegexOption.IGNORE_CASE)
 private val parallelStart = Regex(
     """^(?:параллельно|отдельная задача|запусти параллельно|in parallel|separate task|run in parallel)[,:\s—-]+(.+)$""",
@@ -70,9 +125,13 @@ internal fun parallelCommand(text: String) = parallelStart.matchEntire(text.trim
     ?.groupValues?.get(1)?.trim()?.takeIf { it.any(Char::isLetterOrDigit) }
 
 internal fun refinedText(first: String, second: String): String {
-    if (second.isBlank() || second.length > 2000) return first
+    if (second.none { it.isLetterOrDigit() } || second.length > 2000) return first
+    // Do not turn a short interruption or microphone command into ordinary chat.
+    if (spokenCommand(stripWakeWord(first)) in localVoiceControls) return first
     // Never remove a detected negation or turn a question into a parallel task just by punctuation.
-    if (negation.containsMatchIn(first) && !negation.containsMatchIn(second)) return first
+    if (negation.findAll(first).count() > negation.findAll(second).count()) return first
+    if (spokenCommand(second) in setOf("да", "yes", "ок", "ok") &&
+        spokenCommand(first) != spokenCommand(second)) return first
     if (parallelCommand(first) == null && parallelCommand(second) != null) return first
     if (parallelCommand(first) != null && parallelCommand(second) == null) return first
     if (TaskRouting.route(second, true) is TaskRoute.Parallel && TaskRouting.route(first, true) !is TaskRoute.Parallel) {

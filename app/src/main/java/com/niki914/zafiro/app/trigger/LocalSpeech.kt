@@ -48,7 +48,8 @@ internal class LocalSpeech(private val model: File) {
 
     private inner class Decoder(val engine: OnlineRecognizer) : AutoCloseable {
         val stream = if (english) engine.createStream() else engine.createStream(
-            "выключи микрофон/заверши голосовой чат/повтори ответ/останови запись/прочитай последний ответ"
+            "выключи микрофон/заверши голосовой чат/повтори ответ/останови запись/прочитай последний ответ/" +
+                "зефир/напомни/покажи/проверь/блютуз/вкусвилл/телеграм/браузер/голосовой ввод/список задач"
         )
 
         init { check(stream.ptr != 0L) }
@@ -110,6 +111,7 @@ internal class LocalSpeech(private val model: File) {
                 val minSize = AudioRecord.getMinBufferSize(rate, channel, pcm)
                 check(minSize > 0)
                 val mic = AudioRecord(MediaRecorder.AudioSource.VOICE_RECOGNITION, rate, channel, pcm, maxOf(minSize, rate))
+                val segment = if (refine) VoiceSegment() else null
                 var echo: AcousticEchoCanceler? = null
                 try {
                     check(mic.state == AudioRecord.STATE_INITIALIZED)
@@ -122,7 +124,6 @@ internal class LocalSpeech(private val model: File) {
                     ready(other != null)
                     val samples = ShortArray(960)
                     val buffer = FloatArray(samples.size)
-                    val segment = if (refine) VoiceSegment() else null
                     var last = ""
                     var output: PlaybackReference? = null
                     var interrupted = false
@@ -204,6 +205,7 @@ internal class LocalSpeech(private val model: File) {
                         last = if (end) "" else accepted
                     }
                 } finally {
+                    segment?.clear()
                     echo?.release()
                     mic.release()
                 }

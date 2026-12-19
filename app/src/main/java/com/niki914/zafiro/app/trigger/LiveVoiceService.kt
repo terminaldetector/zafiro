@@ -50,6 +50,7 @@ internal data class VoiceState(
     val ready: Boolean = false,
     val english: Boolean = false,
     val bilingual: Boolean = false,
+    val precise: Boolean = false,
     val dialogue: String = "",
     val spoken: String = "",
     val paused: Boolean = false,
@@ -525,7 +526,13 @@ class LiveVoiceService : Service() {
                 "turn off the microphone", "turn off microphone", "stop recording", "end voice chat" -> finishSession()
                 "прочитай последний ответ", "повтори ответ", "повторяй ответ", "repeat the answer",
                 "repeat your answer" -> launch { play(turns.answer()) }
-                "останови задачу", "stop the task" -> agent.stop()
+                "останови задачу", "stop the task" -> {
+                    // A previous phrase can still be in the offline decoder when Stop arrives.
+                    epoch++
+                    turns.clearPending()
+                    state.update { it.copy(queued = "") }
+                    agent.stop()
+                }
                 else -> {
                     val cleaned = cleanTranscript(command, english && !state.value.bilingual)
                     if (submit(cleaned) && turns.pending.isNotBlank() && refining == 0 &&
@@ -540,16 +547,31 @@ class LiveVoiceService : Service() {
         class Utterance(val first: String, val audio: FloatArray?, val sequence: Long, val epoch: Int)
         var sequence = 0L
         val finals = Channel<Utterance>(4, onUndeliveredElement = { it.audio?.fill(0f) })
+        var refinementAvailable = accurate != null
         if (accurate != null) launch {
             var decoder: VoiceRefinement? = null
             try {
+                // Load the neural network concurrently with the streaming recognizers.
+                // Keep ownership inside this coroutine so cancellation always frees native memory.
+                try {
+                    val threads = if (android.os.Build.DEVICE.equals("peridot", ignoreCase = true)) 3 else 2
+                    withContext(Dispatchers.Default) {
+                        decoder = VoiceRefinement(accurate, threads)
+                    }
+                    state.update { it.copy(precise = true) }
+                } catch (cancelled: CancellationException) {
+                    throw cancelled
+                } catch (_: Exception) {
+                    refinementAvailable = false
+                    state.update { it.copy(error = R.string.voice_refine_failed) }
+                }
                 for (item in finals) {
                     var selected = item.first
                     val samples = item.audio
                     try {
-                        if (samples != null && item.epoch == epoch) {
+                        val engine = decoder
+                        if (samples != null && engine != null && item.epoch == epoch) {
                             selected = withContext(Dispatchers.Default) {
-                                val engine = decoder ?: VoiceRefinement(accurate).also { decoder = it }
                                 refinedText(item.first, engine.decode(samples))
                             }
                         }
@@ -606,8 +628,8 @@ class LiveVoiceService : Service() {
                 sequence++
                 if (!final) {
                     state.update { it.copy(partial = text, error = null) }
-                } else if (accurate == null || (audio == null && refining == 0) ||
-                    spokenCommand(text) in setOf("выключи микрофон", "останови запись", "turn off the microphone", "stop recording")) {
+                } else if (((!refinementAvailable || audio == null) && refining == 0) ||
+                    spokenCommand(stripWakeWord(text)) in immediateVoiceCommands) {
                     audio?.fill(0f)
                     state.update { it.copy(partial = "") }
                     dispatchFinal(text)

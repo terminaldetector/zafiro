@@ -177,7 +177,11 @@ internal fun rememberVoiceClick(visible: Boolean): () -> Unit {
                     horizontalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
                     Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                        Text(stringResource(R.string.voice_noise_filter), style = MaterialTheme.typography.titleSmall)
+                        Text(
+                            stringResource(if (android.os.Build.DEVICE.equals("peridot", ignoreCase = true))
+                                R.string.voice_precise_peridot else R.string.voice_noise_filter),
+                            style = MaterialTheme.typography.titleSmall,
+                        )
                         Text(
                             stringResource(R.string.voice_noise_filter_hint),
                             style = MaterialTheme.typography.bodySmall,
@@ -284,7 +288,10 @@ internal fun VoiceStrip() {
     ) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             VoiceLevel(accent, voice.paused || !voice.ready)
-            Text(stringResource(status), color = accent, style = MaterialTheme.typography.titleSmall,
+            val label = if (voice.precise && voice.ready) {
+                stringResource(R.string.voice_precision_status, stringResource(status))
+            } else stringResource(status)
+            Text(label, color = accent, style = MaterialTheme.typography.titleSmall,
                 maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f).padding(start = 8.dp))
             val languageHint = stringResource(R.string.voice_language_hint)
             IconButton(

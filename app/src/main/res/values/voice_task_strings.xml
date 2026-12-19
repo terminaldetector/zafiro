@@ -30,7 +30,9 @@
     <string name="voice_hide_hint">不再显示此提示</string>
     <string name="voice_language_hint">停止语音并打开语言、降噪设置和提示</string>
     <string name="voice_noise_filter">嘈杂环境下的精确转录</string>
-    <string name="voice_noise_filter_hint">GigaAM v4 在本地校对俄语和英语。首次下载 167 MB。需要更多内存，可能增加延迟。</string>
+    <string name="voice_precise_peridot">GigaAM v4 · 推荐在 Peridot 上使用</string>
+    <string name="voice_precision_status">GigaAM · %1$s</string>
+    <string name="voice_noise_filter_hint">在设备上校对俄语和英语语音，支持长句。首次下载 167 MB。会占用更多内存并可能增加延迟。</string>
     <string name="voice_listening_en">聆听中 · EN</string>
     <string name="voice_ru">RU</string>
     <string name="voice_en">EN</string>
