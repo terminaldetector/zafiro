@@ -70,6 +70,23 @@ internal object TaskRouting {
         return null
     }
 
+    // Explicit corrections bypass the side model so the executor sees them before its next action.
+    private val correction = Regex(
+        """^(?:нет[, ]+|поправка[,: ]+|я (?:имел|имела) в виду |лучше |вместо этого |(?:только )?не (?:отправляй|нажимай|покупай|заказывай|оплачивай|открывай|удаляй|оформляй|трогай)\b|""" +
+            """no[, ]+|actually[, ]+|i meant |instead[, ]+|(?:do not|don't|don’t) (?:send|click|buy|order|pay|open|delete|touch)\b)""",
+        RegexOption.IGNORE_CASE,
+    )
+    private val reference = Regex(
+        """(?:^|\s)(?:этот|эту|это|тот|ту|его|её|ее|там|первый|второй|третий|туда|назад|that|this|it|there|first|second|third)(?=$|[\s,.!?])""",
+        RegexOption.IGNORE_CASE,
+    )
+
+    fun updatesCurrent(text: String): Boolean {
+        val phrase = request(text)
+        return correction.containsMatchIn(phrase) ||
+            (directScreen.containsMatchIn(phrase) && reference.containsMatchIn(phrase))
+    }
+
     fun route(text: String, busy: Boolean): TaskRoute {
         val raw = text.trim()
         deferredCommand(raw)?.let { return TaskRoute.Deferred(it) }
@@ -78,6 +95,7 @@ internal object TaskRouting {
         independent(command)?.let { return TaskRoute.Parallel(it) }
         if (explicit != null || pauseMusic(command)) return TaskRoute.Parallel(listOf(normalize(command)))
         if (!busy) return TaskRoute.Main
+        if (updatesCurrent(command)) return TaskRoute.Dialogue
         val task = request(command)
         if (!task.endsWith('?') && directScreen.containsMatchIn(task)) {
             return TaskRoute.Parallel(listOf(normalize(command)))

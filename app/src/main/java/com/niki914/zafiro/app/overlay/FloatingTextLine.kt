@@ -207,7 +207,7 @@ internal class FloatingTextLine(
         fun handle(forceBusy: Boolean): Boolean {
             when (dispatchText(agent, message, forceBusy)) {
                 TextDispatch.Main -> return false
-                TextDispatch.Accepted -> finish()
+                TextDispatch.InChat, TextDispatch.Accepted -> finish()
                 TextDispatch.Full -> editor.error = context.getString(R.string.voice_parallel_failed)
                 TextDispatch.DeferredUnavailable -> editor.error = context.getString(R.string.parallel_wait)
             }

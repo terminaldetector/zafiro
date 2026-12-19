@@ -40,7 +40,7 @@ internal class LocalSpeech(private val model: File) {
             maxActivePaths = 6
             hotwordsScore = 1.5f
             enableEndpoint = true
-            endpointConfig.rule2.minTrailingSilence = 0.78f
+            endpointConfig.rule2.minTrailingSilence = 0.60f
             endpointConfig.rule3.minUtteranceLength = 60f
         }
         return OnlineRecognizer(null, cfg)
@@ -97,10 +97,12 @@ internal class LocalSpeech(private val model: File) {
             }
             try {
                 val language = VoiceLanguage()
+                val endpoint = VoiceEndpoint(rate)
                 fun reset() {
                     primary.reset()
                     other?.reset()
                     language.reset()
+                    endpoint.reset()
                 }
                 ensureActive()
                 val channel = AudioFormat.CHANNEL_IN_MONO
@@ -156,7 +158,8 @@ internal class LocalSpeech(private val model: File) {
                             buffer[i] = samples[i] / 32768f
                             power += buffer[i] * buffer[i]
                         }
-                        onLevel((kotlin.math.sqrt(power / n) * 14f).coerceIn(0f, 1f))
+                        val rms = kotlin.math.sqrt(power / n)
+                        onLevel((rms * 14f).coerceIn(0f, 1f))
                         val frame = if (n == buffer.size) buffer else buffer.copyOf(n)
                         if (current == null && !interrupted) segment?.append(frame)
                         primary.feed(frame)
@@ -179,10 +182,11 @@ internal class LocalSpeech(private val model: File) {
                         val firstText = speechWords(first.text)
                         val secondText = speechWords(second?.text.orEmpty())
                         // One shared endpoint and one final result, even if one language decoded silence.
-                        val end = phraseEnd(firstText, primaryEnd, secondText, secondaryEnd)
+                        val candidate = phraseEnd(firstText, primaryEnd, secondText, secondaryEnd)
                         val text = if (second != null && language.chooseAlternate(
-                                firstText, first.ysProbs, secondText, second.ysProbs, end, current,
+                                firstText, first.ysProbs, secondText, second.ysProbs, candidate, current,
                             )) secondText else firstText
+                        val end = endpoint.accept(text, candidate, rms, n)
                         val pcm = if (end && text.isNotBlank() && !interrupted) segment?.take() else null
                         if (end) {
                             segment?.clear()

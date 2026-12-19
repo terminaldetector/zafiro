@@ -7,6 +7,8 @@ import com.niki914.okia.message.ToolCallOutcome
 
 sealed interface TurnEvent {
 
+    data class UserUpdate(val text: String) : TurnEvent
+
     data class TurnStarted(val input: String) : TurnEvent
 
     data class TextStarted(val index: Int, val partial: AssistantMessage) : TurnEvent

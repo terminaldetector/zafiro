@@ -12,9 +12,10 @@ import com.niki914.zafiro.chat.RetryableErrorClassifier
 import com.niki914.zafiro.chat.ToolCallKind
 import com.niki914.zafiro.chat.ToolCallStatus
 
-// WHY: maps OKIA intermediate TurnEvents only; terminal TurnResult status is handled by LlmStreamPipeline.
-object LlmStreamEventMapper {
-    private const val LOG_TAG = "niki914_zafiro_LlmStreamEventMapper"
+private const val LOG_TAG = "niki914_zafiro_LlmStreamEventMapper"
+
+// One mapper per execution. Parallel requests can interleave even on the same thread.
+internal class LlmStreamEventMapper {
 
     // WHY: OKIA sends the first text delta inside TextStarted.partial, so TextStarted emits fullText and TextDelta slices by prefix.
     private var accumulatedText: String = ""
@@ -33,11 +34,12 @@ object LlmStreamEventMapper {
         startedAtMs: Long,
     ): LlmStreamEvent? {
         val mapped = when (event) {
-            is TurnEvent.TurnStarted -> {
+            is TurnEvent.TurnStarted, is TurnEvent.UserUpdate -> {
                 accumulatedText = ""
                 resetThinkingState()
                 retryAttemptsScheduled = 0
-                LlmStreamEvent.RoundStarted
+                if (event is TurnEvent.UserUpdate) LlmStreamEvent.UserUpdate(event.text)
+                else LlmStreamEvent.RoundStarted
             }
 
             is TurnEvent.TextStarted -> {

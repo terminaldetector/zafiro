@@ -3,6 +3,8 @@ package com.niki914.zafiro.chat
 import com.niki914.logging.Logger
 import com.niki914.okia.Okia
 import com.niki914.okia.TurnOptions
+import com.niki914.okia.loop.LoopOptions
+import com.niki914.okia.loop.TurnUpdates
 import com.niki914.okia.event.TurnEvent
 import com.niki914.okia.loop.TurnResult
 import com.niki914.okia.message.AssistantMessage
@@ -41,6 +43,7 @@ internal class LlmStreamPipeline {
         images: List<ContentBlock.Image>,
         systemPrompt: String,
         channel: SendChannel<LlmStreamEvent>,
+        updates: TurnUpdates? = null,
     ) {
         turnActiveFlow.value = true
         val startedAtMs = System.currentTimeMillis()
@@ -62,12 +65,13 @@ internal class LlmStreamPipeline {
                 "round started queryLength=${query.length} isUnlocked=${LockState.isUnlocked()}"
             )
             val result = try {
+                val mapper = LlmStreamEventMapper()
                 session.send(
                     text = query,
                     images = images,
-                    options = TurnOptions(systemPrompt = systemPrompt),
+                    options = TurnOptions(systemPrompt = systemPrompt, loopOptions = LoopOptions(updates = updates)),
                 ) { event ->
-                    val mapped = LlmStreamEventMapper.map(event, startedAtMs)
+                    val mapped = mapper.map(event, startedAtMs)
                     if (event is TurnEvent.TurnCompleted) {
                         logCacheAccounting(event.message)
                     }

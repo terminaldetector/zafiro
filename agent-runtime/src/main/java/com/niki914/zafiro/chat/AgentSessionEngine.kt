@@ -2,6 +2,7 @@ package com.niki914.zafiro.chat
 
 import com.niki914.logging.Logger
 import com.niki914.okia.Okia
+import com.niki914.okia.loop.TurnUpdates
 import com.niki914.okia.conversation.Conversation
 import com.niki914.okia.conversation.SessionSnapshot
 import com.niki914.okia.error.RetryPolicy
@@ -320,6 +321,7 @@ class AgentSessionEngine {
         query: String,
         images: List<ContentBlock.Image> = emptyList(),
         files: List<FileRef> = emptyList(),
+        updates: TurnUpdates? = null,
     ): Flow<LlmStreamEvent> = channelFlow {
         try {
             val state = try {
@@ -419,6 +421,7 @@ class AgentSessionEngine {
                 images = images,
                 systemPrompt = state.snapshot.config.finalSystemPrompt,
                 channel = this,
+                updates = updates,
             )
         } catch (throwable: Throwable) {
             if (throwable is CancellationException) {

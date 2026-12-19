@@ -20,11 +20,13 @@ class ActionRefreshTest {
         val clock: () -> Long,
         val entries: List<String?>,
         driver: AccessibilityDriver,
+        val valueAt: ((Long) -> String)? = null,
     ) : A11yDisplayPort(9, driver) {
         var reads = 0
         override fun uptime() = clock() + 1000
         override fun sample(version: String): ExtractedScreenTree? {
-            val label = entries.getOrNull(reads++) ?: return null
+            val index = reads++
+            val label = valueAt?.invoke(clock()) ?: entries.getOrNull(index) ?: return null
             val node = NodeInfo(0, SemanticType.TEXT, label, "", Rect(0, 0, 20, 20),
                 false, false, false, false, false, emptyList())
             val root = node.copy(index = -1, children = listOf(node), text = "")
@@ -60,7 +62,7 @@ class ActionRefreshTest {
 
         assertEquals("new", port.readAfterAction("after").single().text)
         assertEquals(3, port.reads)
-        assertTrue(currentTime <= 120)
+        assertTrue(currentTime in 50L..90L)
     }
 
     @Test
@@ -79,11 +81,36 @@ class ActionRefreshTest {
     @Test
     fun unchangedEarlySampleDoesNotHideDelayedUpdate() = runTest {
         val driver = Mockito.mock(AccessibilityDriver::class.java)
-        val port = Probe({ currentTime }, listOf("old", "old", "old", "new", "new"), driver)
+        val port = Probe({ currentTime }, emptyList(), driver) { if (it < 230) "old" else "new" }
         port.readNodes("before")
 
         assertEquals("new", port.readAfterAction("after").single().text)
-        assertEquals(5, port.reads)
+        assertTrue(currentTime >= 280L)
+    }
+
+    @Test
+    fun silentUnchangedScreenIsVerifiedWithoutAnExtraTreeWalk() = runTest {
+        val driver = Mockito.mock(AccessibilityDriver::class.java)
+        val port = Probe({ currentTime }, emptyList(), driver) { "old" }
+        port.readNodes("before")
+
+        assertEquals("old", port.readAfterAction("after").single().text)
+        assertEquals(3, port.reads)
+        assertTrue(currentTime >= 250L)
+    }
+
+    @Test
+    fun lateEventWakesTheSilentFallbackButRequiresTwoFreshSamples() = runTest {
+        val driver = Mockito.mock(AccessibilityDriver::class.java)
+        Mockito.`when`(driver.getLastUiEventTime(9)).thenAnswer {
+            if (currentTime < 55L) 0L else 1055L
+        }
+        val port = Probe({ currentTime }, emptyList(), driver) { if (it < 55) "old" else "ready" }
+        port.readNodes("before")
+
+        assertEquals("ready", port.readAfterAction("after").single().text)
+        assertEquals(4, port.reads)
+        assertTrue(currentTime in 195L..220L)
     }
 
     @Test

@@ -7,4 +7,5 @@
     <string name="watch_failed">Проверки остановлены. Проверьте источник и разрешения.</string>
     <string name="watch_playing">Озвучиваю обновление</string>
     <string name="voice_queue_full">Очередь занята. Повторите фразу через несколько секунд.</string>
+    <string name="voice_update_failed">Не удалось применить уточнение. Проверьте текущую задачу.</string>
 </resources>

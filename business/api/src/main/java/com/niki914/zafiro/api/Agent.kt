@@ -39,6 +39,9 @@ interface Agent : AgentControl {
     val boundConfigId: String get() = ""
     fun bindConfig(configId: String)
 
+    /** Capture once when the user speaks. This sink expires with the current run. */
+    val liveInput: ((String) -> Boolean)? get() = null
+
     fun voiceDialogue(prompt: String): kotlinx.coroutines.flow.Flow<String> = kotlinx.coroutines.flow.emptyFlow()
 
     fun recordDialogue(question: String, answer: String) {}

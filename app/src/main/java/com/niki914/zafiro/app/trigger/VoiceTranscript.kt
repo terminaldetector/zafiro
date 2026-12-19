@@ -67,9 +67,10 @@ private val unfinishedEndings = setOf(',', ':', '…', '—')
 private val trailingConnectors = setOf(
     "и", "а", "но", "или", "либо", "если", "что", "чтобы", "когда", "пока", "потому", "например",
     "для", "от", "до", "с", "со", "к", "ко", "у", "без", "в", "во", "о", "об", "на", "через", "по",
-    "из", "под", "про", "за", "перед", "после", "между", "не", "ни",
+    "из", "под", "про", "за", "перед", "после", "между", "не", "ни", "кроме", "только", "вместо",
     "and", "or", "but", "if", "that", "when", "because", "while", "then", "for", "from", "to", "with",
-    "without", "through", "of", "on", "at", "by", "in", "about", "the", "a", "an", "not", "don't",
+    "without", "through", "of", "on", "at", "by", "in", "about", "the", "a", "an", "not", "don't", "don’t",
+    "except", "unless", "only", "before", "after",
 )
 
 /** Additional grace period after the recognizer has already detected the end of speech. */
@@ -79,7 +80,49 @@ internal fun transcriptWaitMs(text: String): Long {
     val tail = word.trimEnd('.', ',', '?', '!', '…', ':').lowercase()
     return when {
         tail in trailingConnectors || phrase.lastOrNull() in unfinishedEndings || phrase.endsWith("...") -> 1100L
-        word == phrase -> 850L
-        else -> 160L
+        word == phrase -> 600L
+        else -> 0L
+    }
+}
+
+/**
+ * Confirm a shared decoder endpoint before resetting either stream. A user can start
+ * the next word while a decoder is still processing the preceding silence. Measure
+ * in microphone samples so a slow inference never counts as a pause.
+ */
+internal class VoiceEndpoint(private val sampleRate: Int) {
+    private var previous = ""
+    private var stable = 0
+    private var held = 0
+    private var quiet = 0
+    private var floor = Float.MAX_VALUE
+
+    fun reset() {
+        previous = ""
+        stable = 0
+        held = 0
+        quiet = 0
+        floor = Float.MAX_VALUE
+    }
+
+    fun accept(text: String, endpoint: Boolean, rms: Float, samples: Int): Boolean {
+        // A rise above the ambient level can delay a final, never create one.
+        floor = minOf(rms, floor * 1.1f + 0.0002f)
+        quiet = if (rms > maxOf(0.008f, floor * 3f)) 0 else quiet + samples
+        stable = if (text == previous) stable + samples else 0
+        previous = text
+        if (!endpoint) {
+            held = 0
+            return false
+        }
+        if (text.isEmpty()) return true
+        // One extra decoder chunk for a fragment or possible continuation. Bound
+        // the delay even if a fan, music or our own playback keeps the room loud.
+        if (held >= sampleRate * 36 / 100) return true
+        if (held == 0 && stable >= sampleRate / 5 && quiet >= sampleRate / 5 && transcriptWaitMs(text) == 0L) {
+            return true
+        }
+        held += samples
+        return false
     }
 }

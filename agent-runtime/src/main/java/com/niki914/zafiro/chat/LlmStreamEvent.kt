@@ -4,6 +4,8 @@ import com.niki914.okia.message.ContentBlock
 
 
 sealed interface LlmStreamEvent {
+    data class UserUpdate(val text: String) : LlmStreamEvent
+
     data object RoundStarted : LlmStreamEvent
 
     data class TextDelta(

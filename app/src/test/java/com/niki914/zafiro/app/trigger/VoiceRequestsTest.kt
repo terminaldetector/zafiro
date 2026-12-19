@@ -1,3 +1,4 @@
+// 保护：并发语音请求不能覆盖新的回复或把更正交给另一轮。
 package com.niki914.zafiro.app.trigger
 
 import kotlinx.coroutines.CompletableDeferred
@@ -14,7 +15,7 @@ class VoiceRequestsTest {
         val hold = CompletableDeferred<Unit>()
         val done = mutableListOf<String>()
         val spoken = mutableListOf<String>()
-        q.start(backgroundScope) { text, ticket ->
+        q.start(backgroundScope) { text, ticket, _ ->
             if (text == "first") hold.await()
             done += text
             if (ticket == q.generation) spoken += text
@@ -33,11 +34,37 @@ class VoiceRequestsTest {
         assertFalse(q.busy)
     }
 
+    @Test fun staleSlowQuestionDoesNotDelayMainResultAfterLatestAnswer() = runTest {
+        val queue = VoiceRequests()
+        val hold = CompletableDeferred<Unit>()
+        queue.start(backgroundScope) { text, _, _ -> if (text == "old") hold.await() }
+        queue.enqueue("old")
+        runCurrent()
+        queue.enqueue("new")
+        runCurrent()
+        assertTrue(queue.busy)
+        assertFalse(queue.answering)
+        assertEquals(0L, queue.interruptions)
+        hold.complete(Unit)
+    }
+
+    @Test fun queuedCorrectionNeverTargetsASubsequentRun() = runTest {
+        val queue = VoiceRequests()
+        val accepted = mutableListOf<String>()
+        var firstRunActive = true
+        queue.enqueue("after seven") { firstRunActive && accepted.add(it) }
+        firstRunActive = false
+        queue.enqueue("read it") { accepted.add(it) }
+        queue.start(backgroundScope) { text, _, update -> update?.invoke(text) }
+        runCurrent()
+        assertEquals(listOf("read it"), accepted)
+    }
+
     @Test fun boundedWorkersAndQueue() = runTest {
         val q = VoiceRequests()
         val hold = CompletableDeferred<Unit>()
         var active = 0
-        q.start(backgroundScope) { _, _ -> active++; hold.await(); active-- }
+        q.start(backgroundScope) { _, _, _ -> active++; hold.await(); active-- }
         runCurrent()
         repeat(11) { assertTrue(q.enqueue("item $it")) }
         assertFalse(q.enqueue("overflow"))

@@ -10,6 +10,7 @@ import java.net.Proxy
 import java.net.URI
 import java.util.Base64
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicReference
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.channels.Channel
@@ -118,28 +119,54 @@ internal sealed interface RealtimeEvent {
     data object Ignore : RealtimeEvent
 }
 
-internal fun realtimeEvent(raw: String): RealtimeEvent {
-    if (raw.length > 512 * 1024) return RealtimeEvent.Error
-    val event = runCatching { Json.parseToJsonElement(raw) as? JsonObject }.getOrNull() ?: return RealtimeEvent.Error
-    val delta = event.field("delta").orEmpty()
-    return when (event.field("type")) {
-        "response.output_audio.delta", "response.audio.delta" -> {
-            val pcm = runCatching { Base64.getDecoder().decode(delta) }.getOrNull() ?: return RealtimeEvent.Error
-            if (pcm.isEmpty() || pcm.size % 2 != 0) RealtimeEvent.Error else RealtimeEvent.Audio(pcm)
+// Gate every audio, transcript and tool result on its response id when sharing a transport.
+// A provider that omits response ids can still answer on a fresh socket, once.
+internal class RealtimeStream(private val previous: String? = null) {
+    private var current: String? = null
+    private var tagged = true
+    var completed: String? = null
+        private set
+
+    fun parse(raw: String): RealtimeEvent {
+        if (raw.length > 512 * 1024) return RealtimeEvent.Error
+        val event = runCatching { Json.parseToJsonElement(raw) as? JsonObject }.getOrNull() ?: return RealtimeEvent.Error
+        val response = event["response"] as? JsonObject
+        val id = (response?.field("id") ?: event.field("response_id"))?.takeIf { it.isNotBlank() && it.length <= 256 }
+        if (event.field("type") == "response.created") {
+            if (current == null && id != previous) current = id
+            return RealtimeEvent.Ignore
         }
-        "response.output_audio_transcript.delta", "response.audio_transcript.delta" -> RealtimeEvent.Words(delta)
-        "response.done" -> {
-            val response = event["response"] as? JsonObject ?: return RealtimeEvent.Error
-            val output = response["output"] as? JsonArray
-            when {
-                response.field("status") != "completed" -> RealtimeEvent.Error
-                output?.any { it is JsonObject && it.field("type") == "function_call" &&
-                    it.field("name") == "handoff" } == true -> RealtimeEvent.Handoff
-                else -> RealtimeEvent.End
+        val value = decode(event)
+        if (value == RealtimeEvent.Ignore || value == RealtimeEvent.Error) return value
+        if (id == null || current == null) {
+            if (previous != null) return RealtimeEvent.Ignore
+            tagged = false
+        } else if (current != id) return RealtimeEvent.Ignore
+        if (tagged && (value == RealtimeEvent.End || value == RealtimeEvent.Handoff)) completed = id
+        return value
+    }
+
+    private fun decode(event: JsonObject): RealtimeEvent {
+        val delta = event.field("delta").orEmpty()
+        return when (event.field("type")) {
+            "response.output_audio.delta", "response.audio.delta" -> {
+                val pcm = runCatching { Base64.getDecoder().decode(delta) }.getOrNull() ?: return RealtimeEvent.Error
+                if (pcm.isEmpty() || pcm.size % 2 != 0) RealtimeEvent.Error else RealtimeEvent.Audio(pcm)
             }
+            "response.output_audio_transcript.delta", "response.audio_transcript.delta" -> RealtimeEvent.Words(delta)
+            "response.done" -> {
+                val response = event["response"] as? JsonObject ?: return RealtimeEvent.Error
+                val output = response["output"] as? JsonArray
+                when {
+                    response.field("status") != "completed" -> RealtimeEvent.Error
+                    output?.any { it is JsonObject && it.field("type") == "function_call" &&
+                        it.field("name") == "handoff" } == true -> RealtimeEvent.Handoff
+                    else -> RealtimeEvent.End
+                }
+            }
+            "error" -> RealtimeEvent.Error
+            else -> RealtimeEvent.Ignore
         }
-        "error" -> RealtimeEvent.Error
-        else -> RealtimeEvent.Ignore
     }
 }
 
@@ -150,10 +177,109 @@ internal sealed interface RealtimeReply {
     data object Interrupted : RealtimeReply
 }
 
-internal object RealtimeVoice {
+// Calls are serialized by the voice service audio gate. OkHttp callbacks and shutdown
+// run on other threads. Detach the inbox before parking a completed connection.
+internal class RealtimeTransport {
+    private class Inbox(previous: String?) {
+        val frames = Channel<String>(768)
+        val stream = RealtimeStream(previous)
+        var total = 0L // OkHttp's reader thread only
+
+        suspend fun next(): RealtimeEvent {
+            val raw = withTimeoutOrNull(7_000L) { frames.receiveCatching().getOrNull() }
+            return raw?.let(stream::parse) ?: RealtimeEvent.Error
+        }
+    }
+
+    private class Connection(
+        val request: Request, val profile: String, val proxy: String, val voice: String,
+        factory: WebSocket.Factory,
+    ) : WebSocketListener() {
+        private val inbox = AtomicReference<Inbox?>()
+        @Volatile var disconnected = false
+        var previous: String? = null
+        private val socket = factory.newWebSocket(request, this)
+
+        fun send(target: Inbox, message: String): Boolean {
+            inbox.set(target)
+            // OkHttp queues frames while the initial upgrade is pending.
+            return !disconnected && socket.send(message)
+        }
+
+        fun detach() { inbox.getAndSet(null)?.frames?.cancel() }
+
+        override fun onMessage(webSocket: WebSocket, text: String) {
+            val target = inbox.get() ?: return
+            target.total += text.length
+            if (target.total > 5_000_000 || target.frames.trySend(text).isFailure) {
+                disconnect()
+                webSocket.cancel()
+            }
+        }
+
+        private fun disconnect() {
+            disconnected = true
+            inbox.get()?.frames?.close()
+        }
+
+        override fun onClosing(webSocket: WebSocket, code: Int, reason: String) {
+            disconnect()
+            webSocket.close(1000, null)
+        }
+
+        override fun onFailure(webSocket: WebSocket, t: Throwable, response: Response?) = disconnect()
+
+        fun close() {
+            disconnected = true
+            detach()
+            socket.cancel()
+        }
+    }
+
+    private val active = AtomicReference<Connection?>()
+    @Volatile private var closed = false
+
+    fun close() {
+        closed = true
+        active.getAndSet(null)?.close()
+    }
+
+    suspend fun exchange(
+        factory: WebSocket.Factory, request: Request, profile: String, proxy: String, voice: String,
+        message: String, consume: suspend (suspend () -> RealtimeEvent) -> RealtimeReply?,
+    ): RealtimeReply? {
+        if (closed) return null
+        val connection = active.get()?.takeIf {
+            !it.disconnected && it.profile == profile && it.proxy == proxy && it.voice == voice &&
+                it.request.url == request.url && it.request.headers == request.headers
+        } ?: run {
+            active.getAndSet(null)?.close()
+            Connection(request, profile, proxy, voice, factory).also { active.set(it) }
+        }
+        val target = Inbox(connection.previous)
+        var retain = false
+        try {
+            currentCoroutineContext().ensureActive()
+            if (closed || !connection.send(target, message)) return null
+            val result = consume(target::next)
+            connection.previous = target.stream.completed
+            retain = connection.previous != null && (result is RealtimeReply.Spoken || result == RealtimeReply.Handoff)
+            return result
+        } finally {
+            connection.detach()
+            if (!retain && active.compareAndSet(connection, null)) connection.close()
+        }
+    }
+}
+
+internal class RealtimeVoice {
+    private val session = RealtimeTransport()
+    fun close() = session.close()
+
     private val client by lazy {
         SharedHttp.client.newBuilder().followRedirects(false).followSslRedirects(false)
-            .retryOnConnectionFailure(false).connectTimeout(6, TimeUnit.SECONDS).build()
+            .retryOnConnectionFailure(false).connectTimeout(6, TimeUnit.SECONDS)
+            .pingInterval(30, TimeUnit.SECONDS).build()
     }
 
     suspend fun answer(
@@ -174,68 +300,51 @@ internal object RealtimeVoice {
                 }
                 val request = realtimeRequest(config.endpoint, model, config.apiKey.trim()) ?: return@withTimeoutOrNull null
                 val message = realtimeMessage(prompt, voice)
-                val incoming = Channel<String>(768)
-                val socket = transport.newWebSocket(request, object : WebSocketListener() {
-                    private var total = 0L
-                    override fun onOpen(webSocket: WebSocket, response: Response) {
-                        if (!webSocket.send(message)) incoming.close()
-                    }
-                    override fun onMessage(webSocket: WebSocket, text: String) {
-                        total += text.length
-                        if (total > 5_000_000 || incoming.trySend(text).isFailure) {
-                            webSocket.cancel()
-                            incoming.close()
-                        }
-                    }
-                    override fun onClosing(webSocket: WebSocket, code: Int, reason: String) { incoming.close() }
-                    override fun onFailure(webSocket: WebSocket, t: Throwable, response: Response?) { incoming.close() }
-                })
-                var output: AudioTrack? = null
-                var size = 0
-                try {
-                    while (true) {
-                        val raw = withTimeoutOrNull(7_000L) { incoming.receiveCatching().getOrNull() } ?: break
-                        when (val event = realtimeEvent(raw)) {
-                            is RealtimeEvent.Words -> {
-                                if (words.length + event.text.length > 4096) break
-                                words.append(event.text)
-                                if (started && !onAudio(words.toString())) return@withTimeoutOrNull RealtimeReply.Interrupted
-                            }
-                            is RealtimeEvent.Audio -> {
-                                if (size + event.pcm.size > MAX_AUDIO) break
-                                val track = output ?: newTrack().also { output = it }
-                                if (!started) {
-                                    if (!onAudio(words.toString())) return@withTimeoutOrNull RealtimeReply.Interrupted
-                                    track.play()
+                session.exchange(transport, request, config.id, config.proxy, voice, message) { next ->
+                    var output: AudioTrack? = null
+                    var size = 0
+                    try {
+                        while (true) {
+                            when (val event = next()) {
+                                is RealtimeEvent.Words -> {
+                                    if (words.length + event.text.length > 4096) break
+                                    words.append(event.text)
+                                    if (started && !onAudio(words.toString())) return@exchange RealtimeReply.Interrupted
                                 }
-                                var offset = 0
-                                while (offset < event.pcm.size) {
-                                    currentCoroutineContext().ensureActive()
-                                    val n = track.write(event.pcm, offset, event.pcm.size - offset, AudioTrack.WRITE_NON_BLOCKING)
-                                    if (n < 0) error("Audio output unavailable")
-                                    if (n == 0) delay(12) else {
-                                        started = true
-                                        offset += n
-                                        size += n
+                                is RealtimeEvent.Audio -> {
+                                    if (size + event.pcm.size > MAX_AUDIO) break
+                                    val track = output ?: newTrack().also { output = it }
+                                    if (!started) {
+                                        if (!onAudio(words.toString())) return@exchange RealtimeReply.Interrupted
+                                        track.play()
+                                    }
+                                    var offset = 0
+                                    while (offset < event.pcm.size) {
+                                        currentCoroutineContext().ensureActive()
+                                        val n = track.write(event.pcm, offset, event.pcm.size - offset, AudioTrack.WRITE_NON_BLOCKING)
+                                        if (n < 0) error("Audio output unavailable")
+                                        if (n == 0) delay(12) else {
+                                            started = true
+                                            offset += n
+                                            size += n
+                                        }
                                     }
                                 }
+                                RealtimeEvent.Handoff -> return@exchange if (started) RealtimeReply.Interrupted else RealtimeReply.Handoff
+                                RealtimeEvent.End -> {
+                                    val track = output ?: break
+                                    withTimeoutOrNull(1800L) { while (track.playbackHeadPosition < size / 2) delay(20) }
+                                    delay(180)
+                                    return@exchange RealtimeReply.Spoken(words.toString().trim())
+                                }
+                                RealtimeEvent.Error -> break
+                                RealtimeEvent.Ignore -> Unit
                             }
-                            RealtimeEvent.Handoff -> return@withTimeoutOrNull if (started) RealtimeReply.Interrupted else RealtimeReply.Handoff
-                            RealtimeEvent.End -> {
-                                val track = output ?: break
-                                withTimeoutOrNull(1800L) { while (track.playbackHeadPosition < size / 2) delay(20) }
-                                delay(180)
-                                return@withTimeoutOrNull RealtimeReply.Spoken(words.toString().trim())
-                            }
-                            RealtimeEvent.Error -> break
-                            RealtimeEvent.Ignore -> Unit
                         }
+                        null
+                    } finally {
+                        output?.release()
                     }
-                    null
-                } finally {
-                    socket.cancel()
-                    incoming.cancel()
-                    output?.release()
                 }
             }
         } catch (cancelled: CancellationException) {
@@ -243,6 +352,7 @@ internal object RealtimeVoice {
         } catch (_: Exception) {
             null
         }
+        if (result == null && !started) close()
         // A broken stream after first audio must not replay the question through a second model.
         result ?: if (started) RealtimeReply.Interrupted else RealtimeReply.Unavailable
     }

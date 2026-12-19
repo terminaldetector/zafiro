@@ -50,7 +50,7 @@ internal object AgentStateReducer {
             }
         }
         return when (event) {
-            LlmStreamEvent.RoundStarted -> {
+            is LlmStreamEvent.UserUpdate, LlmStreamEvent.RoundStarted -> {
                 current.copy(
                     status = AgentState.Generating(text = null),
                     segmentText = null,

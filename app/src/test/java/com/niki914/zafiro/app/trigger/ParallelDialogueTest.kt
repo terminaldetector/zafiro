@@ -1,3 +1,4 @@
+// 保护：并行对话只传递原始请求，不能泄露页面或执行过期更正。
 package com.niki914.zafiro.app.trigger
 
 import com.niki914.zafiro.api.Agent
@@ -33,6 +34,7 @@ class ParallelDialogueTest {
         override val draft = MutableStateFlow(Draft("UNSENT"))
         val saved = mutableListOf<Pair<String, String>>()
         val prompts = mutableListOf<String>()
+        override var liveInput: ((String) -> Boolean)? = null
         var partial = false
         var fail = false
         var marker: String? = null
@@ -85,6 +87,34 @@ class ParallelDialogueTest {
         agent.marker = "[TASK 9] another instruction"
         lane.reply("status", {}, { spoken.add(it) })
         assertEquals(1, routed.size)
+    }
+
+    @Test fun spokenQuestionGetsOnlyTheGoalAndCorrectionsOfThisRun() {
+        val agent = Running()
+        val lane = ParallelDialogue(agent, false)
+        val chat = agent.conversation.value
+        agent.liveInput = { true }
+        val running = chat.copy(turns = chat.turns + ConversationTurn(TurnId("t1"), "Find delivery slots"))
+        agent.conversation.value = running
+        lane.focus()
+        agent.conversation.value = running.copy(turns = running.turns + ConversationTurn(TurnId("t2"), "After seven"))
+        val prompt = lane.contextFor("Which is cheapest?")
+        assertFalse("Check tickets" in prompt)
+        assertTrue("Find delivery slots" in prompt && "After seven" in prompt)
+        agent.liveInput = null
+        assertFalse("Find delivery slots" in lane.contextFor("What time is it?"))
+    }
+
+    @Test fun onlyOriginalCorrectionCanReachTheCurrentRun() = runTest {
+        val agent = Running()
+        val received = mutableListOf<String>()
+        val lane = ParallelDialogue(agent, false) { _, _ -> error("spawned a new task") }
+        agent.marker = "[UPDATE]"
+        lane.reply("После семи", {}, { error("spoke routing marker") }, update = { received.add(it) })
+        lane.reply("older", {}, {}, update = { received.add(it) }, current = { false })
+        agent.marker = "[UPDATE] do something else"
+        lane.reply("later", {}, {}, update = { received.add(it) })
+        assertEquals(listOf("После семи"), received)
     }
 
     @Test fun streamsAndSavesWhileToolStaysBusy() = runTest {

@@ -90,6 +90,7 @@ private class FullTextProjector(
 
     fun apply(event: LlmStreamEvent): List<LlmTextFrame> {
         return when (event) {
+            is LlmStreamEvent.UserUpdate -> emptyList()
             LlmStreamEvent.RoundStarted -> listOf(
                 LlmTextFrame(
                     text = renderSegments(),
@@ -208,6 +209,7 @@ private class ChunkTextProjector(
 
     fun apply(event: LlmStreamEvent): List<LlmTextFrame> {
         return when (event) {
+            is LlmStreamEvent.UserUpdate -> emptyList()
             LlmStreamEvent.RoundStarted -> listOf(
                 LlmTextFrame(text = fullText.toString(), isFirst = true, isFinal = false)
             )

@@ -752,6 +752,7 @@ class HomeChatViewModel internal constructor(
             }
             when (dispatchText(agent, expandedInput, forceBusy)) {
                 TextDispatch.Main -> return false
+                TextDispatch.InChat -> clearInputDraft()
                 TextDispatch.Accepted -> {
                     clearInputDraft()
                     sendEffect(HomeChatEffect.ParallelAccepted)

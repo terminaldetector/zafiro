@@ -7,4 +7,5 @@
     <string name="watch_failed">Checks stopped. Check the source and permissions.</string>
     <string name="watch_playing">Reading an update</string>
     <string name="voice_queue_full">Queue full. Repeat in a few seconds.</string>
+    <string name="voice_update_failed">Could not apply the change. Check the current task.</string>
 </resources>

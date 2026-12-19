@@ -108,42 +108,48 @@ open class A11yDisplayPort(
         val deadline = start + DEFAULT_SETTLE_TIMEOUT_MS
         val beforeRoot = publishedRoot
         val beforePackage = publishedPackage
-        val canProbeEarly = beforeRoot != null || driver.getLastUiEventTime(displayId) >= start
-        delay(if (canProbeEarly) EARLY_PROBE_MS else NO_CHANGE_PROBE_MS)
+        val confirmUnchangedAt = start + NO_CHANGE_PROBE_MS + SETTLE_SAMPLE_INTERVAL_MS
+        var probeAt = start + if (beforeRoot == null) NO_CHANGE_PROBE_MS else EARLY_PROBE_MS
         var previousRoot: NodeInfo? = null
         var previousPackage: String? = null
-        var previousTime = start
-        while (uptime() < deadline) {
+        var previousEvent = 0L
+        while (true) {
             val now = uptime()
+            if (now >= deadline) break
             val event = driver.getLastUiEventTime(displayId)
-            // Avoid walking large lists while scroll events continue.
-            val wait = event + EVENT_QUIET_PERIOD_MS - SETTLE_SAMPLE_INTERVAL_MS - now
-            if (wait > 0 && event >= start) {
-                delay(minOf(wait, (deadline - now).coerceAtLeast(1L)))
+            // While waiting for a delayed change, poll just the in-process event clock. A new
+            // event supersedes the fallback timer, but a moving list still needs time to settle.
+            val wait = if (event >= start) {
+                event + EVENT_QUIET_PERIOD_MS - SETTLE_SAMPLE_INTERVAL_MS - now
+            } else {
+                minOf(probeAt - now, SETTLE_SAMPLE_INTERVAL_MS)
+            }
+            if (wait > 0) {
+                delay(minOf(wait, deadline - now))
                 continue
             }
             val tree = sample(version)
             val lastEvent = driver.getLastUiEventTime(displayId)
+            probeAt = now
             if (tree != null) {
-                val nowChanged = beforeRoot != null &&
-                    (tree.root != beforeRoot || tree.appPackage != beforePackage)
-                val noChangeConfirmation = NO_CHANGE_PROBE_MS + SETTLE_SAMPLE_INTERVAL_MS
-                val ready = lastEvent >= start || nowChanged || now - start >= noChangeConfirmation
-                if (previousPackage == tree.appPackage && previousRoot == tree.root &&
-                    ready && lastEvent <= previousTime &&
-                    (lastEvent < start || uptime() - lastEvent >= EVENT_QUIET_PERIOD_MS)
+                val changed = beforeRoot != null &&
+                    (tree.appPackage != beforePackage || tree.root != beforeRoot)
+                val ready = if (lastEvent >= start) {
+                    uptime() - lastEvent >= EVENT_QUIET_PERIOD_MS
+                } else changed || now >= confirmUnchangedAt
+                if (ready && previousEvent == lastEvent && event == lastEvent &&
+                    previousPackage == tree.appPackage && previousRoot == tree.root
                 ) {
                     return publish(tree)
                 }
                 recycleNodes(tree.rawNodeMap.values)
-                if (!nowChanged && lastEvent < start && now - start < NO_CHANGE_PROBE_MS) {
-                    delay((start + NO_CHANGE_PROBE_MS - uptime()).coerceAtLeast(1L))
-                    continue
-                }
+                // Keep an unchanged early tree as the first sample. Verify it at the full
+                // deadline for silent changes instead of walking the same tree three times.
+                if (!changed && beforeRoot != null && lastEvent < start) probeAt = confirmUnchangedAt
             }
             previousRoot = tree?.root
             previousPackage = tree?.appPackage
-            previousTime = now
+            previousEvent = event
             // Binder traversal can itself take most of the sample interval on large screens.
             val finished = uptime()
             val gap = (now + SETTLE_SAMPLE_INTERVAL_MS - finished).coerceAtLeast(16L)
@@ -305,7 +311,7 @@ open class A11yDisplayPort(
         const val DEFAULT_SETTLE_TIMEOUT_MS = 2_000L
         const val SETTLE_SAMPLE_INTERVAL_MS = 50L
         private const val TAP_DURATION_MS = 50L
-        private const val EARLY_PROBE_MS = 50L
+        private const val EARLY_PROBE_MS = 32L
         private const val NO_CHANGE_PROBE_MS = 200L
         const val EVENT_QUIET_PERIOD_MS = 140L
     }

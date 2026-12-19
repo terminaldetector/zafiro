@@ -2,6 +2,7 @@
 package com.niki914.zafiro.business.agent
 
 import com.niki914.logging.Logger
+import com.niki914.okia.loop.TurnUpdates
 import com.niki914.okia.message.ContentBlock
 import com.niki914.okia.message.Message
 import com.niki914.okia.message.contextTokens
@@ -159,6 +160,9 @@ class AgentImpl(
         }
     }
 
+    override var liveInput: ((String) -> Boolean)? = null
+        private set
+
     override fun stream(): TurnStart = stream("chat")
 
     override fun stream(source: String): TurnStart {
@@ -248,6 +252,14 @@ class AgentImpl(
         Metrics.chatTurnStart(modality)
 
         val token = ++roundToken
+        val updates = if (source in setOf("chat", "voice", "overlay")) TurnUpdates() else null
+        liveInput = updates?.let { inbox ->
+            { text ->
+                val state = status.value
+                token == roundToken && state.isRunning && state !is AgentState.Stopping &&
+                    state !is AgentState.WaitingApproval && inbox.offer(text)
+            }
+        }
         streamJob = scope.launch {
             try {
                 runCatchingCancellable {
@@ -260,7 +272,7 @@ class AgentImpl(
                     displays?.beginTurn(conversationId.value, ScreenPolicy.backgroundOnly(source, query))
                     try {
                         canCoordinate = source in setOf("chat", "voice", "overlay", "followup", "followup_private")
-                        engine.stream(query = query, images = contentImages, files = files)
+                        engine.stream(query = query, images = contentImages, files = files, updates = updates)
                             .collect { event -> fold(event) }
                     } finally {
                         canCoordinate = false
@@ -280,6 +292,8 @@ class AgentImpl(
                     }
                 }
             } finally {
+                updates?.close()
+                if (roundToken == token) liveInput = null
                 if (roundToken == token && engineState !is AgentState.Stopping) {
                     if (engineState.isRunning) {
                         reducedStatus = AgentStateReducer.interrupt(reducedStatus)
@@ -538,6 +552,7 @@ class AgentImpl(
 
     // WHY: advancing roundToken invalidates the previous round's finally block so it cannot clobber the new round.
     private fun releaseRound() {
+        liveInput = null
         if (roundActive.value && !isCompactRound) {
             notifyTurnEnd(roundToken, stopTurnStatus())
         }

@@ -121,7 +121,8 @@ class LiveVoiceService : Service() {
     private var speech: Job? = null
     private val audioGate = Mutex()
     private val questions = VoiceRequests()
-    private val answering get() = questions.busy
+    private val realtimeVoiceClient = RealtimeVoice()
+    private val answering get() = questions.answering
     private var refining = 0
     private val listening get() = when {
         state.value.paused -> R.string.voice_paused
@@ -184,6 +185,8 @@ class LiveVoiceService : Service() {
                     finishSession(R.string.voice_engine_error)
                 } catch (_: Exception) {
                     finishSession(R.string.voice_mic_error)
+                } finally {
+                    realtimeVoiceClient.close()
                 }
             }
         } catch (_: RuntimeException) {
@@ -256,7 +259,16 @@ class LiveVoiceService : Service() {
                 is TaskRoute.Deferred -> queue(selected.text)
                 TaskRoute.Main -> queue(message)
                 TaskRoute.Dialogue -> {
-                    val accepted = questions.enqueue(message)
+                    val sink = agent.liveInput
+                    if (sink != null && TaskRouting.updatesCurrent(message)) {
+                        val applied = sink(message)
+                        if (applied) {
+                            skip()
+                            state.update { it.copy(dialogue = message, error = null) }
+                        } else state.update { it.copy(error = R.string.voice_update_failed) }
+                        return applied
+                    }
+                    val accepted = questions.enqueue(message, sink)
                     if (!accepted) state.update { it.copy(error = R.string.voice_queue_full) }
                     else state.update { it.copy(dialogue = message) }
                     accepted
@@ -336,7 +348,7 @@ class LiveVoiceService : Service() {
                 progress.update(main, worker, SystemClock.elapsedRealtime(), questions.generation)
             }
         }
-        questions.start(this) { question, ticket ->
+        questions.start(this) { question, ticket, sink ->
             if (!turns.matches(manager.main)) return@start finishSession()
             val local = progress.description()
             if (local != null && spokenCommand(question) in progressQuestions) {
@@ -364,7 +376,7 @@ class LiveVoiceService : Service() {
                     }
                     RealtimeReply.Handoff -> Unit
                 }
-                if (!agent.status.value.isRunning) {
+                if (!agent.status.value.isRunning && sink == null) {
                     queue(question)
                     return@start
                 }
@@ -376,7 +388,8 @@ class LiveVoiceService : Service() {
             try {
                 dialogue.reply(question, { text ->
                     if (ticket == questions.generation) state.update { it.copy(dialogue = text) }
-                }, { part -> if (ticket == questions.generation) parts.trySend(part) })
+                }, { part -> if (ticket == questions.generation) parts.trySend(part) }, update = sink,
+                    current = { !stopping && ticket == questions.generation && turns.matches(manager.main) })
             } finally {
                 parts.close()
             }
@@ -411,35 +424,57 @@ class LiveVoiceService : Service() {
                 }
             }
         }
+        val narration = TurnNarration()
+        val phrases = Channel<Pair<Long, String>>(Channel.UNLIMITED)
         var activeTurn = agent.status.value.isRunning
-        var taskIndex = agent.conversation.value.turns.lastIndex
+        var spokenTurn = agent.conversation.value.turns.lastOrNull()?.id
+        var idleTurn = if (activeTurn) null else spokenTurn
         launch {
-            agent.status.collect { status ->
+            for ((ticket, phrase) in phrases) {
+                while (answering && ticket == questions.generation && !stopping) delay(50)
+                if (ticket == questions.generation && turns.matches(manager.main) && !state.value.paused) {
+                    play(phrase, ticket = ticket)
+                }
+            }
+        }
+        launch {
+            combine(agent.status, agent.conversation) { _, _ -> Unit }.collect {
+                val status = agent.status.value
+                val chat = agent.conversation.value
+                dialogue.focus()
                 if (!turns.matches(manager.main)) return@collect finishSession()
                 state.update { it.copy(working = status.isRunning, waitingApproval = status is AgentState.WaitingApproval) }
+                val current = chat.turns.lastOrNull()
+                val finished = activeTurn && !status.isRunning
                 if (status.isRunning) {
+                    // The running status can be published before the new user message.
+                    if (current == null || current.id == idleTurn) return@collect
                     activeTurn = true
-                    taskIndex = agent.conversation.value.turns.lastIndex
-                } else if (activeTurn) {
-                    activeTurn = false
-                    lastInput = SystemClock.elapsedRealtime()
-                    if ((status as AgentState.Idle).lastOutcome == TurnOutcome.Completed) {
-                        val ticket = questions.generation
-                        val answer = turns.answer(taskIndex)
-                        launch {
-                            while (answering || state.value.partial.isNotBlank()) delay(100)
-                            if (!agent.status.value.isRunning && turns.matches(manager.main)) play(answer, ticket = ticket)
-                        }
+                    spokenTurn = current.id
+                } else {
+                    idleTurn = current?.id
+                    if (finished) {
+                        activeTurn = false
+                        lastInput = SystemClock.elapsedRealtime()
                     }
+                }
+                // Messages recorded by side conversations while idle have already been spoken.
+                if (current == null || current.id != spokenTurn || status is AgentState.Stopping) return@collect
+                if (!status.isRunning && !(finished && (status as? AgentState.Idle)?.lastOutcome == TurnOutcome.Completed)) {
+                    return@collect
+                }
+                val ticket = questions.generation
+                for (phrase in narration.read(current, questions.interruptions, finished)) {
+                    if (!state.value.paused) phrases.trySend(ticket to phrase)
                 }
             }
         }
         launch {
             while (true) {
-                delay(100)
+                delay(if (turns.pending.isEmpty()) 100 else 40)
                 if (!turns.matches(manager.main)) return@launch finishSession()
                 val now = SystemClock.elapsedRealtime()
-                if (voiceExpired(now - started, now - maxOf(lastInput, lastReply), state.value, answering)) {
+                if (voiceExpired(now - started, now - maxOf(lastInput, lastReply), state.value, questions.busy)) {
                     return@launch finishSession()
                 }
                 val voice = state.value
@@ -493,7 +528,10 @@ class LiveVoiceService : Service() {
                 "останови задачу", "stop the task" -> agent.stop()
                 else -> {
                     val cleaned = cleanTranscript(command, english && !state.value.bilingual)
-                    submit(cleaned)
+                    if (submit(cleaned) && turns.pending.isNotBlank() && refining == 0 &&
+                        !state.value.speaking && state.value.partial.isBlank() && transcriptWaitMs(turns.pending) == 0L &&
+                        turns.flush(manager.main) { startParallel(it) }
+                    ) state.update { it.copy(queued = "") }
                 }
             }
         }
@@ -596,7 +634,7 @@ class LiveVoiceService : Service() {
         val job = scope.launch {
             var reference: PlaybackReference? = null
             try {
-                result = RealtimeVoice.answer(agent.boundConfigId, model, voice, prompt) { text ->
+                result = realtimeVoiceClient.answer(agent.boundConfigId, model, voice, prompt) { text ->
                     withContext(Dispatchers.Main.immediate) {
                         if (!valid() || refining > 0 || state.value.partial.isNotBlank()) return@withContext false
                         val current = reference
@@ -652,7 +690,7 @@ class LiveVoiceService : Service() {
                 if (!played && speaker?.speak(text) != true) {
                     state.update { it.copy(error = R.string.voice_tts_error) }
                 }
-                delay(300)
+                delay(120)
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (_: RuntimeException) {
@@ -710,6 +748,7 @@ class LiveVoiceService : Service() {
     override fun onDestroy() {
         stopping = true
         scope.cancel()
+        realtimeVoiceClient.close()
         speaker?.close()
         wakeLock?.takeIf { it.isHeld }?.release()
         LiveVoice.clear(failure)

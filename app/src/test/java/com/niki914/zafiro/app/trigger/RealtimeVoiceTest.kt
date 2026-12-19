@@ -2,6 +2,14 @@
 package com.niki914.zafiro.app.trigger
 
 import java.net.Proxy
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.runBlocking
+import okhttp3.Request
+import okhttp3.WebSocket
+import okhttp3.WebSocketListener
+import okio.ByteString
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
@@ -47,25 +55,97 @@ class RealtimeVoiceTest {
         assertEquals("24000", output.getValue("format").jsonObject.getValue("rate").jsonPrimitive.content)
     }
 
-    @Test fun gaAudioAndTranscriptsStreamAndInvalidDataCannotPlay() {
-        val event = realtimeEvent("""{"type":"response.output_audio.delta","delta":"AQI="}""")
+    @Test fun untaggedProviderCanSpeakButCannotLeaveTheSocketReusable() {
+        val stream = RealtimeStream()
+        val event = stream.parse("""{"type":"response.output_audio.delta","delta":"AQI="}""")
         assertArrayEquals(byteArrayOf(1, 2), (event as RealtimeEvent.Audio).pcm)
-        assertEquals(RealtimeEvent.Words("hi"), realtimeEvent("""{"type":"response.output_audio_transcript.delta","delta":"hi"}"""))
-        for (data in listOf("AA==", "garbage?", "")) {
-            assertEquals(RealtimeEvent.Error, realtimeEvent("""{"type":"response.output_audio.delta","delta":"$data"}"""))
-        }
-        assertEquals(RealtimeEvent.Error, realtimeEvent("""{"type":"response.done","response":{"status":"failed"}}"""))
-        assertEquals(RealtimeEvent.End, realtimeEvent("""{"type":"response.done","response":{"status":"completed"}}"""))
+        assertEquals(RealtimeEvent.End, stream.parse("""{"type":"response.done","response":{"status":"completed"}}"""))
+        assertNull(stream.completed)
     }
 
-    @Test fun onlyCompletedHandoffCanRouteTheOriginalRequest() {
-        val call = """{"type":"response.done","response":{"status":"completed","output":[{"type":"function_call","name":"handoff","arguments":"ignored"}]}}"""
-        assertEquals(RealtimeEvent.Handoff, realtimeEvent(call))
-        assertEquals(RealtimeEvent.Error, realtimeEvent(call.replace("completed", "cancelled")))
-        assertEquals(RealtimeEvent.Ignore, realtimeEvent("""{"type":"response.function_call_arguments.done"}"""))
+    @Test fun invalidPcmAndIncompleteHandoffsFailClosed() {
+        val stream = RealtimeStream()
+        for (data in listOf("AA==", "garbage?", "")) {
+            assertEquals(RealtimeEvent.Error, stream.parse("""{"type":"response.output_audio.delta","delta":"$data"}"""))
+        }
+        assertEquals(RealtimeEvent.Error, stream.parse(done("old").replace("completed", "cancelled")))
+        assertEquals(RealtimeEvent.Ignore, stream.parse("""{"type":"response.function_call_arguments.done"}"""))
+    }
+
+    @Test fun oldAudioAndLateHandoffCannotEnterNextAnswer() {
+        val stream = RealtimeStream("old")
+        stream.parse(created("new"))
+        assertEquals(RealtimeEvent.Ignore, stream.parse("""{"type":"response.audio.delta","response_id":"old","delta":"AQI="}"""))
+        assertEquals(RealtimeEvent.Ignore, stream.parse(done("old")))
+        assertEquals(RealtimeEvent.Words("hi"), stream.parse("""{"type":"response.audio_transcript.delta","response_id":"new","delta":"hi"}"""))
+    }
+
+    @Test fun questionsWithoutPunctuationRouteToVoiceAndCommandsStayWithTools() {
         assertTrue(realtimeQuestion("как у тебя дела"))
         assertTrue(realtimeQuestion("What time is it"))
         assertFalse(realtimeQuestion("открой приложение"))
+    }
+
+    private fun created(id: String) = """{"type":"response.created","response":{"id":"$id"}}"""
+    private fun done(id: String) = """{"type":"response.done","response":{"id":"$id","status":"completed","output":[{"type":"function_call","name":"handoff"}]}}"""
+
+    private val sockets = mutableListOf<WebSocket>()
+    private val cancelled = mutableListOf<WebSocket>()
+    private val transport = RealtimeTransport()
+    private var sequence = 0
+    private var silent = false
+    private val factory = object : WebSocket.Factory {
+        override fun newWebSocket(request: Request, listener: WebSocketListener): WebSocket = object : WebSocket {
+            override fun request() = request
+            override fun queueSize() = 0L
+            override fun send(bytes: ByteString) = false
+            override fun send(text: String): Boolean {
+                val id = (++sequence).toString()
+                listener.onMessage(this, created(id))
+                if (!silent) listener.onMessage(this, done(id))
+                return true
+            }
+            override fun close(code: Int, reason: String?) = true
+            override fun cancel() { cancelled.add(this) }
+        }.also { sockets.add(it) }
+    }
+
+    private suspend fun ask(
+        profile: String = "default", key: String = "token", model: String = "m", proxy: String = "", voice: String = "marin",
+    ): RealtimeReply? {
+        val request = realtimeRequest("https://voice.example", model, key)!!
+        return transport.exchange(factory, request, profile, proxy, voice, realtimeMessage("question", voice)) { next ->
+            assertEquals(RealtimeEvent.Ignore, next())
+            if (next() == RealtimeEvent.Handoff) RealtimeReply.Handoff else null
+        }
+    }
+
+    @Test fun completedTurnsReuseSocketUntilServiceStops() = runBlocking {
+        repeat(2) { assertEquals(RealtimeReply.Handoff, ask()) }
+        transport.close()
+        assertEquals(sockets.single(), cancelled.single())
+        assertNull(ask())
+    }
+
+    @Test fun changingProfileCredentialsOrRoutingRequiresANewHandshake() = runBlocking {
+        ask()
+        ask(key = "rotated")
+        ask(profile = "alt", key = "rotated")
+        ask(profile = "alt", key = "rotated", model = "second")
+        ask(profile = "alt", key = "rotated", model = "second", proxy = "http://localhost")
+        ask(profile = "alt", key = "rotated", model = "second", proxy = "http://localhost", voice = "cedar")
+        assertEquals(6, sockets.size)
+        assertEquals(sockets.dropLast(1), cancelled)
+    }
+
+    @Test fun cancellationDiscardsTheInflightSocketEvenAfterWarmReuse() = runBlocking {
+        ask()
+        silent = true
+        launch(start = CoroutineStart.UNDISPATCHED) { ask() }.cancelAndJoin()
+        assertEquals(sockets.single(), cancelled.single())
+        silent = false
+        assertEquals(RealtimeReply.Handoff, ask())
+        assertEquals(2, sockets.size)
     }
 
     @Test fun playbackReferenceGrowsWithoutResettingBargeIn() {

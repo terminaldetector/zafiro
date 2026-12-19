@@ -44,6 +44,17 @@ internal class RealAgentLoop : AgentLoop {
         request: LoopRequest,
         onEvent: suspend (TurnEvent) -> Unit
     ): TurnResult {
+        try {
+            return runTurn(request, onEvent)
+        } finally {
+            request.options.updates?.close()
+        }
+    }
+
+    private suspend fun runTurn(
+        request: LoopRequest,
+        onEvent: suspend (TurnEvent) -> Unit,
+    ): TurnResult {
         onEvent(TurnEvent.TurnStarted(request.input))
 
         // WHY: beforeInput rewrites the request history projection only; TurnStarted still carries the original input and the tree is unchanged.
@@ -70,7 +81,7 @@ internal class RealAgentLoop : AgentLoop {
             // WHY: truncated (Length) tool calls are never executed; paired Failure outcomes still commit so history stays protocol-valid and UI does not hang.
             val toolCalls = assistant.content.filterIsInstance<ContentBlock.ToolCall>()
             if (assistant.stopReason == StopReason.Length && toolCalls.isNotEmpty()) {
-                failUnexecutedToolCalls(request, onEvent, assistant, toolCalls)
+                history += failUnexecutedToolCalls(request, onEvent, assistant, toolCalls)
             } else if (toolCalls.isNotEmpty()) {
                 when (val toolOutcome = executeTools(request, onEvent, assistant, toolCalls)) {
                     is ToolExecutionOutcome.Failure -> return toolOutcome.result
@@ -78,8 +89,18 @@ internal class RealAgentLoop : AgentLoop {
                         history += toolOutcome.messages
                     }
                 }
-                continue
             }
+
+            // Always pair old tool calls with results before inserting a new user message.
+            val moreTools = toolCalls.isNotEmpty() && assistant.stopReason != StopReason.Length
+            val update = request.options.updates?.take(finishing = !moreTools)
+            if (update != null) {
+                val input = Message.User(listOf(ContentBlock.Text(update)))
+                request.onCommit(listOf(input))
+                history += input
+                onEvent(TurnEvent.UserUpdate(update))
+            }
+            if (moreTools || update != null) continue
 
             val reason = when (assistant.stopReason) {
                 StopReason.Length -> CompletionReason.Length
@@ -95,7 +116,7 @@ internal class RealAgentLoop : AgentLoop {
         onEvent: suspend (TurnEvent) -> Unit,
         assistant: AssistantMessage,
         toolCalls: List<ContentBlock.ToolCall>,
-    ) {
+    ): List<Message> {
         val plans = toolCalls.map { call ->
             val message = truncatedToolCallMessage(call.name)
             Plan(
@@ -106,7 +127,7 @@ internal class RealAgentLoop : AgentLoop {
                 outcome = ToolCallOutcome.Failure(message = message, content = message),
             )
         }
-        commitToolOutcomes(request, onEvent, assistant, plans, executedOutcomes = emptyMap())
+        return commitToolOutcomes(request, onEvent, assistant, plans, executedOutcomes = emptyMap())
     }
 
     // WHY: turn-level retries rebuild the request from unchanged history and discard partial state; nothing is committed until stream completion.
@@ -629,7 +650,13 @@ internal class RealAgentLoop : AgentLoop {
                     executable.map { (index, plan) ->
                         async {
                             index to runCatchingCancellable {
-                                plan.executor!!.execute(plan.context!!)
+                                // Check at dispatch, including updates arriving during planning hooks.
+                                if (request.options.updates?.hasPending == true) {
+                                    val reason = "Not executed. Reconsider the next step using the new user message."
+                                    ToolCallOutcome.Failure(message = reason, content = reason)
+                                } else {
+                                    plan.executor!!.execute(plan.context!!)
+                                }
                             }.getOrElse { e ->
                                 throw ToolExecutionException(plan.toolCall, e)
                             }

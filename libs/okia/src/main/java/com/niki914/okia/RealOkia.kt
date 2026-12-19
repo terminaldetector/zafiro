@@ -284,7 +284,7 @@ internal class RealOkia(
             is TurnEvent.ToolRunning -> live = event.partial
             is TurnEvent.ToolSucceeded -> live = event.partial
             is TurnEvent.ToolFailed -> live = event.partial
-            is TurnEvent.TurnStarted -> Unit
+            is TurnEvent.UserUpdate, is TurnEvent.TurnStarted -> Unit
             is TurnEvent.RetryScheduled -> Unit
             is TurnEvent.TurnCompleted,
             is TurnEvent.TurnFailed,

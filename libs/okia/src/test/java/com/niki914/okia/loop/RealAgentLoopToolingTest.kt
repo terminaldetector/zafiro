@@ -1,3 +1,4 @@
+// 保护：更新到达后不能派发过期操作，且工具调用与结果必须配对。
 package com.niki914.okia.loop
 
 import com.niki914.okia.event.TurnEvent
@@ -75,6 +76,50 @@ class RealAgentLoopToolingTest {
     private fun toolTurn(events: List<ProtocolEvent>): LoopRequest = loopRequest(events)
 
     private fun toolResultOf(message: Message): Message.ToolResult = message as Message.ToolResult
+
+    @Test
+    fun correctionDuringToolPlanningSupersedesOldActionAndPersistsOnlyOnce() = runTest {
+        val updates = TurnUpdates()
+        val executor = RecordingToolExecutor()
+        val registry = DefaultToolRegistry().apply { register(localTool("tool"), executor) }
+        val mapper = FakeProtocolMapper(listOf(
+            listOf(ProtocolEvent.ToolCallReady("old", "tool", "{}"),
+                ProtocolEvent.Completed(stopReason = StopReason.ToolUse)),
+            listOf(ProtocolEvent.Completed(stopReason = StopReason.Stop)),
+        ))
+        val committed = mutableListOf<Message>()
+        val hooks = listOf(object : Hooks {
+            override suspend fun beforeToolCall(call: ToolCallHolder) {
+                updates.offer("Only compare.")
+            }
+        })
+        val request = loopRequest(emptyList(), registry, hooks, onCommit = { committed.addAll(it) })
+            .copy(protocolMapper = mapper, options = LoopOptions(updates = updates))
+        runLoop(request)
+        assertTrue(executor.calls.isEmpty())
+        assertTrue(committed[1] is Message.ToolResult && committed[2] == user("Only compare."))
+        assertTrue(!updates.offer("late"))
+    }
+
+    @Test
+    fun updateDuringFinalTextResumesInOrderWithoutStartingAnotherRun() = runTest {
+        val updates = TurnUpdates()
+        val mapper = FakeProtocolMapper(listOf(
+            listOf(ProtocolEvent.Completed(stopReason = StopReason.Stop)),
+            listOf(ProtocolEvent.Completed(stopReason = StopReason.Stop)),
+        ))
+        val emitted = mutableListOf<TurnEvent>()
+        val request = loopRequest(emptyList()).copy(protocolMapper = mapper, options = LoopOptions(updates = updates))
+        RealAgentLoop().run(request) { event ->
+            if (event is TurnEvent.TurnStarted) {
+                updates.offer("After seven")
+                updates.offer("No purchase")
+            }
+            emitted.add(event)
+        }
+        assertEquals("After seven\nNo purchase", emitted.filterIsInstance<TurnEvent.UserUpdate>().single().text)
+        assertEquals(1, emitted.filterIsInstance<TurnEvent.TurnCompleted>().size)
+    }
 
     @Test
     fun beforeToolCallRewriteArgumentsReachesExecutor() = runTest {

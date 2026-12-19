@@ -91,6 +91,7 @@ internal object ConversationReducer {
         val turn = state.conversation.turns[turnIndex]
         return when (event) {
             LlmStreamEvent.RoundStarted -> state
+            is LlmStreamEvent.UserUpdate -> startTurn(state.conversation, event.text, emptyList())
 
             is LlmStreamEvent.TextDelta ->
                 state.withTurn(turnIndex, turn.clearRetrying().appendText(turnIndex, event.delta))

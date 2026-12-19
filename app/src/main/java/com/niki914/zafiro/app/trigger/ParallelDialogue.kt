@@ -39,6 +39,7 @@ internal fun voiceActionTrace(blocks: List<TurnBlock>): String {
         steps.joinToString(" -> ") + "\n"
 }
 
+private val markers = listOf("[TASK ", "[UPDATE]")
 private val traceWindow = Regex("phone|new_window|vd-[0-9]{1,10}")
 
 internal class ParallelDialogue(
@@ -68,13 +69,34 @@ internal class ParallelDialogue(
         }
     }
 
+    private var focusedRun: ((String) -> Boolean)? = null
+    private var firstTurn = 0
+
+    fun focus() {
+        val run = agent.liveInput
+        if (run !== focusedRun) {
+            focusedRun = run
+            firstTurn = agent.conversation.value.turns.lastIndex.coerceAtLeast(0)
+        }
+    }
+
     fun contextFor(question: String): String {
+        focus()
         val task = agent.conversation.value.turns.lastOrNull()
-        val visible = task?.blocks?.filterIsInstance<TurnBlock.Text>()?.lastOrNull()?.text.orEmpty()
+        val visible = task?.blocks?.lastOrNull { it is TurnBlock.Text } as? TurnBlock.Text
         val status = progress(agent.status.value)
-        return "Latest request: ${task?.userText.orEmpty().take(600)}\nStatus: $status\n" +
-            voiceActionTrace(task?.blocks.orEmpty()) +
-            "Visible progress: ${PreviewMarkers.strip(visible).takeLast(500)}\n" +
+        val active = focusedRun != null
+        val history = agent.conversation.value.turns
+        val context = if (active && firstTurn in 0 until history.lastIndex) {
+            history.subList(firstTurn, history.lastIndex)
+        } else emptyList()
+        val prior = listOfNotNull(context.firstOrNull(), context.lastOrNull()).distinctBy { it.id }
+            .joinToString("\n") { it.userText.take(300) }
+        val steps = context.lastOrNull()?.blocks.orEmpty().takeLast(24) + task?.blocks.orEmpty().takeLast(24)
+        return "Active run: $active\nPrior user requests (context only): $prior\n" +
+            "Latest request: ${task?.userText.orEmpty().take(600)}\nStatus: $status\n" +
+            voiceActionTrace(steps) +
+            "Visible progress: ${PreviewMarkers.strip(visible?.text.orEmpty().takeLast(600)).takeLast(500)}\n" +
             recent.joinToString("\n").takeLast(1200) + "\nSpoken question: ${question.take(2000)}"
     }
 
@@ -84,7 +106,11 @@ internal class ParallelDialogue(
         agent.recordDialogue(question, answer)
     }
 
-    suspend fun reply(question: String, display: (String) -> Unit, speak: (String) -> Unit) {
+    suspend fun reply(
+        question: String, display: (String) -> Unit, speak: (String) -> Unit,
+        update: ((String) -> Boolean)? = agent.liveInput,
+        current: () -> Boolean = { true },
+    ) {
         val status = progress(agent.status.value)
         val prompt = contextFor(question)
         val output = StringBuilder()
@@ -104,7 +130,7 @@ internal class ParallelDialogue(
                             output.append(part)
                             // Hold a possible routing marker until the whole response has arrived.
                             val prefix = output.toString().trimStart()
-                            if (!buffered || (!"[TASK ".startsWith(prefix) && !prefix.startsWith("[TASK "))) {
+                            if (!buffered || markers.none { it.startsWith(prefix) || prefix.startsWith(it) }) {
                                 display("$question\n$output")
                                 phrases.push(if (buffered) output.toString() else part).forEach(speak)
                                 buffered = false
@@ -121,11 +147,17 @@ internal class ParallelDialogue(
             if (buffered) {
                 val priority = Regex("""\[TASK ([0-9])\]""").matchEntire(output.toString().trim())
                     ?.groupValues?.get(1)?.toIntOrNull()
-                if (finished && priority != null) {
+                if (finished && output.toString().trim() == "[UPDATE]") {
+                    if (!current() || update?.invoke(question) == true) return
+                    output.clear()
+                    output.append(if (english) "I could not apply that change. Please repeat it."
+                        else "Не удалось применить уточнение. Повторите его, пожалуйста.")
+                } else if (finished && priority != null) {
+                    if (!current()) return
                     if (transfer(question, priority)) return
                     output.clear()
                     output.append(if (english) "The task queue is full." else "В очереди нет места.")
-                } else if (!finished || output.toString().trimStart().startsWith("[TASK ")) output.clear()
+                } else if (!finished || markers.any { output.toString().trimStart().startsWith(it) }) output.clear()
             }
             phrases.push(if (buffered) output.toString() else "", final = true).forEach(speak)
             if (output.isBlank()) {
