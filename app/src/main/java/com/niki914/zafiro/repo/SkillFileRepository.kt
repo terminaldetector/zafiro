@@ -2,6 +2,7 @@ package com.niki914.zafiro.repo
 
 import com.niki914.zafiro.api.util.tryOrDefault
 import com.niki914.zafiro.api.util.tryOrNull
+import com.niki914.zafiro.settings.CommandSkill
 import com.niki914.zafiro.settings.model.RuntimeLoadedSkill
 import com.niki914.zafiro.settings.model.RuntimeSkillMetadata
 import com.niki914.zafiro.settings.model.RuntimeSkillValidation
@@ -108,6 +109,22 @@ class SkillFileRepository(
             content = content,
             enabled = tryOrDefault(true) { stateStore.isEnabled(resolved.id) },
         )
+    }
+
+    fun createCommand(skill: CommandSkill): Boolean {
+        val path = resolver.resolveSkillFile(skill.id) as? SkillPathResolution.Resolved ?: return false
+        // Reserve this name exactly once, including across simultaneous chat requests.
+        if (!path.skillDir.mkdir()) return false
+        val draft = File(path.skillDir, ".creating")
+        try {
+            draft.writeText(skill.markdown)
+            if (!draft.renameTo(path.skillFile)) return false
+            invalidateCache()
+            return true
+        } finally {
+            draft.delete()
+            if (!path.skillFile.exists()) path.skillDir.delete()
+        }
     }
 
     fun saveContent(id: String, content: String): RuntimeSkillValidation? {

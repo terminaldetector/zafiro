@@ -50,7 +50,10 @@
     <string name="music_paused">音乐已暂停。</string>
     <string name="music_inactive">目前没有检测到音乐播放。</string>
     <string name="music_unconfirmed">已发送暂停指令，但仍检测到音频播放。</string>
-    <string name="music_denied">Android 拒绝了暂停请求。</string>
+    <string name="music_key_sent">已发送播放器指令。</string>
+    <string name="music_playing">音乐正在播放。</string>
+    <string name="music_not_started">播放器未响应。</string>
+    <string name="music_denied">Android 拒绝了播放控制。</string>
     <string name="parallel_received">已接收，进度见任务列表。</string>
     <string name="parallel_wait">暂时无法发送。请稍后重试。</string>
     <string name="parallel_queued">排队中 · 优先级 %1$d / 9</string>

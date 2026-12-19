@@ -88,7 +88,7 @@ internal object ParallelTasks : TaskPoolTools {
 
 internal class ParallelTaskQueue(
     private val scope: CoroutineScope,
-    private val pause: suspend () -> LocalResult = ::pauseCurrentMusic,
+    private val media: suspend (PlayerAction) -> LocalResult = ::controlPlayer,
     private val createAgent: () -> Agent,
 ) {
     private val tasks = MutableStateFlow<List<ParallelTask>>(emptyList())
@@ -99,6 +99,7 @@ internal class ParallelTaskQueue(
     private val waiting = linkedMapOf<String, Waiting>()
     private val followups = mutableMapOf<Agent, Pair<Agent, String>>()
     private var pumping = false
+    private var playerJob: String? = null
 
     fun coordinator(caller: Agent) = followups[caller]?.first ?: caller
 
@@ -196,9 +197,14 @@ internal class ParallelTaskQueue(
         if (pumping) return
         pumping = true
         try {
-            while (active.size < MAX_ACTIVE && waiting.isNotEmpty()) {
-                // maxByOrNull retains insertion order for equal priorities.
-                val row = tasks.value.filter { it.id in waiting }.maxByOrNull { it.priority } ?: break
+            while (waiting.isNotEmpty()) {
+                // Keep media keys in order and independent of the three model slots.
+                val available = active.size - (if (playerJob == null) 0 else 1) < MAX_ACTIVE
+                val row = tasks.value.filter { candidate ->
+                    val pending = waiting[candidate.id] ?: return@filter false
+                    if (!candidate.delegated && TaskRouting.player(pending.text) != null) playerJob == null
+                    else available
+                }.maxByOrNull { it.priority } ?: break
                 val job = waiting.remove(row.id) ?: continue
                 active[row.id] = {}
                 update(row.id) { it.copy(status = "running") }
@@ -220,10 +226,12 @@ internal class ParallelTaskQueue(
         val owner = row.owner
         val id = row.id
         val query = item.text
-        if (!row.delegated && TaskRouting.pauseMusic(query)) {
+        val action = if (row.delegated) null else TaskRouting.player(query)
+        if (action != null) {
+            playerJob = id
             val job = scope.launch(start = CoroutineStart.LAZY) {
                 try {
-                    val result = pause()
+                    val result = media(action)
                     complete(id, if (result.confirmed) "done" else "failed", result.message, null)
                 } catch (e: CancellationException) {
                     complete(id, "cancelled", "", null)
@@ -317,6 +325,7 @@ internal class ParallelTaskQueue(
 
     private fun complete(id: String, status: String, result: String, conversationId: String?) {
         active.remove(id) ?: return
+        if (playerJob == id) playerJob = null
         followups.entries.removeAll { it.value.second == id }
         finish(id, status, result, conversationId)
         pump()
@@ -324,7 +333,7 @@ internal class ParallelTaskQueue(
 
     private fun finish(id: String, status: String, result: String, conversationId: String?) {
         val finished = task(id)?.copy(status = status, result = result, conversationId = conversationId) ?: return
-        if ((status == "done" || (status == "failed" && TaskRouting.pauseMusic(finished.title))) && result.isNotBlank()) {
+        if ((status == "done" || (status == "failed" && !finished.delegated && TaskRouting.player(finished.title) != null)) && result.isNotBlank()) {
             val title = if (finished.delegated) "[Delegated result, not a user command] " + finished.title else finished.title
             finished.owner.recordDialogue(title, result.take(8000))
         }

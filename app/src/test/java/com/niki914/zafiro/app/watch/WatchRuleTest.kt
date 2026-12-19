@@ -19,6 +19,13 @@ class WatchRuleTest {
         return values.map { changes.update(listOf(it)) }
     }
 
+    @Test fun privateReadoutNeverSpeaksTheMatchedScreenLabel() {
+        val screen = """"kind":"screen","source":"vd-1","match":"order","speak":true"""
+        assertEquals("Test", rule("""$screen,"title_only":true""").readout("order 42, confidential"))
+        assertEquals("Test. ready", rule(screen).readout("ready"))
+        assertThrows(IllegalArgumentException::class.java) { rule("""$screen,"title_only":"bad"""") }
+    }
+
     @Test fun pollingRejectsUnreachableFirstCheckAndOutOfRangeSchedules() {
         listOf(14 to 1, 3601 to 1440, 60 to 1, 15 to 0, 60 to 1441).forEach { (seconds, minutes) ->
             assertThrows(IllegalArgumentException::class.java) {

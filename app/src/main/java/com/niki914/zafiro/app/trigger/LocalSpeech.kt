@@ -49,7 +49,8 @@ internal class LocalSpeech(private val model: File) {
     private inner class Decoder(val engine: OnlineRecognizer) : AutoCloseable {
         val stream = if (english) engine.createStream() else engine.createStream(
             "выключи микрофон/заверши голосовой чат/повтори ответ/останови запись/прочитай последний ответ/" +
-                "зефир/напомни/покажи/проверь/блютуз/вкусвилл/телеграм/браузер/голосовой ввод/список задач"
+                "зефир/напомни/покажи/проверь/блютуз/вкусвилл/телеграм/браузер/голосовой ввод/список задач/" +
+                "музыку/следующий трек/предыдущий трек/на паузу/статус заказа/заказ готов/курьера/маршрут/не включай/не переключай"
         )
 
         init { check(stream.ptr != 0L) }

@@ -50,7 +50,10 @@
     <string name="music_paused">Music paused.</string>
     <string name="music_inactive">No music is playing.</string>
     <string name="music_unconfirmed">Pause sent, but audio is still playing.</string>
-    <string name="music_denied">Android denied the pause request.</string>
+    <string name="music_key_sent">Player command sent.</string>
+    <string name="music_playing">Music is playing.</string>
+    <string name="music_not_started">Player did not respond.</string>
+    <string name="music_denied">Android denied media control.</string>
     <string name="parallel_received">Accepted. See Tasks for progress.</string>
     <string name="parallel_wait">Could not send yet. Try again shortly.</string>
     <string name="parallel_queued">Queued · Priority %1$d of 9</string>

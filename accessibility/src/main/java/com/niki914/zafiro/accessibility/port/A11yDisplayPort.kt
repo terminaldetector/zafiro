@@ -119,8 +119,14 @@ open class A11yDisplayPort(
             val event = driver.getLastUiEventTime(displayId)
             // While waiting for a delayed change, poll just the in-process event clock. A new
             // event supersedes the fallback timer, but a moving list still needs time to settle.
+            // An immediate change can settle in two frames of observation. Delayed events,
+            // animations and unchanged roots retain the conservative quiet period.
+            val quick = beforeRoot != null && event in start..(start + EARLY_PROBE_MS) &&
+                (previousRoot == null || (previousEvent == event &&
+                    (previousRoot != beforeRoot || previousPackage != beforePackage)))
+            val quiet = if (quick) FAST_QUIET_MS else EVENT_QUIET_PERIOD_MS
             val wait = if (event >= start) {
-                event + EVENT_QUIET_PERIOD_MS - SETTLE_SAMPLE_INTERVAL_MS - now
+                event + quiet - SETTLE_SAMPLE_INTERVAL_MS - now
             } else {
                 minOf(probeAt - now, SETTLE_SAMPLE_INTERVAL_MS)
             }
@@ -135,7 +141,7 @@ open class A11yDisplayPort(
                 val changed = beforeRoot != null &&
                     (tree.appPackage != beforePackage || tree.root != beforeRoot)
                 val ready = if (lastEvent >= start) {
-                    uptime() - lastEvent >= EVENT_QUIET_PERIOD_MS
+                    uptime() - lastEvent >= (if (changed) quiet else EVENT_QUIET_PERIOD_MS)
                 } else changed || now >= confirmUnchangedAt
                 if (ready && previousEvent == lastEvent && event == lastEvent &&
                     previousPackage == tree.appPackage && previousRoot == tree.root
@@ -230,7 +236,7 @@ open class A11yDisplayPort(
                     val cx = rect.centerX().toFloat()
                     val cy = rect.centerY().toFloat()
                     val targetY = (cy - 200).coerceAtLeast(0f)
-                    driver.dispatchGesture(displayId, cx, cy, cx, targetY, 300L)
+                    driver.dispatchGesture(displayId, cx, cy, cx, targetY, 200L)
                 }
             }
             NodeAction.ScrollBackward -> {
@@ -242,7 +248,7 @@ open class A11yDisplayPort(
                     val cx = rect.centerX().toFloat()
                     val cy = rect.centerY().toFloat()
                     val targetY = cy + 200
-                    driver.dispatchGesture(displayId, cx, cy, cx, targetY, 300L)
+                    driver.dispatchGesture(displayId, cx, cy, cx, targetY, 200L)
                 }
             }
         }
@@ -313,6 +319,7 @@ open class A11yDisplayPort(
         private const val TAP_DURATION_MS = 50L
         private const val EARLY_PROBE_MS = 32L
         private const val NO_CHANGE_PROBE_MS = 200L
+        private const val FAST_QUIET_MS = 96L
         const val EVENT_QUIET_PERIOD_MS = 140L
     }
 }

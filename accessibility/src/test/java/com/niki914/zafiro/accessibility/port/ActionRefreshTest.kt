@@ -34,6 +34,15 @@ class ActionRefreshTest {
         }
     }
 
+    @Test fun immediateUiEventPublishesChangedContentAfterTwoMatchingSamples() = runTest {
+        val driver = Mockito.mock(AccessibilityDriver::class.java)
+        Mockito.`when`(driver.getLastUiEventTime(9)).thenReturn(1000L)
+        val port = Probe({ currentTime }, listOf("old", "new", "new"), driver)
+        port.readNodes("before")
+        assertEquals("new", port.readAfterAction("after").single().text)
+        assertTrue(currentTime in 90L..110L && port.reads == 3)
+    }
+
     @Test
     fun confirmedChangeUsesSecondSampleAndPublishesItsVersion() = runTest {
         val driver = Mockito.mock(AccessibilityDriver::class.java)

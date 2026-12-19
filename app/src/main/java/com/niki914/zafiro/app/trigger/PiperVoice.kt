@@ -1,6 +1,6 @@
 package com.niki914.zafiro.app.trigger
 
-import android.media.AudioAttributes
+import android.content.Context
 import android.media.AudioFormat
 import android.media.AudioTrack
 import com.k2fsa.sherpa.onnx.OfflineTts
@@ -15,7 +15,7 @@ import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import java.io.File
 
-internal class PiperVoice(private val directory: File) {
+internal class PiperVoice(private val context: Context, private val directory: File) {
     suspend fun speak(text: String): Boolean = withContext(Dispatchers.Default) {
         val cfg = OfflineTtsConfig().apply {
             model.numThreads = 2
@@ -24,6 +24,7 @@ internal class PiperVoice(private val directory: File) {
             model.vits.dataDir = File(directory, "espeak-ng-data").path
         }
         val engine = OfflineTts(null, cfg)
+        val focus = SpeechFocus(context)
         try {
             var played = false
             flow {
@@ -35,14 +36,14 @@ internal class PiperVoice(private val directory: File) {
             }.buffer(1).collect { audio ->
                 currentCoroutineContext().ensureActive()
                 val track = AudioTrack.Builder().setTransferMode(AudioTrack.MODE_STATIC)
-                    .setAudioAttributes(AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_MEDIA)
-                        .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH).build())
+                    .setAudioAttributes(speechAttributes)
                     .setAudioFormat(AudioFormat.Builder().setSampleRate(audio.sampleRate)
                         .setChannelMask(AudioFormat.CHANNEL_OUT_MONO).setEncoding(AudioFormat.ENCODING_PCM_FLOAT).build())
                     .setBufferSizeInBytes(audio.samples.size * 4).build()
                 try {
                     val count = track.write(audio.samples, 0, audio.samples.size, AudioTrack.WRITE_BLOCKING)
                     check(count == audio.samples.size)
+                    focus.start()
                     track.play()
                     played = true
                     withTimeoutOrNull(count * 1000L / audio.sampleRate + 1500) {
@@ -54,7 +55,7 @@ internal class PiperVoice(private val directory: File) {
             }
             played
         } finally {
-            engine.release()
+            try { focus.close() } finally { engine.release() }
         }
     }
 }

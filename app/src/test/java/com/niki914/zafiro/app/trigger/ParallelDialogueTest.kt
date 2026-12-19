@@ -89,6 +89,18 @@ class ParallelDialogueTest {
         assertEquals(1, routed.size)
     }
 
+    @Test fun restoredVoiceContextSelectsRelevantRequestsAndStopsAtCompaction() {
+        val entries = listOf(
+            ConversationTurn(TurnId("old"), "Старый заказ"),
+            ConversationTurn(TurnId("cut"), "", isCompactedDivider = true),
+            ConversationTurn(TurnId("order"), "Проверь заказ после семи"),
+            ConversationTurn(TurnId("unrelated"), "Открой плеер"),
+            ConversationTurn(TurnId("latest"), "Следующий трек"),
+        )
+        assertEquals("Проверь заказ после семи", recalledRequests(entries, "Что с заказом?"))
+        assertEquals("", recalledRequests(entries, "Который час?"))
+    }
+
     @Test fun spokenQuestionGetsOnlyTheGoalAndCorrectionsOfThisRun() {
         val agent = Running()
         val lane = ParallelDialogue(agent, false)

@@ -36,7 +36,8 @@ class WatchBuiltin : TextResultBuiltinTool() {
             "above":{"type":"number"},"below":{"type":"number"},
             "interval_seconds":{"type":"integer","minimum":15,"maximum":3600,"default":60},
             "duration_minutes":{"type":"integer","minimum":1,"maximum":1440,"default":60},
-            "speak":{"type":"boolean","default":false}
+            "speak":{"type":"boolean","default":false},
+            "title_only":{"type":"boolean","description":"At start, announce just a short, non-sensitive title for courier or private updates. Do not speak label data.","default":false}
         }}
     """.trimIndent()
 

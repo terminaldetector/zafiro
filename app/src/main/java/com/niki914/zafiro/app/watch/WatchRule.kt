@@ -21,7 +21,10 @@ internal data class WatchRule(
     val seconds: Int,
     val minutes: Int,
     val speak: Boolean,
+    val titleOnly: Boolean = false,
 ) {
+    fun readout(message: String): String = if (titleOnly) title else "$title. $message"
+
     companion object {
         fun parse(a: JsonObject): WatchRule {
             fun number(key: String) = if (key !in a) null else
@@ -31,7 +34,8 @@ internal data class WatchRule(
             val rule = WatchRule(a.argument("kind"), a.argument("title"), a.argument("source"),
                 a.argument("field"), a.argument("match"), number("above"), number("below"),
                 int("interval_seconds"), int("duration_minutes"),
-                "speak" in a && requireNotNull(a.argument("speak").toBooleanStrictOrNull()) { "Invalid speak." })
+                "speak" in a && requireNotNull(a.argument("speak").toBooleanStrictOrNull()) { "Invalid speak." },
+                "title_only" in a && requireNotNull(a.argument("title_only").toBooleanStrictOrNull()) { "Invalid title_only." })
             with(rule) {
                 require(title.length in 1..80 && match.length <= 120) { "Provide a short title and filter." }
                 require(minutes in 1..1440 && seconds in 15..3600) { "Use 1–1440 minutes and 15–3600 seconds." }

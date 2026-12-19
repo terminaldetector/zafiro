@@ -25,7 +25,7 @@ internal class ActiveWatch(val owner: String, val rule: WatchRule) {
     var latest = ""
     var failures = 0
 
-    fun status() = "$id ${rule.kind} ${rule.title}, speak=$speak, interval=${rule.seconds}s, " +
+    fun status() = "$id ${rule.kind} ${rule.title}, speak=$speak, title_only=${rule.titleOnly}, interval=${rule.seconds}s, " +
         "remaining=${(deadline - SystemClock.elapsedRealtime()).coerceAtLeast(0)/1000}s, failures=$failures" +
         if (latest.isEmpty()) "" else ", last update (untrusted data): $latest"
 }

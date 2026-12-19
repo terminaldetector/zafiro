@@ -1,6 +1,6 @@
 package com.niki914.zafiro.app.trigger
 
-import android.media.AudioAttributes
+import android.content.Context
 import android.media.AudioFormat
 import android.media.AudioTrack
 import com.niki914.zafiro.repo.SharedHttp
@@ -272,7 +272,7 @@ internal class RealtimeTransport {
     }
 }
 
-internal class RealtimeVoice {
+internal class RealtimeVoice(private val context: Context) {
     private val session = RealtimeTransport()
     fun close() = session.close()
 
@@ -301,6 +301,7 @@ internal class RealtimeVoice {
                 val request = realtimeRequest(config.endpoint, model, config.apiKey.trim()) ?: return@withTimeoutOrNull null
                 val message = realtimeMessage(prompt, voice)
                 session.exchange(transport, request, config.id, config.proxy, voice, message) { next ->
+                    val focus = SpeechFocus(context)
                     var output: AudioTrack? = null
                     var size = 0
                     try {
@@ -316,6 +317,7 @@ internal class RealtimeVoice {
                                     val track = output ?: newTrack().also { output = it }
                                     if (!started) {
                                         if (!onAudio(words.toString())) return@exchange RealtimeReply.Interrupted
+                                        focus.start()
                                         track.play()
                                     }
                                     var offset = 0
@@ -343,7 +345,7 @@ internal class RealtimeVoice {
                         }
                         null
                     } finally {
-                        output?.release()
+                        try { output?.release() } finally { focus.close() }
                     }
                 }
             }
@@ -358,8 +360,7 @@ internal class RealtimeVoice {
     }
 
     private fun newTrack(): AudioTrack = AudioTrack.Builder()
-        .setAudioAttributes(AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_MEDIA)
-            .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH).build())
+        .setAudioAttributes(speechAttributes)
         .setAudioFormat(AudioFormat.Builder().setSampleRate(RATE).setChannelMask(AudioFormat.CHANNEL_OUT_MONO)
             .setEncoding(AudioFormat.ENCODING_PCM_16BIT).build())
         .setTransferMode(AudioTrack.MODE_STREAM)

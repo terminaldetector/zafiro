@@ -67,7 +67,7 @@ internal class TaskSpeech(
                     if (!english) {
                         try {
                             val pack = VoiceModels(context).prepare(VoiceModels.Pack.Voice) {}
-                            if (PiperVoice(pack).speak(text)) return@launch
+                            if (PiperVoice(context, pack).speak(text)) return@launch
                         } catch (e: CancellationException) {
                             throw e
                         } catch (_: Exception) {

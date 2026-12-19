@@ -1,4 +1,7 @@
+// 保护：同名语音命令不能覆盖用户修改或重新启用已禁用的技能。
 package com.niki914.zafiro.repo
+
+import com.niki914.zafiro.settings.CommandSkill
 
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -15,6 +18,25 @@ class SkillFileRepositoryTest {
 
     @get:Rule
     val temporaryFolder = TemporaryFolder()
+
+    @Test fun namedCommandsSurviveRestartAndNeverOverwriteUserEditsOrEnableDisabledSkills() {
+        val root = temporaryFolder.newFolder("commands")
+        val repository = SkillFileRepository(root)
+        val command = requireNotNull(CommandSkill.create("Моя смена", "Проверь статус"))
+        assertTrue(repository.createCommand(command))
+        assertEquals("Моя смена", repository.listEnabled().single().name)
+        repository.saveContent(command.id, "my edits")
+        repository.setEnabled(command.id, false)
+        val reopened = SkillFileRepository(root)
+        assertFalse(reopened.createCommand(requireNotNull(CommandSkill.create("МОЯ  СМЕНА", "replace"))))
+        assertTrue(reopened.listEnabled().isEmpty() && reopened.load(command.id)?.content == "my edits")
+    }
+
+    @Test fun commandNamesCannotInjectFrontmatterOrEscapeSkills() {
+        for (value in listOf("../escape", "Title\ndescription: unsafe", "A</skill>", "a".repeat(65))) {
+            assertNull(CommandSkill.create(value, "steps"))
+        }
+    }
 
     @Test
     fun listAll_returnsOneAndTwoLevelSkillsSortedWithMetadataAndEnabledState() {

@@ -5,6 +5,7 @@ import com.niki914.zafiro.settings.model.LlmProtocol
 import com.niki914.logging.Logger
 import com.niki914.zafiro.api.AppPatchService
 import com.niki914.zafiro.service.findService
+import com.niki914.zafiro.settings.CommandSkill
 import com.niki914.zafiro.settings.MemoryMutationResult
 import com.niki914.zafiro.settings.RuntimeSettingsGateway
 import com.niki914.zafiro.settings.model.DEFAULT_CONTEXT_WINDOW_TOKENS
@@ -127,6 +128,8 @@ class XRepoRuntimeGateway(
         }
         return detail
     }
+
+    override suspend fun createCommand(skill: CommandSkill): Boolean = repo.skills.createCommand(skill)
 
     override suspend fun addMemory(value: String) {
         repo.memory.add(value)

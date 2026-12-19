@@ -26,12 +26,28 @@ import org.junit.Test
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class ParallelTasksTest {
+    @Test fun playerStaysResponsiveAtThreeRunningAgentsAndKeysRemainOrdered() = runTest {
+        val owner = FakeAgent()
+        val keys = mutableListOf<PlayerAction>()
+        val pending = CompletableDeferred<LocalResult>()
+        val queue = ParallelTaskQueue(backgroundScope, media = { keys.add(it); pending.await() }) { FakeAgent() }
+        repeat(3) { queue.start(owner, "Task $it") }
+        queue.start(owner, "Следующий трек")
+        queue.start(owner, "Предыдущий трек")
+        runCurrent()
+        assertEquals(listOf(PlayerAction.Next), keys)
+        pending.complete(LocalResult(true, "sent"))
+        runCurrent()
+        assertEquals(listOf(PlayerAction.Next, PlayerAction.Previous), keys)
+        assertEquals(3, queue.state.value.count { it.status == "running" })
+    }
+
     @Test
     fun aSlowMediaPauseAndAnAppLaunchRunIndependently() = runTest {
         val media = CompletableDeferred<LocalResult>()
         val agents = mutableListOf<FakeAgent>()
         val owner = FakeAgent().apply { status.value = AgentState.Generating(null) }
-        val queue = ParallelTaskQueue(backgroundScope, pause = { media.await() }) { FakeAgent().also(agents::add) }
+        val queue = ParallelTaskQueue(backgroundScope, media = { media.await() }) { FakeAgent().also(agents::add) }
         val route = TaskRouting.route("останови музыку и включи приложени вкусвилл", true) as TaskRoute.Parallel
         assertTrue(queue.startBatch(owner, route.requests))
         runCurrent()
@@ -53,7 +69,7 @@ class ParallelTasksTest {
     @Test
     fun insufficientCapacityDoesNotPartiallyDispatchThePair() = runTest {
         var paused = false
-        val queue = ParallelTaskQueue(backgroundScope, pause = { paused = true; LocalResult(true, "") }) { FakeAgent() }
+        val queue = ParallelTaskQueue(backgroundScope, media = { paused = true; LocalResult(true, "") }) { FakeAgent() }
         val owner = FakeAgent()
         repeat(TASK_CAPACITY - 1) { assertTrue(queue.start(owner, "Task $it")) }
         assertFalse(queue.startBatch(owner, listOf("Pause music", "Open Maps")))
@@ -153,7 +169,7 @@ class ParallelTasksTest {
 
     @Test fun delegatedTextCannotTriggerNativeMediaOrPhysicalScreenShortcuts() = runTest {
         val agents = mutableListOf<FakeAgent>()
-        val queue = ParallelTaskQueue(backgroundScope, pause = { error("media key") }) { FakeAgent().also(agents::add) }
+        val queue = ParallelTaskQueue(backgroundScope, media = { error("media key") }) { FakeAgent().also(agents::add) }
         queue.command(FakeAgent(), PoolCommand("submit", jobs = listOf(TaskPlan("Pause music", 7), TaskPlan("Open Maps", 1))))
         assertEquals(2, agents.size)
         assertTrue(agents.all { it.draft.value.text.contains("Never use the physical phone screen") })

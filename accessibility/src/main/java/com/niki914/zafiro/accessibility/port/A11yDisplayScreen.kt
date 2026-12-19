@@ -71,7 +71,7 @@ open class A11yDisplayScreen(
                 is Target.Point -> {
                     val dy = if (action.forward) -200 else 200
                     statusToActResult(
-                        port.inject(PointerAction.Swipe(target.x, target.y, target.x, (target.y + dy).coerceAtLeast(0), 300L)),
+                        port.inject(PointerAction.Swipe(target.x, target.y, target.x, (target.y + dy).coerceAtLeast(0), 200L)),
                     )
                 }
             }

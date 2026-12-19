@@ -134,10 +134,12 @@ internal fun refinedText(first: String, second: String): String {
         spokenCommand(first) != spokenCommand(second)) return first
     if (parallelCommand(first) == null && parallelCommand(second) != null) return first
     if (parallelCommand(first) != null && parallelCommand(second) == null) return first
+    val heard = TaskRouting.mediaIntent(stripWakeWord(first))
+    val revised = TaskRouting.mediaIntent(stripWakeWord(second))
+    // A second pass must never invent a media key, invert its direction or remove a condition.
+    if (revised != null && revised != heard) return first
     if (TaskRouting.route(second, true) is TaskRoute.Parallel && TaskRouting.route(first, true) !is TaskRoute.Parallel) {
         return first
     }
-    if ((TaskRouting.pauseMusic(second) || TaskRouting.containsPausePair(second)) &&
-        !TaskRouting.pauseMusic(first) && !TaskRouting.containsPausePair(first)) return first
     return second
 }

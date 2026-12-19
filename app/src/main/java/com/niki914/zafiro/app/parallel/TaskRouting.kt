@@ -12,6 +12,8 @@ internal sealed interface TaskRoute {
     data class Parallel(val requests: List<String>, val priority: Int = 5) : TaskRoute
 }
 
+internal enum class PlayerAction { Pause, Resume, Next, Previous }
+
 internal object TaskRouting {
     private val whitespace = Regex("""\s+""")
     private val courtesy = Regex(
@@ -43,15 +45,30 @@ internal object TaskRouting {
 
     private fun plain(text: String) = text.trim().trimEnd('.', '!', ',').trim().replace(whitespace, " ")
     private fun request(text: String) = plain(text).replaceFirst(courtesy, "").trim()
-    fun pauseMusic(text: String) = pause.matches(request(text))
-    fun containsPausePair(text: String) = independent(text)?.any(::pauseMusic) == true
+    private val resume = Regex("""(?:возобнови|продолжи|включи) (?:музыку|воспроизведение|плеер)|(?:resume|play) (?:the |my )?(?:music|playback)""", RegexOption.IGNORE_CASE)
+    private val next = Regex("""(?:включи |поставь )?следующий (?:трек|трэк)|(?:play |skip to )?(?:the )?next (?:song|track)""", RegexOption.IGNORE_CASE)
+    private val previous = Regex("""(?:включи |поставь )?предыдущий (?:трек|трэк)|(?:play )?(?:the )?previous (?:song|track)""", RegexOption.IGNORE_CASE)
+
+    fun player(text: String): PlayerAction? {
+        val phrase = request(text)
+        return when {
+            pause.matches(phrase) -> PlayerAction.Pause
+            resume.matches(phrase) -> PlayerAction.Resume
+            next.matches(phrase) -> PlayerAction.Next
+            previous.matches(phrase) -> PlayerAction.Previous
+            else -> null
+        }
+    }
+
+    fun mediaIntent(text: String): PlayerAction? =
+        player(text) ?: independent(text)?.firstNotNullOfOrNull(::player)
 
     fun normalize(text: String): String {
         val task = request(text)
         return if (brand.matches(task)) "Открой приложение ВкусВилл" else text.trim()
     }
 
-    // Only optimize the local media key paired with an explicit app launch. Leave planning to the model.
+    // Only split a local player key paired with a separate screen request.
     // Keep multi-step procedures, conditions, questions and dictation intact.
     private fun independent(text: String): List<String>? {
         if (text.length > 512 || dependent.containsMatchIn(text)) return null
@@ -59,8 +76,8 @@ internal object TaskRouting {
             val first = request(text.substring(0, separator.range.first))
             val second = request(text.substring(separator.range.last + 1))
             if (first.isBlank() || second.isBlank()) continue
-            val separate = (pause.matches(first) && directScreen.containsMatchIn(second)) ||
-                (pause.matches(second) && directScreen.containsMatchIn(first))
+            val separate = (player(first) != null && player(second) == null && directScreen.containsMatchIn(second)) ||
+                (player(second) != null && player(first) == null && directScreen.containsMatchIn(first))
             if (separate) {
                 // A window constraint at either end governs both launches.
                 if (ScreenPolicy.requiresWindow(text) && (requestsPhone(first) || requestsPhone(second))) return null
@@ -93,7 +110,7 @@ internal object TaskRouting {
         val explicit = parallelCommand(raw)
         val command = explicit ?: raw
         independent(command)?.let { return TaskRoute.Parallel(it) }
-        if (explicit != null || pauseMusic(command)) return TaskRoute.Parallel(listOf(normalize(command)))
+        if (explicit != null || player(command) != null) return TaskRoute.Parallel(listOf(normalize(command)))
         if (!busy) return TaskRoute.Main
         if (updatesCurrent(command)) return TaskRoute.Dialogue
         val task = request(command)

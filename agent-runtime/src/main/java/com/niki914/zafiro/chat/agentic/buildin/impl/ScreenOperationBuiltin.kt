@@ -145,7 +145,7 @@ class ScreenOperationBuiltin : TextResultBuiltinTool() {
         args: JsonObject,
         screenInfo: () -> ScreenInfo?,
     ): TextToolResult {
-        val duration = args.long("duration") ?: 300L
+        val duration = args.long("duration") ?: 200L
         if ("direction" in args) {
             if (args.keys.any { it in SWIPE_COORDINATES }) {
                 return invalidArguments("Use direction or all four swipe coordinates.")
@@ -330,7 +330,7 @@ class ScreenOperationBuiltin : TextResultBuiltinTool() {
                 },
                 "duration": {
                   "type": "number",
-                  "description": "Swipe duration in milliseconds (default 300)."
+                  "description": "Swipe duration in milliseconds (default 200)."
                 },
                 "code": {
                   "type": "number",

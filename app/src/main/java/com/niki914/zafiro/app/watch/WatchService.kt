@@ -151,7 +151,7 @@ class WatchService : Service() {
                 PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE))
         if (task.rule.kind != "timer" && task.failures < 3) builder.addAction(stopAction(task.id))
         notifications.notify(task.id, ID + 1, builder.build())
-        if (speak) speech.enqueue(task.id, task.owner, task.rule.title + ". " + message)
+        if (speak) speech.enqueue(task.id, task.owner, task.rule.readout(message))
     }
 
     private fun refresh() {

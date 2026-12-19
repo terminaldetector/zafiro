@@ -1,5 +1,6 @@
 package com.niki914.zafiro.repo
 
+import com.niki914.zafiro.settings.CommandSkill
 import com.niki914.zafiro.settings.model.RuntimeLoadedSkill
 import com.niki914.zafiro.settings.model.RuntimeSkillMetadata
 import com.niki914.zafiro.settings.model.RuntimeSkillValidation
@@ -47,6 +48,10 @@ class SkillApi internal constructor(
 
     suspend fun getDetail(id: String): RuntimeLoadedSkill? = withContext(Dispatchers.IO) {
         repository().load(id)
+    }
+
+    suspend fun createCommand(skill: CommandSkill): Boolean = withContext(Dispatchers.IO) {
+        repository().createCommand(skill).also { if (it) bumpRevision() }
     }
 
     suspend fun saveContent(id: String, content: String): RuntimeSkillValidation? = withContext(Dispatchers.IO) {

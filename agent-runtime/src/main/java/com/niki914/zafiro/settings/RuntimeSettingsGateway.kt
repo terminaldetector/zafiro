@@ -22,6 +22,8 @@ interface RuntimeSettingsGateway {
 
     suspend fun listMcpServers(): List<RuntimeMcpServer>
 
+    suspend fun createCommand(skill: CommandSkill): Boolean = false
+
     suspend fun addMemory(value: String)
 
     suspend fun removeMemory(oldText: String): MemoryMutationResult

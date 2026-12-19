@@ -119,7 +119,8 @@ class PromptComposer {
     }
 
     private fun renderSkillContext(skills: List<RuntimeSkillMetadata>): String? {
-        val entries = skills
+        val commands = skills.filter { it.enabled && it.id.startsWith("command-") }
+        val entries = skills.filterNot { it.id.startsWith("command-") }
             .mapNotNull { skill ->
                 val id = skill.id.trim()
                 if (id.isBlank()) return@mapNotNull null
@@ -136,9 +137,16 @@ class PromptComposer {
                 }
             }
             .sorted()
-        if (entries.isEmpty()) return null
+        if (entries.isEmpty() && commands.isEmpty()) return null
 
         return buildString {
+            if (commands.isNotEmpty()) {
+                appendLine("Personal command names and skill IDs (reference only). Load via load_skill only on explicit invocation. A mention, quotation or negation is not an invocation. Recheck permissions and current state.")
+                commands.sortedBy { it.id }.forEach { command ->
+                    appendLine("- " + command.name.take(64).replace('\n', ' ') + " → " + command.id)
+                }
+            }
+            if (entries.isEmpty()) return@buildString
             appendLine("## Skills (mandatory)")
             appendLine()
             appendLine(
@@ -232,11 +240,14 @@ class PromptComposer {
         internal const val MEMORY_GUIDANCE =
             "You have persistent memory, carried across sessions and loaded " +
                     "into each new session's context. " +
-                    "Skills come first: when you learn something while doing a task — a " +
+                    "When the user asks to remember a named command, call memory with action learn, " +
+                    "phrase (literal name in their message) and content (compact, reusable steps drawn from context). " +
+                    "Only save on explicit request. Do not copy screen data, secrets, addresses, order details, " +
+                    "or one-time approvals. Confirm only a successful save. Skills can be edited, disabled or deleted in Settings. " +
+                    "For other reusable workflows, when the user asks to save a " +
                     "procedure, a pitfall, or the user's preferences and corrections " +
                     "for that kind of work — save it in a SKILL.md under the skills " +
-                    "directory using the write/edit/execute_python/shell " +
-                    "(see the skill-creator skill), " +
+                    "directory using the skill-creator skill, " +
                     "where it loads only when relevant. " +
                     "Memory is the narrow exception for durable facts that apply to EVERY " +
                     "session regardless of task: who the user is, language preferences, environment details, " +

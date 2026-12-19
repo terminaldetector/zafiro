@@ -50,7 +50,10 @@
     <string name="music_paused">Музыка на паузе.</string>
     <string name="music_inactive">Сейчас музыка не играет.</string>
     <string name="music_unconfirmed">Пауза отправлена, но звук всё ещё воспроизводится.</string>
-    <string name="music_denied">Android отклонил команду паузы.</string>
+    <string name="music_key_sent">Команда отправлена плееру.</string>
+    <string name="music_playing">Музыка играет.</string>
+    <string name="music_not_started">Плеер не ответил.</string>
+    <string name="music_denied">Android отклонил команду плеера.</string>
     <string name="parallel_received">Принято. Ход выполнения виден в задачах.</string>
     <string name="parallel_wait">Пока не удалось отправить. Повторите чуть позже.</string>
     <string name="parallel_queued">В очереди · Приоритет %1$d из 9</string>

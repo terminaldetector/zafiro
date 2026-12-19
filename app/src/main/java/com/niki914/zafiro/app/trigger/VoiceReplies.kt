@@ -7,7 +7,7 @@ import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.withTimeoutOrNull
 import java.util.UUID
 
-internal class VoiceReplies(context: Context, english: Boolean = false) {
+internal class VoiceReplies(private val context: Context, english: Boolean = false) {
     private val language = if (english) "en" else "ru"
     private val initialized = CompletableDeferred<Boolean>()
     private val engine = TextToSpeech(context) { initialized.complete(it == TextToSpeech.SUCCESS) }
@@ -17,6 +17,18 @@ internal class VoiceReplies(context: Context, english: Boolean = false) {
         val voice = engine.voices.orEmpty().filter { it.locale.language == language && !it.isNetworkConnectionRequired }
             .maxByOrNull { it.quality } ?: return false
         if (engine.setVoice(voice) != TextToSpeech.SUCCESS) return false
+        engine.setAudioAttributes(speechAttributes)
+        return SpeechFocus(context).use { focus ->
+            try {
+                focus.start()
+                playChunks(text)
+            } finally {
+                engine.stop()
+            }
+        }
+    }
+
+    private suspend fun playChunks(text: String): Boolean {
         var start = 0
         val limit = TextToSpeech.getMaxSpeechInputLength()
         while (start < text.length) {

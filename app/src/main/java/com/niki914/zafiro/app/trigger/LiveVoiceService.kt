@@ -122,7 +122,7 @@ class LiveVoiceService : Service() {
     private var speech: Job? = null
     private val audioGate = Mutex()
     private val questions = VoiceRequests()
-    private val realtimeVoiceClient = RealtimeVoice()
+    private val realtimeVoiceClient = RealtimeVoice(this)
     private val answering get() = questions.answering
     private var refining = 0
     private val listening get() = when {
@@ -250,6 +250,8 @@ class LiveVoiceService : Service() {
             return true
         }
         fun submit(message: String): Boolean {
+            // An ASR boundary can split "do not" from "play music".
+            if (turns.pending.isNotBlank() && transcriptWaitMs(turns.pending) > 0) return queue(message)
             val busy = agent.status.value.isRunning || answering ||
                 (spokenCommand(message) in progressQuestions && progress.description() != null)
             val route = TaskRouting.route(message, busy)
@@ -299,7 +301,7 @@ class LiveVoiceService : Service() {
             val voice = models.prepare(VoiceModels.Pack.Voice) { progress ->
                 baseProgress(if (bilingual) 24 + progress * 21 / 100 else 53 + progress * 47 / 100)
             }
-            piper = PiperVoice(voice)
+            piper = PiperVoice(this@LiveVoiceService, voice)
         } catch (_: IOException) {
             // Android offline TTS remains available if only the optional voice failed to download.
         }
@@ -403,9 +405,11 @@ class LiveVoiceService : Service() {
                 observed.keys.retainAll(tasks.map { it.id }.toSet())
                 for (task in tasks.filter { it.owner === agent }) {
                     if (observed.put(task.id, task.status) == task.status) continue
+                    val player = !task.delegated && TaskRouting.player(task.title) != null
+                    if (player && task.status == "done") continue
                     val notice = when (task.status) {
                         "approval" -> if (english) "A parallel task needs approval." else "Параллельная задача ждёт подтверждения."
-                        "done", "failed" -> if (TaskRouting.pauseMusic(task.title) && task.result.isNotBlank()) {
+                        "done", "failed" -> if (player && task.result.isNotBlank()) {
                             task.result
                         } else if (task.status == "done") {
                             if (english) "Parallel task complete." else "Параллельная задача завершена."

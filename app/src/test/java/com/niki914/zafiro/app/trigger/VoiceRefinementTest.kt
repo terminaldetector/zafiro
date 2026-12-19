@@ -52,6 +52,12 @@ class VoiceRefinementTest {
         assertEquals(en, refinedText(en, "No, send it."))
     }
 
+    @Test fun noiseCannotInventAPlayerKeyOrFlipItsDirectionOnTheSecondPass() {
+        assertEquals("третий трек", refinedText("третий трек", "Следующий трек."))
+        assertEquals("предыдущий трек", refinedText("предыдущий трек", "Следующий трек."))
+        assertEquals("не включай музыку", refinedText("не включай музыку", "Включи музыку."))
+    }
+
     @Test fun briefStopsCannotTurnIntoAffirmationsOrOrdinaryChat() {
         assertEquals("стоп", refinedText("стоп", "Да."))
         assertEquals("останови запись", refinedText("останови запись", "Установи запись."))

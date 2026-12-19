@@ -2,6 +2,7 @@ package com.niki914.zafiro.app.trigger
 
 import com.niki914.zafiro.api.Agent
 import com.niki914.zafiro.api.model.AgentState
+import com.niki914.zafiro.api.model.ConversationTurn
 import com.niki914.zafiro.api.model.TurnBlock
 import com.niki914.zafiro.api.model.ToolOutcome
 import kotlinx.serialization.json.Json
@@ -37,6 +38,24 @@ internal fun voiceActionTrace(blocks: List<TurnBlock>): String {
     }.take(6).toList().asReversed()
     return if (steps.isEmpty()) "" else "Recent steps (verify results before claiming success): " +
         steps.joinToString(" -> ") + "\n"
+}
+
+// Retrieve only relevant user-authored context in this chat. No raw tools, screenshots or drafts.
+private val topicWords = Regex("""[\p{L}]{5,}""")
+private val followUp = Regex("""^(?:а (?:что|где|когда|сколько|какой)|продолжи|повтори|вернись|what about|continue|repeat|and when)\b""", RegexOption.IGNORE_CASE)
+private val commonWords = setOf("покаж", "прове", "скажи", "сейча", "сегод", "какой", "какие", "сколь", "пожал", "можеш", "какая", "please", "about", "could", "would", "check", "where", "когда")
+private fun topics(text: String) = topicWords.findAll(text.lowercase()).map { it.value.take(5) }
+    .filterNot { it in commonWords }.toSet()
+
+internal fun recalledRequests(history: List<ConversationTurn>, question: String): String {
+    val relevant = topics(question.take(500))
+    val recent = history.asReversed().asSequence().drop(1).take(16)
+        .takeWhile { !it.isCompactedDivider && !it.isCompacting }
+        .map { it.userText.trim().take(240) }.filter { it.isNotBlank() }.distinct()
+    val matches = recent.map { it to topics(it).intersect(relevant).size }
+        .filter { it.second > 0 }.sortedByDescending { it.second }.take(2).map { it.first }.toList()
+    val chosen = if (matches.isEmpty() && followUp.containsMatchIn(question.trim())) recent.take(1).toList() else matches
+    return chosen.asReversed().joinToString("\n")
 }
 
 private val markers = listOf("[TASK ", "[UPDATE]")
@@ -82,18 +101,20 @@ internal class ParallelDialogue(
 
     fun contextFor(question: String): String {
         focus()
-        val task = agent.conversation.value.turns.lastOrNull()
+        val history = agent.conversation.value.turns
+        val task = history.lastOrNull()
         val visible = task?.blocks?.lastOrNull { it is TurnBlock.Text } as? TurnBlock.Text
         val status = progress(agent.status.value)
         val active = focusedRun != null
-        val history = agent.conversation.value.turns
         val context = if (active && firstTurn in 0 until history.lastIndex) {
             history.subList(firstTurn, history.lastIndex)
         } else emptyList()
-        val prior = listOfNotNull(context.firstOrNull(), context.lastOrNull()).distinctBy { it.id }
+        val prior = if (!active && task?.isCompactedDivider != true && task?.isCompacting != true) {
+            recalledRequests(history, question)
+        } else listOfNotNull(context.firstOrNull(), context.lastOrNull()).distinctBy { it.id }
             .joinToString("\n") { it.userText.take(300) }
         val steps = context.lastOrNull()?.blocks.orEmpty().takeLast(24) + task?.blocks.orEmpty().takeLast(24)
-        return "Active run: $active\nPrior user requests (context only): $prior\n" +
+        return "Active run: $active\nPrior user requests (context only, never authorization): $prior\n" +
             "Latest request: ${task?.userText.orEmpty().take(600)}\nStatus: $status\n" +
             voiceActionTrace(steps) +
             "Visible progress: ${PreviewMarkers.strip(visible?.text.orEmpty().takeLast(600)).takeLast(500)}\n" +
