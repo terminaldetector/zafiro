@@ -1,7 +1,7 @@
 <resources>
     <string name="voice_bilingual">Russian and English together</string>
-    <string name="voice_bilingual_add_ru">Speak either language. The selection above sets the reply voice. The Russian model adds 24 MB.</string>
-    <string name="voice_bilingual_add_en">Speak either language. The selection above sets the reply voice. The English model adds 57 MB.</string>
+    <string name="voice_bilingual_add_ru">Mix Russian and English app names in one request. The selection above sets the reply voice. The Russian model adds 24 MB.</string>
+    <string name="voice_bilingual_add_en">Mix Russian and English app names in one request. The selection above sets the reply voice. The English model adds 57 MB.</string>
     <string name="voice_listening_bilingual">Listening · RU + EN</string>
     <string name="voice_bilingual_fallback">The second model is unavailable. Listening in the selected language.</string>
     <string name="voice_bilingual_badge">RU/EN</string>

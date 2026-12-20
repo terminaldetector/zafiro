@@ -50,7 +50,8 @@ internal class LocalSpeech(private val model: File) {
         val stream = if (english) engine.createStream() else engine.createStream(
             "выключи микрофон/заверши голосовой чат/повтори ответ/останови запись/прочитай последний ответ/" +
                 "зефир/напомни/покажи/проверь/блютуз/вкусвилл/телеграм/браузер/голосовой ввод/список задач/" +
-                "музыку/следующий трек/предыдущий трек/на паузу/статус заказа/заказ готов/курьера/маршрут/не включай/не переключай"
+                "музыку/следующий трек/предыдущий трек/на паузу/статус заказа/заказ готов/курьера/маршрут/не включай/не переключай/" +
+                "открой/запусти/ютуб/ютуб мьюзик/гугл карты/спотифай/гитхаб/чат джи пи ти"
         )
 
         init { check(stream.ptr != 0L) }
@@ -185,10 +186,15 @@ internal class LocalSpeech(private val model: File) {
                         val secondText = speechWords(second?.text.orEmpty())
                         // One shared endpoint and one final result, even if one language decoded silence.
                         val candidate = phraseEnd(firstText, primaryEnd, secondText, secondaryEnd)
-                        val text = if (second != null && language.chooseAlternate(
+                        val selected = if (second != null && language.chooseAlternate(
                                 firstText, first.ysProbs, secondText, second.ysProbs, candidate, current,
                             )) secondText else firstText
-                        val end = endpoint.accept(text, candidate, rms, n)
+                        val end = endpoint.accept(selected, candidate, rms, n)
+                        // Never mix hypotheses during echo detection or while the user is still talking.
+                        val text = if (end && current == null && !interrupted && second != null) {
+                            if (english) mixedTranscript(second, first, selected)
+                            else mixedTranscript(first, second, selected)
+                        } else selected
                         val pcm = if (end && text.isNotBlank() && !interrupted) segment?.take() else null
                         if (end) {
                             segment?.clear()

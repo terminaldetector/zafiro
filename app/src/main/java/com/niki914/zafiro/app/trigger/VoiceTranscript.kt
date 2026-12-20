@@ -22,6 +22,15 @@ private class Brand(val name: String, forms: String) {
 }
 
 private val sharedNames = listOf(
+    Brand("YouTube Music", "(?:you *tube|ют[ую]б) +(?:music|м[ьюу]+з[иы]к)"),
+    Brand("YouTube", "you *tube|ют[ую]б"),
+    Brand("Google Maps", "(?:google|гугл) +(?:maps|м[эе]пс)"),
+    Brand("Google Play", "(?:google|гугл) +(?:play|плей)"),
+    Brand("GitHub Actions", "(?:git *hub|гит *хаб) +(?:actions|[эе]кш[еэ]н[сз])"),
+    Brand("OpenAI", "(?:open|опен) +(?:a *i|эй *ай)|openai"),
+    Brand("Spotify", "spotify|спотифай"),
+    Brand("Telegram", "telegram|телеграмм?"),
+    Brand("ВкусВилл", "вкус[ -]?вилл?|vkusvill"),
     Brand("Zephyr Mesh", "zephyr +mesh"),
     Brand("BitChat", "bit *chat"),
     Brand("Qwen", "qwen"),
@@ -42,7 +51,7 @@ private val russianNames = listOf(
     Brand("Bluetooth", "блю *ту[зст]"),
     Brand("Wi-Fi", "вай[ -]*фай"),
     Brand("GitHub", "гит *хаб"),
-    Brand("ChatGPT", "чат *(?:джи *пи *ти|g *p *t)"),
+    Brand("ChatGPT", "(?:чат|chat) *(?:джи *пи *ти|g *p *t)"),
 )
 
 private val ambiguousNames = listOf(
@@ -51,14 +60,16 @@ private val ambiguousNames = listOf(
     Brand("Bluetooth", "blue +tooth"),
 )
 
+internal fun preserveWording(text: String) = structuredText.containsMatchIn(text) || literalSpeech.containsMatchIn(text)
+
 internal fun cleanTranscript(text: String, english: Boolean): String {
-    if (structuredText.containsMatchIn(text) || literalSpeech.containsMatchIn(text)) return text
+    if (preserveWording(text)) return text
     var result = text
     fun applyNames(names: List<Brand>) {
         for (brand in names) result = brand.pattern.replace(result, brand.name)
     }
     applyNames(sharedNames)
-    if (!english) applyNames(russianNames)
+    if (!english || text.any { it in 'А'..'я' }) applyNames(russianNames)
     if (technicalContext.containsMatchIn(text)) applyNames(ambiguousNames)
     return result
 }

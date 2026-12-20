@@ -129,7 +129,10 @@ internal fun refinedText(first: String, second: String): String {
     // Do not turn a short interruption or microphone command into ordinary chat.
     if (spokenCommand(stripWakeWord(first)) in localVoiceControls) return first
     // Never remove a detected negation or turn a question into a parallel task just by punctuation.
-    if (negation.findAll(first).count() > negation.findAll(second).count()) return first
+    val initialNegations = negation.findAll(first).count()
+    val revisedNegations = negation.findAll(second).count()
+    if (initialNegations > revisedNegations) return first
+    if (initialNegations == revisedNegations && losesMixedName(first, second)) return first
     if (spokenCommand(second) in setOf("да", "yes", "ок", "ok") &&
         spokenCommand(first) != spokenCommand(second)) return first
     if (parallelCommand(first) == null && parallelCommand(second) != null) return first
