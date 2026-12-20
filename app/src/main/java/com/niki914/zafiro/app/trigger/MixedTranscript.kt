@@ -65,8 +65,12 @@ internal fun mixedTranscript(ru: OnlineRecognizerResult, en: OnlineRecognizerRes
         if (span.isEmpty() || span.any { it.confidence < -1.05 }) continue
         // The English decoder places initial tokens slightly later than the Russian one.
         val start = span.first().start - if (useRussian) 0.20f else 0.08f
-        val end = span.last().end + 0.015f
-        val covered = destination.filter { it.start <= end && it.end >= start }
+        val end = span.last().end + if (useRussian) 0.015f else 0.12f
+        val covered = destination.filter {
+            it.start <= end && it.end >= start &&
+                // A conjunction just after an English name belongs to the rest of the request.
+                !(it.start > span.last().end && keepWord.matches(base.substring(it.range)))
+        }
         val left = covered.firstOrNull()?.range?.first
             ?: destination.firstOrNull { it.start > end }?.range?.first ?: base.length
         val right = covered.lastOrNull()?.range?.last?.plus(1) ?: left

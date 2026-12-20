@@ -28,6 +28,12 @@ class MixedTranscriptTest {
         assertEquals("Не открывай приложение.", refinedText("открой Telegram", "Не открывай приложение."))
     }
 
+    @Test fun aRussianNameDoesNotSwallowTheFollowingEnglishConjunction() {
+        val ru = heard("вкусвилл", 1f)
+        val en = heard("Open gooseville and check", .2f, 1.05f, 1.11f, 1.3f)
+        assertEquals("Open ВкусВилл and check", mixedTranscript(ru, en, en.text))
+    }
+
     @Test fun brokenOrWeakTimingNeverReplacesWords() {
         val ru = heard("проверь статус", .2f, .8f)
         val weak = heard("Telegram", 1.4f).copy(ysProbs = floatArrayOf(-2.2f))
