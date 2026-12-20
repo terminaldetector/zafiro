@@ -37,6 +37,7 @@ class WatchBuiltin : TextResultBuiltinTool() {
             "interval_seconds":{"type":"integer","minimum":15,"maximum":3600,"default":60},
             "duration_minutes":{"type":"integer","minimum":1,"maximum":1440,"default":60},
             "speak":{"type":"boolean","default":false},
+            "brief":{"type":"string","enum":["order","telegram","build"],"description":"For requested live shift summaries. Use order for a unique order status screen label, telegram for an unread count label, build for JSON GitHub Actions status or conclusion. Only normalized values are returned. Do not monitor private messages."},
             "title_only":{"type":"boolean","description":"At start, announce just a short, non-sensitive title for courier or private updates. Do not speak label data.","default":false}
         }}
     """.trimIndent()

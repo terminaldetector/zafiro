@@ -1,0 +1,37 @@
+<resources>
+    <string name="voice_narrate">Narrate actions</string>
+    <string name="voice_narrate_hint">By default you hear answers and important alerts. Ask for progress at any time.</string>
+    <string name="voice_gestures">Floating line gestures</string>
+    <string name="voice_gestures_hint">Swipe left for next track or right for previous. In voice chat swipe up for a shift summary or down to skip speech.</string>
+    <string name="music_volume_unavailable">Cannot adjust music now.</string>
+    <string name="shift_empty">Ask me to monitor an order, Telegram or a build first.</string>
+    <string name="shift_order_missing">Order status unavailable.</string>
+    <string name="shift_telegram_missing">Telegram count unavailable.</string>
+    <string name="shift_build_missing">Build status unavailable.</string>
+    <string name="shift_unread">Telegram unread count, %1$d.</string>
+    <string name="shift_accepted">Order accepted.</string>
+    <string name="shift_preparing">Order being prepared.</string>
+    <string name="shift_ready">Order ready for pickup.</string>
+    <string name="shift_transit">Order in transit.</string>
+    <string name="shift_delivered">Order delivered.</string>
+    <string name="shift_order_cancelled">Order cancelled.</string>
+    <string name="shift_queued">Build queued.</string>
+    <string name="shift_building">Build running.</string>
+    <string name="shift_completed">Build finished, outcome unknown.</string>
+    <string name="shift_passed">Build passed.</string>
+    <string name="shift_failed">Build failed.</string>
+    <string name="shift_cancelled">Build cancelled.</string>
+    <string name="shift_summary">Shift summary</string>
+    <string name="shift_next">Next track</string>
+    <string name="shift_previous">Previous track</string>
+    <string name="shift_watch_lost">Monitoring stopped. Source unavailable.</string>
+    <string name="shift_watch_ended">Monitoring period ended.</string>
+    <string name="shift_consent">Screen control needs your permission in chat.</string>
+    <string name="shift_patch">An app change needs approval in chat.</string>
+    <string name="shift_approval">An action needs approval in chat.</string>
+    <string name="shift_task_failed">The task stopped with an error.</string>
+    <string name="voice_headset_label">Headset · %1$s</string>
+    <string name="voice_headset_missing">Headset microphone unavailable. Check your connection and start voice again.</string>
+    <string name="voice_headset_only">Headset only</string>
+    <string name="voice_headset_hint">Android 12+ prefers a headset with a microphone at startup. Enable to require it. Bluetooth can reduce music quality.</string>
+</resources>

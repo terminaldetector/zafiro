@@ -8,18 +8,24 @@ import android.app.PendingIntent
 import android.app.Service
 import android.content.Context
 import android.content.Intent
+import android.content.res.Configuration
 import android.media.AudioManager
 import android.os.PowerManager
 import android.os.SystemClock
 import com.niki914.zafiro.api.Agent
 import com.niki914.zafiro.api.AgentManager
 import com.niki914.zafiro.api.model.AgentState
+import com.niki914.zafiro.api.model.ApprovalRequest
 import com.niki914.zafiro.api.model.TurnBlock
 import com.niki914.zafiro.api.model.TurnOutcome
 import com.niki914.zafiro.api.model.isRunning
 import com.niki914.zafiro.app.MainActivity
 import com.niki914.zafiro.app.mesh.Mesh
 import com.niki914.zafiro.app.parallel.ParallelTasks
+import com.niki914.zafiro.app.parallel.ShiftRequest
+import com.niki914.zafiro.app.watch.BriefTopic
+import com.niki914.zafiro.app.watch.shiftBrief
+import java.util.Locale
 import com.niki914.zafiro.app.parallel.TaskRoute
 import com.niki914.zafiro.app.parallel.TaskRouting
 import com.niki914.zafiro.app.R
@@ -37,7 +43,9 @@ import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.distinctUntilChangedBy
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
@@ -53,6 +61,7 @@ internal data class VoiceState(
     val bilingual: Boolean = false,
     val inputEnglish: Boolean = false,
     val precise: Boolean = false,
+    val headset: Boolean = false,
     val dialogue: String = "",
     val spoken: String = "",
     val paused: Boolean = false,
@@ -75,6 +84,7 @@ internal fun voiceExpired(elapsed: Long, idle: Long, state: VoiceState, answerin
 internal object LiveVoice {
     val state = MutableStateFlow(VoiceState())
     var overlayRequest = false
+    var readBrief: (() -> Unit)? = null
     var ask: ((String) -> Boolean)? = null
     var announce: (suspend (String) -> Unit)? = null
     val levels = MutableStateFlow(List(7) { 0f })
@@ -109,6 +119,7 @@ internal object LiveVoice {
 
     fun clear(error: Int? = null) {
         levels.value = List(7) { 0f }
+        readBrief = null
         ask = null
         announce = null
         owner = null
@@ -124,7 +135,8 @@ class LiveVoiceService : Service() {
     private var speech: Job? = null
     private val audioGate = Mutex()
     private val questions = VoiceRequests()
-    private val realtimeVoiceClient = RealtimeVoice(this)
+    private val audioRoute by lazy { HeadsetRoute(applicationContext) }
+    private val realtimeVoiceClient by lazy { RealtimeVoice(this, audioRoute) }
     private val answering get() = questions.answering
     private var refining = 0
     private val listening get() = when {
@@ -182,6 +194,8 @@ class LiveVoiceService : Service() {
                     finishSession()
                 } catch (cancelled: CancellationException) {
                     throw cancelled
+                } catch (_: HeadsetUnavailable) {
+                    finishSession(R.string.voice_headset_missing)
                 } catch (_: IOException) {
                     finishSession(R.string.voice_model_error)
                 } catch (_: LinkageError) {
@@ -189,6 +203,8 @@ class LiveVoiceService : Service() {
                 } catch (_: Exception) {
                     finishSession(R.string.voice_mic_error)
                 } finally {
+                    speech?.cancel()
+                    audioRoute.close()
                     realtimeVoiceClient.close()
                 }
             }
@@ -273,13 +289,42 @@ class LiveVoiceService : Service() {
             state.update { it.copy(queued = turns.pending) }
             return true
         }
-        fun submit(message: String): Boolean {
+        val voiceContext = createConfigurationContext(Configuration(resources.configuration).apply {
+            setLocale(if (english) Locale.ENGLISH else Locale.forLanguageTag("ru"))
+        })
+        val briefFocus = BriefFocus()
+        fun brief(topics: Set<BriefTopic>): Boolean {
+            val text = shiftBrief(voiceContext, agent.conversation.value.id?.value, topics,
+                SystemClock.elapsedRealtime()) ?: return false
+            briefFocus.remember(topics, SystemClock.elapsedRealtime())
+            if (state.value.speaking) skip()
+            val ticket = questions.generation
+            state.update { it.copy(dialogue = text, error = null) }
+            launch { play(text, ticket = ticket) }
+            return true
+        }
+        LiveVoice.readBrief = {
+            if (!stopping && state.value.ready && !state.value.paused && turns.matches(manager.main)) {
+                lastInput = SystemClock.elapsedRealtime()
+                brief(emptySet())
+            }
+        }
+        fun submit(input: String): Boolean {
             // An ASR boundary can split "do not" from "play music".
-            if (turns.pending.isNotBlank() && transcriptWaitMs(turns.pending) > 0) return queue(message)
+            if (turns.pending.isNotBlank() && transcriptWaitMs(turns.pending) > 0) return queue(input)
+            val followUp = briefFocus.followUp(input, SystemClock.elapsedRealtime())
+            if (followUp != null && brief(followUp)) return true
+            val check = ShiftRequest.parse(input)
+            if (check != null) {
+                if (check.media != null && !startParallel(TaskRoute.Parallel(listOf(check.media)))) return false
+                if (brief(check.topics)) return true
+            }
+            // An unconfigured check goes back to the chat without repeating the dispatched media key.
+            val message = if (check?.media != null) check.question else input
             val busy = agent.status.value.isRunning || answering ||
                 (spokenCommand(message) in progressQuestions && progress.description() != null)
             val route = TaskRouting.route(message, busy)
-            val askRealtime = realtime && route == TaskRoute.Main && turns.pending.isEmpty() &&
+            val askRealtime = check == null && realtime && route == TaskRoute.Main && turns.pending.isEmpty() &&
                 realtimeQuestion(message)
             return when (val selected = if (askRealtime) TaskRoute.Dialogue else route) {
                 is TaskRoute.Parallel -> startParallel(selected)
@@ -333,7 +378,7 @@ class LiveVoiceService : Service() {
         val model = russian ?: en ?: throw IOException("No streaming speech model available")
         val alternate = if (russian != null) en else null
         if (!english) prepare(VoiceModels.Pack.Voice)?.let { voice ->
-            val synthesizer = PiperVoice(this@LiveVoiceService, voice)
+            val synthesizer = PiperVoice(this@LiveVoiceService, voice, audioRoute)
             piper = synthesizer
             // Native generation may outlive cancellation. Release only after all speech jobs exit.
             scope.coroutineContext[Job]!!.invokeOnCompletion { synthesizer.close() }
@@ -343,7 +388,10 @@ class LiveVoiceService : Service() {
         // Coroutine delays count uptime. A suspended phone can resume past the actual session limit.
         lastInput = SystemClock.elapsedRealtime()
         if (lastInput - started >= MAX_SESSION) return@coroutineScope finishSession()
-        speaker = runCatching { VoiceReplies(applicationContext, english) }.getOrNull()
+        audioRoute.open(VoiceOutput.read(applicationContext).headsetOnly) {
+            finishSession(R.string.voice_headset_missing)
+        }
+        speaker = runCatching { VoiceReplies(applicationContext, english, audioRoute) }.getOrNull()
         LiveVoice.announce = { text ->
             while (!stopping && (answering || state.value.partial.isNotBlank() || (turns.pending.isNotBlank() && !agent.status.value.isRunning))) delay(120)
             if (turns.matches(manager.main)) play(text, watchUpdate = true)
@@ -444,6 +492,30 @@ class LiveVoiceService : Service() {
                 }
             }
         }
+        launch {
+            var wasRunning = agent.status.value.isRunning
+            agent.status.distinctUntilChangedBy {
+                if (it is AgentState.Idle || it is AgentState.WaitingApproval) it else null
+            }.collectLatest { status ->
+                val finished = wasRunning && status is AgentState.Idle
+                wasRunning = status.isRunning
+                val label = when {
+                    status is AgentState.WaitingApproval -> when (status.request) {
+                        ApprovalRequest.ScreenControlConsent -> R.string.shift_consent
+                        ApprovalRequest.AppPatchConsent -> R.string.shift_patch
+                        is ApprovalRequest.ToolExecution -> R.string.shift_approval
+                    }
+                    finished && (status as? AgentState.Idle)?.lastOutcome == TurnOutcome.Failed -> R.string.shift_task_failed
+                    else -> return@collectLatest
+                }
+                // Cancel on a state change, e.g. if the user already approved on screen.
+                delay(300)
+                while (answering || state.value.paused || state.value.partial.isNotBlank() || refining > 0) delay(100)
+                if (turns.matches(manager.main) && agent.status.value == status) {
+                    play(voiceContext.getString(label), watchUpdate = true, ticket = questions.generation)
+                }
+            }
+        }
         val narration = TurnNarration()
         val phrases = Channel<Pair<Long, String>>(Channel.UNLIMITED)
         var activeTurn = agent.status.value.isRunning
@@ -502,7 +574,9 @@ class LiveVoiceService : Service() {
                 val cue = progress.take(now, ticket, available = voice.ready && !voice.paused &&
                     !voice.speaking && !voice.waitingApproval && !answering && !audioGate.isLocked &&
                     refining == 0 && voice.partial.isEmpty() && turns.pending.isEmpty() && now - lastInput >= 800)
-                if (cue != null) launch { play(cue, watchUpdate = true, ticket = ticket) }
+                if (cue != null && VoiceOutput.read(applicationContext).narrateSteps) {
+                    launch { play(cue, watchUpdate = true, ticket = ticket) }
+                }
                 if (refining > 0 || turns.pending.isEmpty() || state.value.partial.isNotEmpty() || state.value.speaking) continue
                 val wait = transcriptWaitMs(turns.pending)
                 if (now - lastInput < wait) continue
@@ -611,6 +685,7 @@ class LiveVoiceService : Service() {
             }
         }
         LocalSpeech(model).listen(
+            route = audioRoute,
             playback = { playbackRef },
             paused = { state.value.paused },
             onLevel = { volume -> LiveVoice.levels.update { it.drop(1) + volume } },
@@ -629,6 +704,7 @@ class LiveVoiceService : Service() {
                 launch {
                     state.update { it.copy(
                         ready = true,
+                        headset = audioRoute.selected,
                         download = null,
                         bilingual = dual,
                         inputEnglish = russian == null,
@@ -699,6 +775,8 @@ class LiveVoiceService : Service() {
                         true
                     }
                 }
+            } catch (_: HeadsetUnavailable) {
+                finishSession(R.string.voice_headset_missing)
             } finally {
                 if (reference != null && playbackRef === reference) {
                     playbackRef = null
@@ -732,10 +810,13 @@ class LiveVoiceService : Service() {
             state.update { it.copy(speaking = true, partial = "", spoken = text) }
             getSystemService(NotificationManager::class.java).notify(ID, notification(R.string.voice_speaking))
             try {
+                audioRoute.checkOutput()
                 val played = try {
                     piper?.speak(text) == true
                 } catch (cancelled: CancellationException) {
                     throw cancelled
+                } catch (e: HeadsetUnavailable) {
+                    throw e
                 } catch (_: RuntimeException) {
                     false
                 }
@@ -743,6 +824,8 @@ class LiveVoiceService : Service() {
                     state.update { it.copy(error = R.string.voice_tts_error) }
                 }
                 delay(120)
+            } catch (_: HeadsetUnavailable) {
+                finishSession(R.string.voice_headset_missing)
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (_: RuntimeException) {

@@ -22,6 +22,7 @@ internal data class WatchRule(
     val minutes: Int,
     val speak: Boolean,
     val titleOnly: Boolean = false,
+    val brief: BriefTopic? = null,
 ) {
     fun readout(message: String): String = if (titleOnly) title else "$title. $message"
 
@@ -31,12 +32,19 @@ internal data class WatchRule(
                 requireNotNull(a.argument(key).toDoubleOrNull()?.takeIf { it.isFinite() }) { "Invalid threshold." }
             fun int(key: String) = if (key !in a) 60 else
                 requireNotNull(a.argument(key).toIntOrNull()) { "Invalid time." }
+            val brief = if ("brief" in a) requireNotNull(BriefTopic.entries.find { it.wire == a.argument("brief") }) {
+                "Unknown shift summary topic."
+            } else null
             val rule = WatchRule(a.argument("kind"), a.argument("title"), a.argument("source"),
                 a.argument("field"), a.argument("match"), number("above"), number("below"),
                 int("interval_seconds"), int("duration_minutes"),
                 "speak" in a && requireNotNull(a.argument("speak").toBooleanStrictOrNull()) { "Invalid speak." },
-                "title_only" in a && requireNotNull(a.argument("title_only").toBooleanStrictOrNull()) { "Invalid title_only." })
+                "title_only" in a && requireNotNull(a.argument("title_only").toBooleanStrictOrNull()) { "Invalid title_only." }, brief)
             with(rule) {
+                if (brief != null) {
+                    require(kind == if (brief == BriefTopic.Build) "json" else "screen") { "Wrong source for summary." }
+                    require(above == null && below == null) { "Summaries do not take numeric thresholds." }
+                }
                 require(title.length in 1..80 && match.length <= 120) { "Provide a short title and filter." }
                 require(minutes in 1..1440 && seconds in 15..3600) { "Use 1–1440 minutes and 15–3600 seconds." }
                 require(kind in setOf("json", "rss", "screen", "timer")) { "Unknown preset." }
@@ -83,7 +91,19 @@ internal class WatchChanges(private val rule: WatchRule) {
     private var initialized = false
     private var matched = false
 
+    var briefValue: BriefValue? = null
+        private set
+
     fun update(values: List<String>): String? {
+        rule.brief?.let { topic ->
+            val raw = values.singleOrNull()
+            val next = raw?.let(topic::decode)
+            val notify = initialized && next != null && next != briefValue &&
+                (rule.kind != "json" || rule.match.isEmpty() || rule.match.equals(raw, ignoreCase = true))
+            initialized = true
+            briefValue = next
+            return if (notify) next?.key else null
+        }
         val change = when (rule.kind) {
             "rss" -> {
                 val fresh = values.filter {

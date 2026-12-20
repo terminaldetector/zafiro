@@ -12,6 +12,8 @@ import android.os.PowerManager
 import android.text.InputType
 import android.text.TextUtils
 import android.view.Gravity
+import android.view.HapticFeedbackConstants
+import android.view.ViewConfiguration
 import android.view.KeyEvent
 import android.view.MotionEvent
 import android.view.View
@@ -22,12 +24,16 @@ import android.widget.EditText
 import android.widget.LinearLayout
 import android.widget.TextView
 import androidx.core.content.ContextCompat
+import androidx.core.view.ViewCompat
 import androidx.lifecycle.lifecycleScope
 import com.niki914.zafiro.api.Agent
 import com.niki914.zafiro.api.AgentManager
 import com.niki914.zafiro.api.TurnStart
 import com.niki914.zafiro.api.model.Draft
+import com.niki914.zafiro.app.parallel.ParallelTasks
+import com.niki914.zafiro.app.parallel.TaskRouting
 import com.niki914.zafiro.app.parallel.TextDispatch
+import com.niki914.zafiro.app.trigger.VoiceOutput
 import com.niki914.zafiro.app.parallel.dispatchText
 import com.niki914.zafiro.app.R
 import com.niki914.zafiro.app.trigger.LiveVoice
@@ -60,7 +66,49 @@ internal class FloatingTextLine(
             return super.dispatchTouchEvent(event)
         }
     }
-    private val label = TextView(context)
+    private val label = object : TextView(context) {
+        private val slop = ViewConfiguration.get(context).scaledTouchSlop
+        private var startX = 0f
+        private var startY = 0f
+        private var moved = false
+        private var owner: Agent? = null
+
+        override fun onTouchEvent(event: MotionEvent): Boolean {
+            when (event.actionMasked) {
+                MotionEvent.ACTION_DOWN -> {
+                    startX = event.rawX
+                    startY = event.rawY
+                    moved = false
+                    owner = manager.main
+                    isPressed = true
+                }
+                MotionEvent.ACTION_POINTER_DOWN, MotionEvent.ACTION_CANCEL -> {
+                    owner = null
+                    isPressed = false
+                }
+                MotionEvent.ACTION_MOVE, MotionEvent.ACTION_UP -> {
+                    val dx = event.rawX - startX
+                    val dy = event.rawY - startY
+                    if (dx * dx + dy * dy > slop * slop) moved = true
+                    if (event.actionMasked == MotionEvent.ACTION_UP) {
+                        isPressed = false
+                        val target = owner
+                        owner = null
+                        if (target !== manager.main || !collapsed || !unlocked() || editing != null) return true
+                        if (!moved) return performClick()
+                        val scale = resources.displayMetrics.density
+                        val swipe = lineSwipe(dx / scale, dy / scale, event.eventTime - event.downTime)
+                        if (swipe != null && VoiceOutput.read(context).gestures && handleSwipe(swipe)) {
+                            performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY)
+                        }
+                    }
+                }
+            }
+            return true
+        }
+
+        override fun performClick(): Boolean = super.performClick()
+    }
     private val editor = object : EditText(context) {
         override fun onKeyPreIme(keyCode: Int, event: KeyEvent): Boolean {
             if (keyCode == KeyEvent.KEYCODE_BACK && event.action == KeyEvent.ACTION_UP) {
@@ -98,6 +146,14 @@ internal class FloatingTextLine(
             ellipsize = TextUtils.TruncateAt.END
             gravity = Gravity.CENTER_VERTICAL
             setOnClickListener { begin() }
+            listOf(
+                LineSwipe.Next to R.string.shift_next, LineSwipe.Previous to R.string.shift_previous,
+                LineSwipe.Brief to R.string.shift_summary, LineSwipe.Silence to R.string.voice_skip,
+            ).forEach { (action, name) ->
+                ViewCompat.addAccessibilityAction(this, context.getString(name)) { _, _ ->
+                    collapsed && unlocked() && editing == null && VoiceOutput.read(context).gestures && handleSwipe(action)
+                }
+            }
         }
         editor.apply {
             setTextColor(Color.WHITE)
@@ -186,6 +242,28 @@ internal class FloatingTextLine(
         params.x = x
         params.y = y
         runCatching { wm.updateViewLayout(row, params) }
+    }
+
+    private fun handleSwipe(action: LineSwipe): Boolean {
+        val voice = LiveVoice.state.value
+        return when (action) {
+            LineSwipe.Next, LineSwipe.Previous -> {
+                // Use the same ordered media queue as spoken commands, with no model or activity launch.
+                val command = context.getString(if (action == LineSwipe.Next) R.string.shift_next else R.string.shift_previous)
+                if (TaskRouting.player(command) == null) return false
+                ParallelTasks.start(manager.main, command)
+            }
+            LineSwipe.Brief -> {
+                if (!voice.ready || voice.paused || LiveVoice.owner !== manager.main) return false
+                LiveVoice.readBrief?.invoke() ?: return false
+                true
+            }
+            LineSwipe.Silence -> {
+                if (!voice.speaking || LiveVoice.owner !== manager.main) return false
+                LiveVoice.skipReply.value++
+                true
+            }
+        }
     }
 
     private fun begin() {

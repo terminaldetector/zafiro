@@ -12,7 +12,7 @@ internal sealed interface TaskRoute {
     data class Parallel(val requests: List<String>, val priority: Int = 5) : TaskRoute
 }
 
-internal enum class PlayerAction { Pause, Resume, Next, Previous }
+internal enum class PlayerAction { Pause, Resume, Next, Previous, Quieter, Louder }
 
 internal object TaskRouting {
     private val whitespace = Regex("""\s+""")
@@ -22,7 +22,7 @@ internal object TaskRouting {
     )
     private val pause = Regex(
         """(?:(?:останови|остановить|выключи|приостанови|отключи|стоп|пауза) (?:музыку|музыка|трек|воспроизведение|плеер)|""" +
-            """поставь (?:(?:музыку|трек|плеер) на паузу|на паузу (?:музыку|трек|плеер))|""" +
+            """(?:музыку|трек|плеер) на паузу|поставь (?:(?:музыку|трек|плеер) на паузу|на паузу (?:музыку|трек|плеер))|""" +
             """(?:stop|pause|turn off) (?:the |my )?(?:music|song|track|playback))""", RegexOption.IGNORE_CASE,
     )
     private val directScreen = Regex(
@@ -49,19 +49,24 @@ internal object TaskRouting {
     private val next = Regex("""(?:включи |поставь )?следующий (?:трек|трэк)|(?:play |skip to )?(?:the )?next (?:song|track)""", RegexOption.IGNORE_CASE)
     private val previous = Regex("""(?:включи |поставь )?предыдущий (?:трек|трэк)|(?:play )?(?:the )?previous (?:song|track)""", RegexOption.IGNORE_CASE)
 
+    private val quieter = Regex("""(?:(?:сделай )?(?:музыку (?:по)?тише|(?:по)?тише музыку)|приглуши музыку|(?:turn (?:the )?music down|lower (?:the )?music))""", RegexOption.IGNORE_CASE)
+    private val louder = Regex("""(?:(?:сделай )?(?:музыку (?:по)?громче|(?:по)?громче музыку)|добавь громкости музыке|turn (?:the )?music up)""", RegexOption.IGNORE_CASE)
+
     fun player(text: String): PlayerAction? {
         val phrase = request(text)
         return when {
+            quieter.matches(phrase) -> PlayerAction.Quieter
+            louder.matches(phrase) -> PlayerAction.Louder
             pause.matches(phrase) -> PlayerAction.Pause
             resume.matches(phrase) -> PlayerAction.Resume
-            next.matches(phrase) -> PlayerAction.Next
-            previous.matches(phrase) -> PlayerAction.Previous
+            phrase == "下一曲" || next.matches(phrase) -> PlayerAction.Next
+            phrase == "上一曲" || previous.matches(phrase) -> PlayerAction.Previous
             else -> null
         }
     }
 
     fun mediaIntent(text: String): PlayerAction? =
-        player(text) ?: independent(text)?.firstNotNullOfOrNull(::player)
+        player(text) ?: ShiftRequest.parse(text)?.media?.let(::player) ?: independent(text)?.firstNotNullOfOrNull(::player)
 
     fun normalize(text: String): String {
         val task = request(text)

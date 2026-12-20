@@ -10,6 +10,9 @@ internal enum class TextDispatch { Main, Accepted, InChat, Full, DeferredUnavail
 internal fun dispatchText(owner: Agent, message: String, forceBusy: Boolean = false): TextDispatch {
     val busy = forceBusy || owner.status.value.isRunning
     val voice = LiveVoice.ask.takeIf { LiveVoice.owner === owner && LiveVoice.state.value.ready }
+    if (voice != null && !LiveVoice.state.value.paused && ShiftRequest.parse(message) != null) {
+        return if (voice(message)) TextDispatch.InChat else TextDispatch.Full
+    }
     val accepted = when (val route = TaskRouting.route(message, busy)) {
         TaskRoute.Main -> return TextDispatch.Main
         is TaskRoute.Parallel -> ParallelTasks.start(owner, route)

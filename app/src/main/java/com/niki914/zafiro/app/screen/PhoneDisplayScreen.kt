@@ -23,6 +23,9 @@ import com.niki914.zafiro.api.util.runCatchingCancellable
 import com.niki914.zafiro.app.ui.viewer.InAppPreviewBridge
 import com.niki914.zafiro.chat.agentic.device.AppLauncher
 import com.niki914.zafiro.chat.agentic.device.UriOpener
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.withContext
 
 class PhoneDisplayScreen(
     port: DefaultDisplayPort = DefaultDisplayPort(),
@@ -97,8 +100,20 @@ class PhoneDisplayScreen(
             return ShowResult.Failed(denied.code)
         }
         return when (target) {
-            is ShowTarget.PackageName -> target.browserUrl?.let { launchBrowser(target.packageName, it) }
-                ?: AppLauncher.launch(packageName = target.packageName, appName = null)
+            is ShowTarget.PackageName -> {
+                val sent = target.browserUrl?.let { launchBrowser(target.packageName, it) }
+                    ?: AppLauncher.launch(packageName = target.packageName, appName = null)
+                if (sent !is ShowResult.Shown || access.backgroundDenial() != null) return sent
+                val seen = withContext(Dispatchers.IO) {
+                    confirmLaunch(
+                        allowed = { !locked() && launchDenial(target) == null && access.backgroundDenial() == null },
+                        visible = { runCatchingCancellable { port.seesPackage(target.packageName) }.getOrDefault(false) },
+                    )
+                }
+                if (!seen) sent else ShowResult.Shown(
+                    "Target package observed on phone. For launch alone this is sufficient. Page content unverified."
+                )
+            }
             is ShowTarget.Uri -> UriOpener.open(target.uri)
             is ShowTarget.InAppPreview -> showInAppPreview(target.url)
         }
@@ -121,6 +136,16 @@ class PhoneDisplayScreen(
         InAppPreviewBridge.open(trimmed)
         return ShowResult.Shown("Preview opened.")
     }
+}
+
+// Never relaunch on a timeout. A slow transition is an unverified request, not a second action.
+internal suspend fun confirmLaunch(allowed: () -> Boolean, visible: () -> Boolean): Boolean {
+    for (wait in listOf(0L, 45L, 80L, 130L, 180L)) {
+        if (wait != 0L) delay(wait)
+        if (!allowed()) return false
+        if (visible()) return allowed()
+    }
+    return false
 }
 
 private fun isPhoneLocked(): Boolean {

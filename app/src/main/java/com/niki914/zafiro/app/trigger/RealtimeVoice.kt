@@ -272,7 +272,7 @@ internal class RealtimeTransport {
     }
 }
 
-internal class RealtimeVoice(private val context: Context) {
+internal class RealtimeVoice(private val context: Context, private val route: HeadsetRoute) {
     private val session = RealtimeTransport()
     fun close() = session.close()
 
@@ -319,6 +319,7 @@ internal class RealtimeVoice(private val context: Context) {
                                     if (!started) {
                                         if (!onAudio(words.toString())) return@exchange RealtimeReply.Interrupted
                                         focus.start()
+                                        route.checkOutput(track)
                                         track.play()
                                     }
                                     gain.amplify(event.pcm)
@@ -353,6 +354,8 @@ internal class RealtimeVoice(private val context: Context) {
             }
         } catch (cancelled: CancellationException) {
             throw cancelled
+        } catch (e: HeadsetUnavailable) {
+            throw e
         } catch (_: Exception) {
             null
         }
@@ -362,7 +365,7 @@ internal class RealtimeVoice(private val context: Context) {
     }
 
     private fun newTrack(): AudioTrack = AudioTrack.Builder()
-        .setAudioAttributes(speechAttributes)
+        .setAudioAttributes(route.attributes)
         .setAudioFormat(AudioFormat.Builder().setSampleRate(RATE).setChannelMask(AudioFormat.CHANNEL_OUT_MONO)
             .setEncoding(AudioFormat.ENCODING_PCM_16BIT).build())
         .setTransferMode(AudioTrack.MODE_STREAM)

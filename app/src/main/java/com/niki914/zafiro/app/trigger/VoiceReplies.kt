@@ -10,7 +10,7 @@ import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.withTimeoutOrNull
 import java.util.UUID
 
-internal class VoiceReplies(private val context: Context, english: Boolean = false) {
+internal class VoiceReplies(private val context: Context, english: Boolean = false, private val route: HeadsetRoute? = null) {
     private val language = if (english) "en" else "ru"
     private val initialized = CompletableDeferred<Boolean>()
     private val engine = TextToSpeech(context) { initialized.complete(it == TextToSpeech.SUCCESS) }
@@ -20,7 +20,7 @@ internal class VoiceReplies(private val context: Context, english: Boolean = fal
         val voice = engine.voices.orEmpty().filter { it.locale.language == language && !it.isNetworkConnectionRequired }
             .maxByOrNull { it.quality } ?: return false
         if (engine.setVoice(voice) != TextToSpeech.SUCCESS) return false
-        engine.setAudioAttributes(speechAttributes)
+        engine.setAudioAttributes(route?.attributes ?: speechAttributes)
         return SpeechFocus(context).use { focus ->
             val db = VoiceOutput.read(context).gainDb
             var booster: LoudnessEnhancer? = null
@@ -63,6 +63,7 @@ internal class VoiceReplies(private val context: Context, english: Boolean = fal
                 override fun onError(utteranceId: String?) { if (id == utteranceId) done.complete(false) }
                 override fun onStop(utteranceId: String?, interrupted: Boolean) = onError(utteranceId)
             })
+            route?.checkOutput()
             if (engine.speak(text.substring(start, end), TextToSpeech.QUEUE_FLUSH, params, id) != TextToSpeech.SUCCESS) return false
             if (withTimeoutOrNull(600000L) { done.await() } != true) return false
             start = end

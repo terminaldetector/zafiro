@@ -19,6 +19,9 @@ data class GeneralSettingsUiState(
     val greeting: String = "",
     val editingGreeting: String? = null,
     val gainDb: Int = 3,
+    val narrateSteps: Boolean = false,
+    val gestures: Boolean = true,
+    val headsetOnly: Boolean = false,
     val showExclusions: Boolean = false,
     val blockedApps: Set<String> = com.niki914.zafiro.api.screen.ScreenRestrictions.blocked(),
     val packages: List<ExclusionApp> = emptyList(),
@@ -37,6 +40,9 @@ sealed interface GeneralSettingsIntent {
     data class ChangeGreeting(val text: String) : GeneralSettingsIntent
     data object DismissGreeting : GeneralSettingsIntent
     data object SaveGreeting : GeneralSettingsIntent
+    data class HeadsetOnly(val enabled: Boolean) : GeneralSettingsIntent
+    data class NarrateSteps(val enabled: Boolean) : GeneralSettingsIntent
+    data class Gestures(val enabled: Boolean) : GeneralSettingsIntent
     data class VoiceGain(val db: Int, val commit: Boolean) : GeneralSettingsIntent
     data object OpenExclusions : GeneralSettingsIntent
     data object CloseExclusions : GeneralSettingsIntent
@@ -69,6 +75,18 @@ class GeneralSettingsViewModel :
                 val context = app ?: return
                 VoiceOutput.read(context).copy(greeting = text).save(context)
                 updateState { copy(greeting = text, editingGreeting = null) }
+            }
+            is GeneralSettingsIntent.HeadsetOnly -> app?.let {
+                VoiceOutput.read(it).copy(headsetOnly = intent.enabled).save(it)
+                updateState { copy(headsetOnly = intent.enabled) }
+            }
+            is GeneralSettingsIntent.NarrateSteps -> app?.let {
+                VoiceOutput.read(it).copy(narrateSteps = intent.enabled).save(it)
+                updateState { copy(narrateSteps = intent.enabled) }
+            }
+            is GeneralSettingsIntent.Gestures -> app?.let {
+                VoiceOutput.read(it).copy(gestures = intent.enabled).save(it)
+                updateState { copy(gestures = intent.enabled) }
             }
             is GeneralSettingsIntent.VoiceGain -> {
                 val db = intent.db.coerceIn(0, MAX_GAIN_DB)
@@ -116,7 +134,8 @@ class GeneralSettingsViewModel :
         app?.let { context ->
             val output = VoiceOutput.read(context)
             val english = context.getSharedPreferences("zephyr_voice", 0).getBoolean("english", false)
-            updateState { copy(greeting = output.opening(english), gainDb = output.gainDb) }
+            updateState { copy(greeting = output.opening(english), gainDb = output.gainDb,
+                narrateSteps = output.narrateSteps, gestures = output.gestures, headsetOnly = output.headsetOnly) }
         }
         runCatching {
             val loadLastConversation = XRepo.loadLastConversationOnStartup()

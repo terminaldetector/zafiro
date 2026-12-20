@@ -3,7 +3,6 @@ package com.niki914.zafiro.app.trigger
 import android.annotation.SuppressLint
 import android.media.AudioFormat
 import android.media.AudioRecord
-import android.media.MediaRecorder
 import android.media.audiofx.AcousticEchoCanceler
 import android.media.audiofx.NoiseSuppressor
 import com.k2fsa.sherpa.onnx.OnlineRecognizer
@@ -84,6 +83,7 @@ internal class LocalSpeech(private val model: File) {
     // Permission is checked by the visible activity and again by the microphone service.
     @SuppressLint("MissingPermission")
     suspend fun listen(
+        route: HeadsetRoute,
         playback: () -> PlaybackReference?,
         paused: () -> Boolean,
         onLevel: (Float) -> Unit,
@@ -115,7 +115,7 @@ internal class LocalSpeech(private val model: File) {
                 val pcm = AudioFormat.ENCODING_PCM_16BIT
                 val minSize = AudioRecord.getMinBufferSize(rate, channel, pcm)
                 check(minSize > 0)
-                val mic = AudioRecord(MediaRecorder.AudioSource.VOICE_RECOGNITION, rate, channel, pcm, maxOf(minSize, rate))
+                val mic = AudioRecord(route.source, rate, channel, pcm, maxOf(minSize, rate))
                 val segment = if (refine) VoiceSegment() else null
                 var echo: AcousticEchoCanceler? = null
                 var noise: NoiseSuppressor? = null
@@ -129,8 +129,10 @@ internal class LocalSpeech(private val model: File) {
                     }.getOrNull()
                     runCatching { noise?.setEnabled(true) }
                     val barge = BargeIn(runCatching { echo?.setEnabled(true); echo?.enabled == true }.getOrDefault(false))
+                    route.prepare(mic)
                     mic.startRecording()
                     check(mic.recordingState == AudioRecord.RECORDSTATE_RECORDING)
+                    route.verify(mic)
                     ready(other != null)
                     val samples = ShortArray(960)
                     val buffer = FloatArray(samples.size)
@@ -148,10 +150,13 @@ internal class LocalSpeech(private val model: File) {
                             interrupted = false
                             barge.reset()
                             while (paused()) kotlinx.coroutines.delay(80L)
+                            route.prepare(mic)
                             mic.startRecording()
                             check(mic.recordingState == AudioRecord.RECORDSTATE_RECORDING)
+                            route.verify(mic)
                         }
                         val n = mic.read(samples, 0, samples.size)
+                        route.checkInput(mic)
                         check(n > 0)
                         val current = playback()
                         if (output !== current) {

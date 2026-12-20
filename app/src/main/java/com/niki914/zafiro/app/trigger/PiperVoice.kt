@@ -17,7 +17,7 @@ import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import java.io.File
 
-internal class PiperVoice(private val context: Context, private val directory: File) : AutoCloseable {
+internal class PiperVoice(private val context: Context, private val directory: File, private val route: HeadsetRoute? = null) : AutoCloseable {
     private val gate = Mutex()
     private var engine: OfflineTts? = null
 
@@ -59,7 +59,7 @@ internal class PiperVoice(private val context: Context, private val directory: F
             }.buffer(1).collect { audio ->
                 currentCoroutineContext().ensureActive()
                 val track = AudioTrack.Builder().setTransferMode(AudioTrack.MODE_STATIC)
-                    .setAudioAttributes(speechAttributes)
+                    .setAudioAttributes(route?.attributes ?: speechAttributes)
                     .setAudioFormat(AudioFormat.Builder().setSampleRate(audio.sampleRate)
                         .setChannelMask(AudioFormat.CHANNEL_OUT_MONO).setEncoding(AudioFormat.ENCODING_PCM_FLOAT).build())
                     .setBufferSizeInBytes(audio.samples.size * 4).build()
@@ -68,6 +68,7 @@ internal class PiperVoice(private val context: Context, private val directory: F
                     val count = track.write(audio.samples, 0, audio.samples.size, AudioTrack.WRITE_BLOCKING)
                     check(count == audio.samples.size)
                     focus.start()
+                    route?.checkOutput(track)
                     track.play()
                     played = true
                     withTimeoutOrNull(count * 1000L / audio.sampleRate + 1500) {

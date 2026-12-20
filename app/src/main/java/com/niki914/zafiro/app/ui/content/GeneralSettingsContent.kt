@@ -24,6 +24,9 @@ import com.niki914.zafiro.app.ui.nav.FloatingBallSettingsPage
 import com.niki914.zafiro.app.ui.nav.ZafiroPage
 import kotlin.math.roundToInt
 
+private const val HEADSET = "general.headset"
+private const val NARRATE = "general.narrate"
+private const val GESTURES = "general.gestures"
 private const val GREETING = "general.greeting"
 private const val VOICE_GAIN = "general.voice_gain"
 private const val EXCLUSIONS = "general.screen_exclusions"
@@ -116,6 +119,25 @@ fun GeneralSettingsContent(
                         title = stringResource(R.string.voice_greeting),
                         summary = uiState.greeting.ifEmpty { stringResource(R.string.voice_greeting_silent) },
                     ),
+                    SettingsRowSpec.Toggle(
+                        id = HEADSET,
+                        title = stringResource(R.string.voice_headset_only),
+                        summary = stringResource(R.string.voice_headset_hint),
+                        checked = uiState.headsetOnly,
+                        enabled = android.os.Build.VERSION.SDK_INT >= 31,
+                    ),
+                    SettingsRowSpec.Toggle(
+                        id = NARRATE,
+                        title = stringResource(R.string.voice_narrate),
+                        summary = stringResource(R.string.voice_narrate_hint),
+                        checked = uiState.narrateSteps,
+                    ),
+                    SettingsRowSpec.Toggle(
+                        id = GESTURES,
+                        title = stringResource(R.string.voice_gestures),
+                        summary = stringResource(R.string.voice_gestures_hint),
+                        checked = uiState.gestures,
+                    ),
                     SettingsRowSpec.Slider(
                         id = VOICE_GAIN,
                         title = stringResource(R.string.voice_gain),
@@ -180,6 +202,9 @@ fun GeneralSettingsContent(
                 }
                 is SettingsRowAction.ToggleChanged ->
                     when (action.id) {
+                        HEADSET -> viewModel.sendIntent(GeneralSettingsIntent.HeadsetOnly(action.checked))
+                        NARRATE -> viewModel.sendIntent(GeneralSettingsIntent.NarrateSteps(action.checked))
+                        GESTURES -> viewModel.sendIntent(GeneralSettingsIntent.Gestures(action.checked))
                         RESIDENT_NOTIFICATION_ROW_ID -> viewModel.sendIntent(
                             GeneralSettingsIntent.ToggleResidentNotification(
                                 action.checked

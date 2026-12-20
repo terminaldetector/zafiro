@@ -18,6 +18,16 @@ Use `{"operation":"pause","id":"TASK_ID"}` or `{"operation":"resume","id":"TASK_
 3. Set `speak` to true only on an explicit request to read updates aloud. Mention that nearby people may hear them even while the phone is locked. Keep sensitive data out of titles and spoken updates.
 4. Check the tool result before confirming. Report the task ID, trigger, interval, duration and delivery choice briefly. Continue other tasks or end the turn. Never write scripts, generate code, poll in chat, sleep, or keep a model turn open to simulate monitoring.
 
+## Shift summary
+
+For an explicit monitoring request during a shift, use the optional brief field to make the current sample available to local voice. A brief screen source must have exactly one recognizable label. Never use a private identifier or part of a message as the filter. Use a short neutral title in the user's language. Choose the requested duration, typically 15–60 seconds between samples. These are templates, replace each source with a verified one.
+
+- Order in a dedicated window: `{"operation":"start","kind":"screen","brief":"order","title":"Статус заказа","source":"vd-7","match":"Статус заказа","interval_seconds":15,"duration_minutes":60,"title_only":true}`.
+- Telegram counter: `{"operation":"start","kind":"screen","brief":"telegram","title":"Telegram","source":"vd-9","match":"Непрочитанных сообщений","interval_seconds":30,"duration_minutes":60,"title_only":true}`.
+- Specific public Actions run: `{"operation":"start","kind":"json","brief":"build","title":"Сборка","source":"https://api.github.com/repos/OWNER/REPO/actions/runs/RUN_ID","field":"status","interval_seconds":60,"duration_minutes":30}`. A completed run uses its conclusion when present. Completed alone is not success. Avoid excessive polling and respect rate limits.
+
+The first sample is silent. Request speech only with permission. For title_only use a neutral change announcement. Do not bypass an unrecognized label by switching to unrestricted text. When the source disappears or monitoring expires tell the user that updates have stopped.
+
 ## Ready-made watch calls
 
 **Read new headlines about a topic aloud**

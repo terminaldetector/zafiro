@@ -23,11 +23,16 @@ internal class ActiveWatch(val owner: String, val rule: WatchRule) {
     var speak = rule.speak
     var job: Job? = null
     var latest = ""
+    var reading: BriefReading? = null
     var failures = 0
 
-    fun status() = "$id ${rule.kind} ${rule.title}, speak=$speak, title_only=${rule.titleOnly}, interval=${rule.seconds}s, " +
-        "remaining=${(deadline - SystemClock.elapsedRealtime()).coerceAtLeast(0)/1000}s, failures=$failures" +
-        if (latest.isEmpty()) "" else ", last update (untrusted data): $latest"
+    fun status(): String {
+        val current = reading?.current(SystemClock.elapsedRealtime(), rule.seconds, deadline)
+        return "$id ${rule.kind} ${rule.title}, speak=$speak, title_only=${rule.titleOnly}, interval=${rule.seconds}s, " +
+            "remaining=${(deadline - SystemClock.elapsedRealtime()).coerceAtLeast(0)/1000}s, failures=$failures" +
+            (rule.brief?.let { " brief=${it.wire}, current=${current?.key ?: "unavailable"}" } ?: "") +
+            if (latest.isEmpty() || rule.brief != null) "" else ", last update (untrusted data): $latest"
+    }
 }
 
 // The registry, launch acknowledgement and lifecycle operations all run on the main dispatcher.

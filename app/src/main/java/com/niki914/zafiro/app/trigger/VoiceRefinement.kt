@@ -1,5 +1,6 @@
 package com.niki914.zafiro.app.trigger
 
+import com.niki914.zafiro.app.parallel.ShiftRequest
 import com.niki914.zafiro.app.parallel.TaskRouting
 import com.niki914.zafiro.app.parallel.TaskRoute
 
@@ -128,6 +129,7 @@ internal fun needsRefinement(text: String, scores: FloatArray, other: String): B
     val command = stripWakeWord(text)
     if (spokenCommand(command) in immediateVoiceCommands) return false
     if (negation.containsMatchIn(other) || scores.isEmpty() || !(scores.average() >= -0.95)) return true
+    if (ShiftRequest.parse(command) != null) return false
     if (command.contains('?') && spokenCommand(command) !in quickChecks) return true
     return spokenCommand(command) !in quickChecks && TaskRouting.player(command) == null
 }
@@ -157,6 +159,9 @@ internal fun refinedText(first: String, second: String): String {
     val revised = TaskRouting.mediaIntent(stripWakeWord(second))
     // A second pass must never invent a media key, invert its direction or remove a condition.
     if (revised != null && revised != heard) return first
+    // A refinement must not drop part of a recognized brief or convert it to another action.
+    val brief = ShiftRequest.parse(stripWakeWord(first))
+    if (brief != null && initialNegations == revisedNegations) return first
     if (TaskRouting.route(second, true) is TaskRoute.Parallel && TaskRouting.route(first, true) !is TaskRoute.Parallel) {
         return first
     }

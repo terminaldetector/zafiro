@@ -7,6 +7,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.job
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
@@ -61,30 +62,39 @@ internal class TaskSpeech(
             .newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "Zephyr:readout")
         lock.acquire(95000)
         try {
-            coroutineScope {
-                val reading = launch {
-                    val english = context.getSharedPreferences("zephyr_voice", 0).getBoolean("english", false)
-                    if (!english) {
-                        try {
-                            val pack = VoiceModels(context).prepare(VoiceModels.Pack.Voice) {}
-                            if (PiperVoice(context, pack).use { it.speak(text) }) return@launch
-                        } catch (e: CancellationException) {
-                            throw e
-                        } catch (_: Exception) {
-                            // Fall through to Android's installed offline voice.
-                        }
+            val route = if (VoiceOutput.read(context).headsetOnly) HeadsetRoute(context) else null
+            route.use {
+                coroutineScope {
+                    val reading = launch {
+                        val job = coroutineContext.job
+                        route?.open(required = true) { job.cancel() }
+                        speak(text, route)
                     }
-                    val speaker = VoiceReplies(context, english)
-                    try { speaker.speak(text) } finally { speaker.close() }
+                    val guard = launch {
+                        LiveVoice.state.first { it.active }
+                        reading.cancel()
+                    }
+                    try { reading.join() } finally { guard.cancel() }
                 }
-                val guard = launch {
-                    LiveVoice.state.first { it.active }
-                    reading.cancel()
-                }
-                try { reading.join() } finally { guard.cancel() }
             }
         } finally {
             if (lock.isHeld) lock.release()
         }
+    }
+
+    private suspend fun speak(text: String, route: HeadsetRoute?) {
+        val english = context.getSharedPreferences("zephyr_voice", 0).getBoolean("english", false)
+        if (!english) {
+            try {
+                val pack = VoiceModels(context).prepare(VoiceModels.Pack.Voice) {}
+                if (PiperVoice(context, pack, route).use { it.speak(text) }) return
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                // Fall through to Android's installed offline voice.
+            }
+        }
+        val speaker = VoiceReplies(context, english, route)
+        try { speaker.speak(text) } finally { speaker.close() }
     }
 }

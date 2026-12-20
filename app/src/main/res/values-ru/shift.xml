@@ -1,0 +1,37 @@
+<resources>
+    <string name="voice_narrate">Озвучивать шаги</string>
+    <string name="voice_narrate_hint">По умолчанию слышны ответы и важные уведомления. Текущий шаг можно спросить голосом.</string>
+    <string name="voice_gestures">Жесты на плавающей строке</string>
+    <string name="voice_gestures_hint">Влево — следующий трек, вправо — предыдущий. В голосовом чате вверх — сводка смены, вниз — прервать ответ.</string>
+    <string name="music_volume_unavailable">Громкость музыки сейчас недоступна.</string>
+    <string name="shift_empty">Для сводки попросите следить за заказом, Telegram или сборкой.</string>
+    <string name="shift_order_missing">Нет точных данных о заказе.</string>
+    <string name="shift_telegram_missing">Нет свежего счётчика Telegram.</string>
+    <string name="shift_build_missing">Нет точных данных о сборке.</string>
+    <string name="shift_unread">В Телеграме непрочитанных — %1$d.</string>
+    <string name="shift_accepted">Заказ принят.</string>
+    <string name="shift_preparing">Заказ собирают.</string>
+    <string name="shift_ready">Заказ готов к выдаче.</string>
+    <string name="shift_transit">Заказ в пути.</string>
+    <string name="shift_delivered">Заказ доставлен.</string>
+    <string name="shift_order_cancelled">Заказ отменён.</string>
+    <string name="shift_queued">Сборка в очереди.</string>
+    <string name="shift_building">Сборка идёт.</string>
+    <string name="shift_completed">Сборка завершена, результат неизвестен.</string>
+    <string name="shift_passed">Сборка прошла.</string>
+    <string name="shift_failed">Сборка не прошла.</string>
+    <string name="shift_cancelled">Сборка отменена.</string>
+    <string name="shift_summary">Сводка смены</string>
+    <string name="shift_next">Следующий трек</string>
+    <string name="shift_previous">Предыдущий трек</string>
+    <string name="shift_watch_lost">Наблюдение прервано. Источник недоступен.</string>
+    <string name="shift_watch_ended">Время наблюдения истекло.</string>
+    <string name="shift_consent">Для управления экраном нужно ваше разрешение в чате.</string>
+    <string name="shift_patch">Изменение приложения ждёт подтверждения в чате.</string>
+    <string name="shift_approval">Действие ждёт подтверждения в чате.</string>
+    <string name="shift_task_failed">Задача прервалась из-за ошибки.</string>
+    <string name="voice_headset_label">Гарнитура · %1$s</string>
+    <string name="voice_headset_missing">Нет связи с микрофоном гарнитуры. Проверьте подключение и включите голос снова.</string>
+    <string name="voice_headset_only">Только гарнитура</string>
+    <string name="voice_headset_hint">На Android 12+ при старте выбирается гарнитура с микрофоном. Включите, чтобы запретить голос без неё. Bluetooth может снизить качество музыки.</string>
+</resources>

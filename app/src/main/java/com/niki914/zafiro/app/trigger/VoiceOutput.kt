@@ -12,10 +12,19 @@ import kotlin.math.sign
 internal const val MAX_GREETING = 100
 internal const val MAX_GAIN_DB = 12
 
-internal data class VoiceOutput(val greeting: String? = null, val gainDb: Int = 3) {
+internal data class VoiceOutput(
+    val greeting: String? = null,
+    val gainDb: Int = 3,
+    val narrateSteps: Boolean = false,
+    val gestures: Boolean = true,
+    val headsetOnly: Boolean = false,
+) {
     fun save(context: Context) {
         val json = buildJsonObject {
             greeting?.let { put("greeting", it.trim().take(MAX_GREETING)) }
+            put("narrate_steps", narrateSteps)
+            put("gestures", gestures)
+            put("headset_only", headsetOnly)
             put("gain_db", gainDb.coerceIn(0, MAX_GAIN_DB))
         }
         context.getSharedPreferences("zephyr_audio", 0).edit().putString("output", json.toString()).apply()
@@ -32,6 +41,9 @@ internal data class VoiceOutput(val greeting: String? = null, val gainDb: Int = 
             VoiceOutput(
                 if ("greeting" in obj) obj.string("greeting").trim().take(MAX_GREETING) else null,
                 obj.intClamped("gain_db", 3, 0, MAX_GAIN_DB),
+                obj.boolean("narrate_steps", false),
+                obj.boolean("gestures", true),
+                obj.boolean("headset_only", false),
             )
         }
     }

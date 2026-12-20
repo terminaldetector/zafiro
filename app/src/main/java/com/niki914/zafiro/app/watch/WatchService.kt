@@ -1,6 +1,7 @@
 package com.niki914.zafiro.app.watch
 
 import android.app.Notification
+import java.io.IOException
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
@@ -72,7 +73,7 @@ class WatchService : Service() {
                 } catch (e: CancellationException) {
                     throw e
                 } catch (_: Exception) {
-                    if (task.started.isCompleted) post(task, getString(R.string.watch_failed), false)
+                    if (task.started.isCompleted) stopped(task, R.string.shift_watch_lost)
                 } finally {
                     tasks.remove(task.id)
                     task.started.complete(false)
@@ -92,7 +93,10 @@ class WatchService : Service() {
                 notifications.getNotificationChannel(CHANNEL)?.importance == NotificationManager.IMPORTANCE_NONE
             ) return
             val now = SystemClock.elapsedRealtime()
-            if (now >= task.deadline && !timer) return
+            if (now >= task.deadline && !timer) {
+                if (rule.brief != null) stopped(task, R.string.shift_watch_ended)
+                return
+            }
             val lock = getSystemService(PowerManager::class.java)
                 .newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "Zephyr:check")
             lock.acquire(20000L)
@@ -100,8 +104,15 @@ class WatchService : Service() {
                 val update = withContext(Dispatchers.IO) {
                     val enabled = XRepo.builtinTools.enabled().map { it.name }
                     if ("watch" !in enabled || (rule.kind == "screen" && "screen_operation" !in enabled)) throw WatchClosed()
-                    if (timer) null else task.changes.update(task.source.sample())
+                    if (timer) null else {
+                        val change = task.changes.update(task.source.sample())
+                        if (rule.brief != null && task.changes.briefValue == null) {
+                            throw IOException("No unique recognized shift status")
+                        }
+                        change
+                    }
                 }
+                task.reading = task.changes.briefValue?.let { BriefReading(it, now) }
                 task.started.complete(true)
                 task.failures = 0
                 if (timer && now >= task.deadline) {
@@ -110,11 +121,12 @@ class WatchService : Service() {
                 }
                 if (update != null && SystemClock.elapsedRealtime() < task.deadline) {
                     task.latest = update
-                    post(task, update, task.speak)
+                    post(task, task.reading?.value?.render(this) ?: update, task.speak)
                 }
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
+                task.reading = null
                 if (!task.started.isCompleted || e is WatchClosed || ++task.failures >= 3) throw e
             } finally {
                 if (lock.isHeld) lock.release()
@@ -140,7 +152,13 @@ class WatchService : Service() {
         .setVisibility(Notification.VISIBILITY_PRIVATE).setOngoing(true).setOnlyAlertOnce(true)
         .addAction(stopAction()).build()
 
-    private fun post(task: ActiveWatch, message: String, speak: Boolean) {
+    private fun stopped(task: ActiveWatch, reason: Int) {
+        val message = getString(reason)
+        post(task, message, false, terminal = true)
+        if (task.speak) speech.enqueue(task.id, task.owner, message)
+    }
+
+    private fun post(task: ActiveWatch, message: String, speak: Boolean, terminal: Boolean = false) {
         val open = Intent(this, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP)
             .putExtra(ApplicationService.EXTRA_TARGET_CONVERSATION_ID, task.owner)
         val builder = Notification.Builder(this, CHANNEL)
@@ -149,7 +167,7 @@ class WatchService : Service() {
             .setVisibility(Notification.VISIBILITY_PRIVATE).setAutoCancel(true)
             .setContentIntent(PendingIntent.getActivity(this, task.id.hashCode(), open,
                 PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE))
-        if (task.rule.kind != "timer" && task.failures < 3) builder.addAction(stopAction(task.id))
+        if (!terminal && task.rule.kind != "timer" && task.failures < 3) builder.addAction(stopAction(task.id))
         notifications.notify(task.id, ID + 1, builder.build())
         if (speak) speech.enqueue(task.id, task.owner, task.rule.readout(message))
     }

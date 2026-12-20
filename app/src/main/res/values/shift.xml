@@ -1,0 +1,37 @@
+<resources>
+    <string name="voice_narrate">播报操作步骤</string>
+    <string name="voice_narrate_hint">默认只播报回答和重要提醒。随时可以询问进度。</string>
+    <string name="voice_gestures">悬浮条手势</string>
+    <string name="voice_gestures_hint">左滑下一曲，右滑上一曲。语音聊天时上滑播报班次摘要，下滑停止朗读。</string>
+    <string name="music_volume_unavailable">暂时无法调整音乐音量。</string>
+    <string name="shift_empty">请先让我监测订单、Telegram 或构建状态。</string>
+    <string name="shift_order_missing">暂无准确的订单状态。</string>
+    <string name="shift_telegram_missing">暂无最新的 Telegram 未读数。</string>
+    <string name="shift_build_missing">暂无准确的构建状态。</string>
+    <string name="shift_unread">Telegram 未读数为 %1$d。</string>
+    <string name="shift_accepted">订单已接受。</string>
+    <string name="shift_preparing">订单备货中。</string>
+    <string name="shift_ready">订单已可取货。</string>
+    <string name="shift_transit">订单配送中。</string>
+    <string name="shift_delivered">订单已送达。</string>
+    <string name="shift_order_cancelled">订单已取消。</string>
+    <string name="shift_queued">构建排队中。</string>
+    <string name="shift_building">正在构建。</string>
+    <string name="shift_completed">构建已完成，结果未知。</string>
+    <string name="shift_passed">构建成功。</string>
+    <string name="shift_failed">构建失败。</string>
+    <string name="shift_cancelled">构建已取消。</string>
+    <string name="shift_summary">班次摘要</string>
+    <string name="shift_next">下一曲</string>
+    <string name="shift_previous">上一曲</string>
+    <string name="shift_watch_lost">监测已停止，数据源不可用。</string>
+    <string name="shift_watch_ended">监测时间已到。</string>
+    <string name="shift_consent">请在聊天中授权屏幕控制。</string>
+    <string name="shift_patch">请在聊天中确认应用更改。</string>
+    <string name="shift_approval">请在聊天中确认操作。</string>
+    <string name="shift_task_failed">任务因错误停止。</string>
+    <string name="voice_headset_label">耳机 · %1$s</string>
+    <string name="voice_headset_missing">无法连接耳机麦克风。请检查连接并重新启动语音。</string>
+    <string name="voice_headset_only">仅使用耳机</string>
+    <string name="voice_headset_hint">Android 12 及以上启动时优先使用带麦克风的耳机。开启后必须连接耳机。蓝牙可能会降低音乐音质。</string>
+</resources>

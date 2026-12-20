@@ -322,6 +322,7 @@ class AgentSessionEngine {
         images: List<ContentBlock.Image> = emptyList(),
         files: List<FileRef> = emptyList(),
         updates: TurnUpdates? = null,
+        handsFree: Boolean = false,
     ): Flow<LlmStreamEvent> = channelFlow {
         try {
             val state = try {
@@ -419,7 +420,15 @@ class AgentSessionEngine {
                 session = state.okia,
                 query = effectiveQuery,
                 images = images,
-                systemPrompt = state.snapshot.config.finalSystemPrompt,
+                systemPrompt = state.snapshot.config.finalSystemPrompt + if (handsFree) {
+                    "\nHands-free voice. For an authorized action use tools directly. No plan, preamble, or UI narration. " +
+                        "Give only the verified result or blocker in one short phrase per request unless detail is requested. " +
+                        "Keep navigation visible when moving. Prefer existing watches for order, Telegram and build status. " +
+                        "Use the ongoing conversation and explicitly learned routines to resolve shorthand. Verify each " +
+                        "goal from the returned state yourself, recover once from stale UI by locating the control again. " +
+                        "Never repeat a side effect to check it. Only ask about a missing decision, target or permission. " +
+                        "Keep independent work running. Never infer approvals or speak private data from a screen."
+                } else "",
                 channel = this,
                 updates = updates,
             )

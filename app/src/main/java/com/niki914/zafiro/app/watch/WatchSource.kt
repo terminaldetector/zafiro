@@ -39,7 +39,16 @@ internal class WatchSource(private val owner: String, private val rule: WatchRul
         currentCoroutineContext().ensureActive()
         val result = when (rule.kind) {
             "rss" -> feedTitles(fetch(rule.source))
-            "json" -> listOf(jsonValue(fetch(rule.source), rule.field))
+            "json" -> {
+                val body = fetch(rule.source)
+                val value = jsonValue(body, rule.field)
+                // A GitHub run is completed on both success and failure.
+                val conclusion = if (rule.brief == BriefTopic.Build && rule.field.substringAfterLast('.') == "status" &&
+                    value == "completed") {
+                    runCatching { jsonValue(body, rule.field.removeSuffix("status") + "conclusion") }.getOrNull()
+                } else null
+                listOf(conclusion ?: value)
+            }
             "screen" -> screenLabels()
             else -> error("Not a polling task")
         }
@@ -55,8 +64,10 @@ internal class WatchSource(private val owner: String, private val rule: WatchRul
         boundPackage = packageName
         val labels = screen.port.observeLabels(packageName) ?: throw IOException("Window is not readable")
         if (ownedScreen() !== screen || screen.currentContext().packageName != packageName) throw WatchClosed()
-        return labels.asSequence().flatMap { it.lineSequence() }.map { it.trim() }
-            .filter { it.contains(rule.match, ignoreCase = true) }.take(1).map { it.take(500) }.toList()
+        val matches = labels.asSequence().flatMap { it.lineSequence() }.map { it.trim() }
+            .filter { it.contains(rule.match, ignoreCase = true) }.take(if (rule.brief == null) 1 else 2).toList()
+        if (rule.brief != null) return listOfNotNull(matches.singleOrNull()?.takeIf { it.length <= 120 })
+        return matches.map { it.take(500) }
     }
 
     private fun ownedScreen(): VirtualDisplayScreen {

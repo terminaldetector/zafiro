@@ -87,6 +87,13 @@ open class A11yDisplayPort(
         return DisplayNodeExtractor.extract(root, width, height, root.packageName?.toString().orEmpty(), version)
     }
 
+    // Check the target window without extracting its text or invalidating interaction tokens.
+    @Suppress("DEPRECATION")
+    fun seesPackage(expected: String): Boolean {
+        val root = driver.getActiveWindowRoot(displayId) ?: return false
+        return try { root.packageName?.toString() == expected } finally { root.recycle() }
+    }
+
     // Keep the interactive snapshot and its action tokens intact while a watch is sampling.
     fun observeLabels(packageName: String): List<String>? {
         val tree = sample("watch") ?: return null

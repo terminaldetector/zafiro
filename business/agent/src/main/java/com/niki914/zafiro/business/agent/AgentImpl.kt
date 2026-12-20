@@ -272,7 +272,8 @@ class AgentImpl(
                     displays?.beginTurn(conversationId.value, ScreenPolicy.backgroundOnly(source, query))
                     try {
                         canCoordinate = source in setOf("chat", "voice", "overlay", "followup", "followup_private")
-                        engine.stream(query = query, images = contentImages, files = files, updates = updates)
+                        engine.stream(query = query, images = contentImages, files = files,
+                            updates = updates, handsFree = source == "voice")
                             .collect { event -> fold(event) }
                     } finally {
                         canCoordinate = false
