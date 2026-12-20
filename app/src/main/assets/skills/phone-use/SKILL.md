@@ -15,6 +15,9 @@ Accessibility management and system settings are manual. Never try to enable, di
 
 ## Act efficiently
 
+- For a known native navigation tab in the intended app, try `{"operation":"tap","screen":"vd-7","tab_label":"Заказы"}` once. Only one clickable tab with the exact label qualifies. Check the returned screen. On a missing or ambiguous tab, inspect controls before acting. Never guess a button, confirm a transaction or use a coordinate as a fallback.
+- To find controls across related windows in this chat, use one `screen_operation` search such as `{"operation":"search","screen":"vd-7","also_read":["vd-9"],"keywords":["Заказы","Плеер","Search"],"limit":4}`. Choose only the windows needed for this request. Each match belongs to its own window and version. Never send an action to several windows at once.
+
 - Compare independent private windows with one `screen_operation` call: `{"operation":"read","screen":"vd-7","also_read":["vd-9"],"max_chars":1800}`. Keep each result and its tokens bound to that display. Treat individual errors as missing data. Do not repeat successful actions.
 - To locate a browser address bar or form field use `{"screen":"vd-7","operation":"search","role":"input"}`. For a compact list of actions use `"role":"control"`. Keywords also match descriptions, hints and resource IDs such as `url_bar`. Search rows start with ready-to-use tokens. Check the target before typing and stop at password fields.
 - For a known label use `screen_operation` with `{"screen":"vd-7","operation":"search","keywords":["Status"],"limit":3}`. For an unfamiliar screen use `read` with `max_chars` of 2500. Expand only if the missing detail matters.

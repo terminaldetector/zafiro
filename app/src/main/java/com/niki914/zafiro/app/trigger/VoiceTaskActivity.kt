@@ -9,7 +9,8 @@ import com.niki914.zafiro.app.MainActivity
 class VoiceTaskActivity : Activity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        LiveVoice.overlayRequest = intent.component?.className == VoiceTaskActivity::class.java.name
+        LiveVoice.overlayRequest = intent.action != Intent.ACTION_ASSIST &&
+            intent.component?.className == VoiceTaskActivity::class.java.name
         LiveVoice.shortcut.value = true
         startActivity(Intent(this, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP))
         finish()

@@ -1,6 +1,7 @@
 package com.niki914.zafiro.app.trigger
 
 import com.niki914.zafiro.business.permission.SessionPermissions
+import android.app.KeyguardManager
 import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
@@ -74,6 +75,7 @@ internal data class VoiceState(
     val error: Int? = null,
 )
 
+private const val HEADSET_START = "zephyr.voice.HEADSET_START"
 private const val MAX_SESSION = 60 * 60 * 1000L
 private const val IDLE_LIMIT = 10 * 60 * 1000L
 
@@ -100,13 +102,15 @@ internal object LiveVoice {
     var owner: Agent? = null
         private set
 
-    fun start(context: Context) {
+    fun start(context: Context, fromHeadset: Boolean = false) {
         if (state.value.active) return
         owner = requireService<AgentManager>().main
         state.value = VoiceState(active = true,
             english = context.getSharedPreferences("zephyr_voice", 0).getBoolean("english", false))
         try {
-            context.startForegroundService(Intent(context, LiveVoiceService::class.java))
+            val intent = Intent(context, LiveVoiceService::class.java)
+            if (fromHeadset) intent.action = HEADSET_START
+            context.startForegroundService(intent)
         } catch (_: RuntimeException) {
             clear(R.string.voice_mic_error)
         }
@@ -148,6 +152,12 @@ class LiveVoiceService : Service() {
     private fun skip() {
         questions.interrupt()
         speech?.cancel()
+        if (playbackRef != null) {
+            speaker?.stop()
+            playbackRef = null
+            state.update { it.copy(speaking = false) }
+            if (!stopping) getSystemService(NotificationManager::class.java).notify(ID, notification(listening))
+        }
     }
     private var piper: PiperVoice? = null
     private var speaker: VoiceReplies? = null
@@ -174,8 +184,10 @@ class LiveVoiceService : Service() {
             return START_NOT_STICKY
         }
         if (session != null || stopping) return START_NOT_STICKY
+        val fromHeadset = intent?.action == HEADSET_START
         val agent = LiveVoice.owner
-        if (agent == null || agent !== manager.main || !SessionPermissions.canRecord(this)) {
+        if (agent == null || agent !== manager.main || !SessionPermissions.canRecord(this) ||
+            (fromHeadset && !VoiceOutput.read(this).assistantGesture)) {
             finishSession(R.string.voice_mic_error)
             return START_NOT_STICKY
         }
@@ -190,7 +202,7 @@ class LiveVoiceService : Service() {
                 }
             session = scope.launch {
                 try {
-                    withTimeoutOrNull(MAX_SESSION) { runSession(agent) }
+                    withTimeoutOrNull(MAX_SESSION) { runSession(agent, fromHeadset) }
                     finishSession()
                 } catch (cancelled: CancellationException) {
                     throw cancelled
@@ -214,7 +226,10 @@ class LiveVoiceService : Service() {
         return START_NOT_STICKY
     }
 
-    private suspend fun runSession(agent: Agent) = coroutineScope {
+    private suspend fun runSession(agent: Agent, fromHeadset: Boolean) = coroutineScope {
+        val keyguard = getSystemService(KeyguardManager::class.java)
+        fun restricted() = fromHeadset && (keyguard.isKeyguardLocked || keyguard.isDeviceLocked)
+        if (fromHeadset) agent.warmup()
         val started = SystemClock.elapsedRealtime()
         val turns = VoiceTurns(agent)
         var epoch = 0
@@ -292,6 +307,8 @@ class LiveVoiceService : Service() {
         val voiceContext = createConfigurationContext(Configuration(resources.configuration).apply {
             setLocale(if (english) Locale.ENGLISH else Locale.forLanguageTag("ru"))
         })
+        val unlockHint = voiceContext.getString(R.string.voice_assistant_unlock)
+        val lockedDialogue = ParallelDialogue(agent, english, unlockHint = unlockHint)
         val briefFocus = BriefFocus()
         fun brief(topics: Set<BriefTopic>): Boolean {
             val text = shiftBrief(voiceContext, agent.conversation.value.id?.value, topics,
@@ -304,7 +321,7 @@ class LiveVoiceService : Service() {
             return true
         }
         LiveVoice.readBrief = {
-            if (!stopping && state.value.ready && !state.value.paused && turns.matches(manager.main)) {
+            if (!stopping && !restricted() && state.value.ready && !state.value.paused && turns.matches(manager.main)) {
                 lastInput = SystemClock.elapsedRealtime()
                 brief(emptySet())
             }
@@ -340,7 +357,7 @@ class LiveVoiceService : Service() {
                         } else state.update { it.copy(error = R.string.voice_update_failed) }
                         return applied
                     }
-                    val accepted = questions.enqueue(message, sink)
+                    val accepted = questions.enqueue(message, update = sink)
                     if (!accepted) state.update { it.copy(error = R.string.voice_queue_full) }
                     else state.update { it.copy(dialogue = message) }
                     accepted
@@ -348,7 +365,7 @@ class LiveVoiceService : Service() {
             }
         }
         LiveVoice.ask = { message ->
-            val accepted = !stopping && state.value.ready && message.length <= 2000 && turns.matches(manager.main) &&
+            val accepted = !stopping && !restricted() && state.value.ready && message.length <= 2000 && turns.matches(manager.main) &&
                 submit(message)
             if (accepted) lastInput = SystemClock.elapsedRealtime()
             accepted
@@ -359,7 +376,7 @@ class LiveVoiceService : Service() {
             (if (english) 0 else VoiceModels.Pack.Voice.size)
         val total = baseSize + if (precise) VoiceModels.Pack.Accurate.size else 0
         var processed = 0L
-        suspend fun prepare(pack: VoiceModels.Pack) = try {
+        suspend fun prepare(pack: VoiceModels.Pack) = if (fromHeadset) models.cached(pack) else try {
             models.prepare(pack) { progress ->
                 val percent = ((processed * 100 + pack.size.toLong() * progress) / total).toInt()
                 if (LiveVoice.owner === agent) state.update { it.copy(download = percent) }
@@ -388,13 +405,13 @@ class LiveVoiceService : Service() {
         // Coroutine delays count uptime. A suspended phone can resume past the actual session limit.
         lastInput = SystemClock.elapsedRealtime()
         if (lastInput - started >= MAX_SESSION) return@coroutineScope finishSession()
-        audioRoute.open(VoiceOutput.read(applicationContext).headsetOnly) {
+        audioRoute.open(fromHeadset || VoiceOutput.read(applicationContext).headsetOnly) {
             finishSession(R.string.voice_headset_missing)
         }
         speaker = runCatching { VoiceReplies(applicationContext, english, audioRoute) }.getOrNull()
         LiveVoice.announce = { text ->
             while (!stopping && (answering || state.value.partial.isNotBlank() || (turns.pending.isNotBlank() && !agent.status.value.isRunning))) delay(120)
-            if (turns.matches(manager.main)) play(text, watchUpdate = true)
+            if (!restricted() && turns.matches(manager.main)) play(text, watchUpdate = true)
         }
         launch {
             val latestTool = agent.conversation.map {
@@ -414,7 +431,10 @@ class LiveVoiceService : Service() {
                 progress.update(main, worker, SystemClock.elapsedRealtime(), questions.generation)
             }
         }
-        questions.start(this) { question, ticket, sink ->
+        questions.start(this) { question, ticket, lockedAtInput, sink ->
+            // Unlocking while a question is queued must never upgrade it to a tool request.
+            val locked = lockedAtInput || restricted()
+            val lane = if (locked) lockedDialogue else dialogue
             if (!turns.matches(manager.main)) return@start finishSession()
             val local = progress.description()
             if (local != null && spokenCommand(question) in progressQuestions) {
@@ -426,11 +446,11 @@ class LiveVoiceService : Service() {
                 return@start
             }
             if (realtime && ticket == questions.generation) {
-                val reply = playRealtime(agent, ticket, question, dialogue.contextFor(question), realtimeModel, realtimeVoice)
+                val reply = playRealtime(agent, ticket, question, lane.contextFor(question), realtimeModel, realtimeVoice)
                 if (stopping || !turns.matches(manager.main) || ticket != questions.generation) return@start
                 when (reply) {
                     is RealtimeReply.Spoken -> {
-                        if (reply.transcript.isNotBlank()) dialogue.remember(question, reply.transcript)
+                        if (reply.transcript.isNotBlank()) lane.remember(question, reply.transcript)
                         lastReply = SystemClock.elapsedRealtime()
                         return@start
                     }
@@ -442,7 +462,11 @@ class LiveVoiceService : Service() {
                     }
                     RealtimeReply.Handoff -> Unit
                 }
-                if (!agent.status.value.isRunning && sink == null) {
+                if (locked && reply == RealtimeReply.Handoff) {
+                    play(unlockHint, ticket = ticket)
+                    return@start
+                }
+                if (!locked && !restricted() && !agent.status.value.isRunning && sink == null) {
                     queue(question)
                     return@start
                 }
@@ -452,10 +476,10 @@ class LiveVoiceService : Service() {
                 for (part in parts) if (ticket == questions.generation) play(part, ticket = ticket)
             }
             try {
-                dialogue.reply(question, { text ->
+                lane.reply(question, { text ->
                     if (ticket == questions.generation) state.update { it.copy(dialogue = text) }
                 }, { part -> if (ticket == questions.generation) parts.trySend(part) }, update = sink,
-                    current = { !stopping && ticket == questions.generation && turns.matches(manager.main) })
+                    current = { !stopping && !restricted() && ticket == questions.generation && turns.matches(manager.main) })
             } finally {
                 parts.close()
             }
@@ -524,7 +548,7 @@ class LiveVoiceService : Service() {
         launch {
             for ((ticket, phrase) in phrases) {
                 while (answering && ticket == questions.generation && !stopping) delay(50)
-                if (ticket == questions.generation && turns.matches(manager.main) && !state.value.paused) {
+                if (!restricted() && ticket == questions.generation && turns.matches(manager.main) && !state.value.paused) {
                     play(phrase, ticket = ticket)
                 }
             }
@@ -583,13 +607,38 @@ class LiveVoiceService : Service() {
                 if (turns.flush(manager.main) { startParallel(it) }) state.update { it.copy(queued = "") }
             }
         }
-        fun dispatchFinal(text: String) {
+        fun dispatchFinal(text: String, lockedAtInput: Boolean) {
             if (stopping || state.value.paused || !turns.matches(manager.main)) return
             lastInput = SystemClock.elapsedRealtime()
             val command = stripWakeWord(text)
             if (command.isBlank()) return
-            when (spokenCommand(command)) {
-                "приостанови микрофон", "пауза микрофона", "pause the microphone", "pause microphone" -> LiveVoice.togglePause()
+            val normalized = spokenCommand(command)
+            when (normalized) {
+                "приостанови микрофон", "пауза микрофона", "pause the microphone", "pause microphone" -> return LiveVoice.togglePause()
+                "сколько задач", "сколько активных задач", "how many tasks", "how many active tasks" -> {
+                    val active = manager.activeStates.value.values.count { it.isRunning }
+                    val watches = com.niki914.zafiro.app.watch.WatchService.tasks.values.count {
+                        it.owner == agent.conversation.value.id?.value
+                    }
+                    val count = if (english) "Running tasks: $active. Watches in this chat: $watches."
+                        else "Активных задач: $active. Наблюдений в этом чате: $watches."
+                    state.update { it.copy(dialogue = count) }
+                    launch { play(count) }
+                    return
+                }
+                "выключи микрофон", "заверши голосовой чат", "останови запись", "отключи микрофон",
+                "turn off the microphone", "turn off microphone", "stop recording", "end voice chat" -> return finishSession()
+            }
+            if (lockedAtInput || restricted()) {
+                when {
+                    TaskRouting.player(command) != null -> startParallel(TaskRoute.Parallel(listOf(command)))
+                    TaskRouting.requestsPhone(command) -> launch { play(unlockHint, ticket = questions.generation) }
+                    questions.enqueue(command, restricted = true) -> state.update { it.copy(dialogue = command) }
+                    else -> state.update { it.copy(error = R.string.voice_queue_full) }
+                }
+                return
+            }
+            when (normalized) {
                 "статус сети агентов", "сколько агентов в сети", "mesh status", "agent network status" -> {
                     val network = Mesh.state.value
                     val peers = if (network.connected) network.peers.size else 0
@@ -605,18 +654,6 @@ class LiveVoiceService : Service() {
                         it.owner === agent && it.status in setOf("queued", "running", "approval")
                     }?.let { ParallelTasks.stop(it.id) }
                 }
-                "сколько задач", "сколько активных задач", "how many tasks", "how many active tasks" -> {
-                    val active = manager.activeStates.value.values.count { it.isRunning }
-                    val watches = com.niki914.zafiro.app.watch.WatchService.tasks.values.count {
-                        it.owner == agent.conversation.value.id?.value
-                    }
-                    val count = if (english) "Running tasks: $active. Watches in this chat: $watches."
-                        else "Активных задач: $active. Наблюдений в этом чате: $watches."
-                    state.update { it.copy(dialogue = count) }
-                    launch { play(count) }
-                }
-                "выключи микрофон", "заверши голосовой чат", "останови запись", "отключи микрофон",
-                "turn off the microphone", "turn off microphone", "stop recording", "end voice chat" -> finishSession()
                 "прочитай последний ответ", "повтори ответ", "повторяй ответ", "repeat the answer",
                 "repeat your answer" -> launch { play(turns.answer()) }
                 "останови задачу", "stop the task" -> {
@@ -637,7 +674,10 @@ class LiveVoiceService : Service() {
         }
 
         // Keep microphone capture, endpoint detection and interruption live during the second pass.
-        class Utterance(val first: String, val audio: FloatArray?, val sequence: Long, val epoch: Int)
+        class Utterance(
+            val first: String, val audio: FloatArray?, val sequence: Long, val epoch: Int, val locked: Boolean,
+        )
+        var lockedDuringSpeech = false
         var sequence = 0L
         val finals = Channel<Utterance>(4, onUndeliveredElement = { it.audio?.fill(0f) })
         var refinementAvailable = accurate != null
@@ -677,7 +717,7 @@ class LiveVoiceService : Service() {
                         refining--
                     }
                     if (item.sequence == sequence) state.update { it.copy(partial = "") }
-                    if (item.epoch == epoch) dispatchFinal(selected)
+                    if (item.epoch == epoch) dispatchFinal(selected, item.locked)
                 }
             } finally {
                 finals.cancel()
@@ -693,9 +733,6 @@ class LiveVoiceService : Service() {
                 withContext(Dispatchers.Main.immediate) {
                     if (stopping || playbackRef !== reference) return@withContext false
                     skip()
-                    speaker?.stop()
-                    playbackRef = null
-                    state.update { it.copy(speaking = false) }
                     true
                 }
             },
@@ -726,6 +763,8 @@ class LiveVoiceService : Service() {
                 }
                 lastInput = SystemClock.elapsedRealtime()
                 sequence++
+                val lockedAtInput = lockedDuringSpeech || restricted()
+                lockedDuringSpeech = !final && lockedAtInput
                 if (final || text.isBlank()) releaseInputFocus()
                 if (!final) {
                     // One bounded request per utterance. Do not duck throughout hands-free listening
@@ -738,11 +777,11 @@ class LiveVoiceService : Service() {
                     spokenCommand(stripWakeWord(text)) in immediateVoiceCommands) {
                     audio?.fill(0f)
                     state.update { it.copy(partial = "") }
-                    dispatchFinal(text)
+                    dispatchFinal(text, lockedAtInput)
                 } else {
                     refining++
                     state.update { it.copy(partial = text, error = null) }
-                    if (finals.trySend(Utterance(text, audio, sequence, epoch)).isFailure) {
+                    if (finals.trySend(Utterance(text, audio, sequence, epoch, lockedAtInput)).isFailure) {
                         refining--
                         audio?.fill(0f)
                         state.update { it.copy(partial = "", error = R.string.voice_queue_full) }

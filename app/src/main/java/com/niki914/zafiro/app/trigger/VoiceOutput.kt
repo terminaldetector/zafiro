@@ -18,6 +18,7 @@ internal data class VoiceOutput(
     val narrateSteps: Boolean = false,
     val gestures: Boolean = true,
     val headsetOnly: Boolean = false,
+    val assistantGesture: Boolean = false,
 ) {
     fun save(context: Context) {
         val json = buildJsonObject {
@@ -25,6 +26,7 @@ internal data class VoiceOutput(
             put("narrate_steps", narrateSteps)
             put("gestures", gestures)
             put("headset_only", headsetOnly)
+            put("assistant_gesture", assistantGesture)
             put("gain_db", gainDb.coerceIn(0, MAX_GAIN_DB))
         }
         context.getSharedPreferences("zephyr_audio", 0).edit().putString("output", json.toString()).apply()
@@ -44,6 +46,7 @@ internal data class VoiceOutput(
                 obj.boolean("narrate_steps", false),
                 obj.boolean("gestures", true),
                 obj.boolean("headset_only", false),
+                obj.boolean("assistant_gesture", false),
             )
         }
     }

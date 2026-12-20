@@ -1,6 +1,7 @@
 package com.niki914.zafiro.chat.agentic.buildin.impl
 
 import com.niki914.zafiro.api.screen.NodeInfo
+import com.niki914.zafiro.api.screen.SemanticToken
 import com.niki914.zafiro.api.screen.SemanticType
 import com.niki914.zafiro.api.screen.Screen
 import com.niki914.zafiro.api.screen.ScreenAction
@@ -32,7 +33,8 @@ class ScreenOperationBuiltin : TextResultBuiltinTool() {
     override val description: String =
         "Read and interact with a screen surface (UI tree node actions, gestures, keys, text injection, " +
             "search). Provide target 'screen' ('phone' for the default device display, or an id from screens) " +
-            "and 'operation'."
+            "and 'operation'. Search several private windows at once with also_read. Tap a known native " +
+            "navigation tab directly with tab_label."
     override val inputSchemaJson: String? = SCHEMA
 
     override suspend fun invokeText(request: BuiltinToolRequest): TextToolResult {
@@ -46,11 +48,12 @@ class ScreenOperationBuiltin : TextResultBuiltinTool() {
         val screens = screenDirectory() ?: return missingService()
         val callerConvId = currentAgentConversationId()
         if ("also_read" in args) {
-            if (operation != "read" || callerConvId.isNullOrBlank()) {
-                return invalidArguments("also_read requires read in an active chat.")
+            if ((operation != "read" && operation != "search") || callerConvId.isNullOrBlank()) {
+                return invalidArguments("also_read requires read or search in an active chat.")
             }
             return readWindows(screens, callerConvId, id, args)
         }
+        if ("tab_label" in args && operation != "tap") return invalidArguments("tab_label requires tap.")
         val (screen, failure) = resolveScreenOrFailure(screens, id, callerConvId)
         if (failure != null || screen == null) return failure ?: unknownScreen(id)
         return dispatch(screen, operation, args) {
@@ -78,20 +81,24 @@ class ScreenOperationBuiltin : TextResultBuiltinTool() {
             screens.get(id, owner)?.takeIf { it.kind == ScreenKind.VirtualDisplay && it.id == id }
                 ?: return unknownScreen(id)
         }
+        val searching = args.text("operation") == "search"
         val results = coroutineScope {
             windows.map { window ->
                 async(Dispatchers.Default) {
-                    val result = read(window, budget)
-                    buildJsonObject {
-                        put("screen", window.id.value)
-                        if (result.status == TextToolResult.Status.Success) put("tree", result.payload)
-                        else put("error", result.code ?: "CAPTURE_FAILED")
-                    }
+                    if (searching) search(window, args, budget) else read(window, budget)
                 }
             }.awaitAll()
         }
-        val body = JsonArray(results).toString()
-        return if (results.all { "error" in it }) TextToolResult.failure("CAPTURE_FAILED", "No readable windows.", body)
+        results.firstOrNull { it.code == SCREEN_INVALID_ARGUMENTS }?.let { return it }
+        val rows = results.mapIndexed { i, result ->
+            buildJsonObject {
+                put("screen", windows[i].id.value)
+                if (result.status == TextToolResult.Status.Success) put(if (searching) "matches" else "tree", result.payload)
+                else put("error", result.code ?: "CAPTURE_FAILED")
+            }
+        }
+        val body = JsonArray(rows).toString()
+        return if (rows.all { "error" in it }) TextToolResult.failure("CAPTURE_FAILED", "No readable windows.", body)
         else TextToolResult.success(body)
     }
 
@@ -104,7 +111,7 @@ class ScreenOperationBuiltin : TextResultBuiltinTool() {
         return when (operation) {
             "read" -> read(screen, args.int("max_chars"))
             "search" -> search(screen, args)
-            "tap" -> actOnTarget(screen, args) { ScreenAction.Tap(it) }
+            "tap" -> if ("tab_label" in args) tapTab(screen, args) else actOnTarget(screen, args) { ScreenAction.Tap(it) }
             "long_click" -> actOnTarget(screen, args) { ScreenAction.LongClick(it) }
             "scroll_forward" -> actOnTarget(screen, args) { ScreenAction.Scroll(it, forward = true) }
             "scroll_backward" -> actOnTarget(screen, args) { ScreenAction.Scroll(it, forward = false) }
@@ -122,6 +129,29 @@ class ScreenOperationBuiltin : TextResultBuiltinTool() {
                 message = "Unknown operation '$operation'.",
             )
         }
+    }
+
+    // Resolve only navigation tabs in the current snapshot. Never infer a generic button,
+    // a list item, or a coordinate from a label. The normal token path still verifies freshness.
+    private suspend fun tapTab(screen: Screen, args: JsonObject): TextToolResult {
+        val label = (args["tab_label"] as? JsonPrimitive)?.takeIf { it.isString }?.content?.trim()
+        if (label.isNullOrEmpty() || label.length > 100 || "token" in args || "x" in args || "y" in args) {
+            return invalidArguments("Use one exact tab_label without coordinates or token.")
+        }
+        val snapshot = try {
+            screen.snapshot()
+        } catch (error: ScreenTreeUnavailable) {
+            return captureFailure(error)
+        }
+        if (snapshot.screen != screen.id) return unknownScreen(screen.id)
+        val tabs = filterNodes(snapshot.nodes, listOf(label), false, Int.MAX_VALUE, "tab").filter {
+            it.text.trim().equals(label, ignoreCase = true) || it.contentDesc.trim().equals(label, ignoreCase = true)
+        }
+        val tab = tabs.singleOrNull()?.takeIf { it.isClickable && !it.isEditable }
+            ?: return TextToolResult.failure("TAB_NOT_UNIQUE_OR_UNAVAILABLE",
+                "No single actionable tab with that exact label. Inspect this window with search. No tap performed.")
+        val target = Target.Node(SemanticToken(snapshot.version, tab.index))
+        return actToText(screen.act(ScreenAction.Tap(target)))
     }
 
     private suspend fun actOnTarget(
@@ -215,7 +245,7 @@ class ScreenOperationBuiltin : TextResultBuiltinTool() {
         return TextToolResult.success(preview + truncatedNotice)
     }
 
-    private suspend fun search(screen: Screen, args: JsonObject): TextToolResult {
+    private suspend fun search(screen: Screen, args: JsonObject, budget: Int? = null): TextToolResult {
         val keywords = args.strings("keywords").orEmpty()
         val role = args.text("role")?.lowercase()
         if ("role" in args && (role == null || role !in SEARCH_ROLES)) {
@@ -238,8 +268,12 @@ class ScreenOperationBuiltin : TextResultBuiltinTool() {
         } catch (error: ScreenTreeUnavailable) {
             return captureFailure(error)
         }
-        val hits = filterNodes(snapshot.nodes, keywords, matchAll, limit, role)
-        return TextToolResult.success(searchPayload(snapshot, hits, keywords))
+        val hits = filterNodes(snapshot.nodes, keywords, matchAll, if (budget != null) limit.coerceAtMost(32) else limit, role)
+        val payload = searchPayload(snapshot, hits, keywords)
+        if (budget == null || payload.length <= budget) return TextToolResult.success(payload)
+        val notice = "\n# Truncated. Narrow the search."
+        val cut = payload.lastIndexOf('\n', budget - notice.length)
+        return TextToolResult.success(payload.take(cut.coerceAtLeast(0)) + notice)
     }
 
     private fun captureFailure(error: ScreenTreeUnavailable): TextToolResult {
@@ -263,11 +297,15 @@ class ScreenOperationBuiltin : TextResultBuiltinTool() {
                 },
                 "also_read": {
                   "type": "array", "items": { "type": "string" }, "minItems": 1, "maxItems": 3,
-                  "description": "For read only: extra distinct private vd-IDs in this chat to observe concurrently. No phone. Each tree gets max_chars (512-4000, default 2000)."
+                  "description": "For read or search: 1–3 other private vd-IDs in this chat to inspect concurrently. No phone. Results stay grouped by window. Each gets max_chars (512–4000, default 2000) and at most 32 search hits."
                 },
                 "operation": {
                   "type": "string",
                   "description": "Operation to perform: read, tap, long_click, scroll_forward, scroll_backward, set_text, search, swipe, key, history_back, history_forward, tabs, new_tab, close_tab, switch_tab."
+                },
+                "tab_label": {
+                  "type": "string", "maxLength": 100,
+                  "description": "Tap only. Exact label of one known native navigation tab in this window. Omit token and coordinates. For buttons, web links, or ambiguous labels use search and inspect tokens first."
                 },
                 "token": {
                   "type": "string",

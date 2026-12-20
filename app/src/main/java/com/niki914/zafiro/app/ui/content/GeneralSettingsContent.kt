@@ -1,6 +1,10 @@
 package com.niki914.zafiro.app.ui.content
 
+import android.app.role.RoleManager
+import android.content.Context
 import android.content.Intent
+import android.os.Build
+import android.provider.Settings
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -24,6 +28,8 @@ import com.niki914.zafiro.app.ui.nav.FloatingBallSettingsPage
 import com.niki914.zafiro.app.ui.nav.ZafiroPage
 import kotlin.math.roundToInt
 
+private const val ASSISTANT_GESTURE = "general.assistant_gesture"
+private const val ASSISTANT_PICKER = "general.assistant_picker"
 private const val HEADSET = "general.headset"
 private const val NARRATE = "general.narrate"
 private const val GESTURES = "general.gestures"
@@ -127,6 +133,18 @@ fun GeneralSettingsContent(
                         enabled = android.os.Build.VERSION.SDK_INT >= 31,
                     ),
                     SettingsRowSpec.Toggle(
+                        id = ASSISTANT_GESTURE,
+                        title = stringResource(R.string.voice_assistant_gesture),
+                        summary = stringResource(R.string.voice_assistant_gesture_hint),
+                        checked = uiState.assistantGesture,
+                        enabled = Build.VERSION.SDK_INT >= 31,
+                    ),
+                    SettingsRowSpec.Navigation(
+                        id = ASSISTANT_PICKER,
+                        title = stringResource(R.string.voice_assistant_picker),
+                        summary = stringResource(R.string.voice_assistant_picker_hint),
+                    ),
+                    SettingsRowSpec.Toggle(
                         id = NARRATE,
                         title = stringResource(R.string.voice_narrate),
                         summary = stringResource(R.string.voice_narrate_hint),
@@ -188,6 +206,7 @@ fun GeneralSettingsContent(
             when (action) {
                 is SettingsRowAction.Navigate ->
                     when (action.id) {
+                        ASSISTANT_PICKER -> openAssistantPicker(context)
                         GREETING -> viewModel.sendIntent(GeneralSettingsIntent.EditGreeting)
                         EXCLUSIONS -> viewModel.sendIntent(GeneralSettingsIntent.OpenExclusions)
                         VOICE_TASK_ROW_ID -> context.startActivity(Intent(context, VoiceTaskActivity::class.java))
@@ -202,6 +221,7 @@ fun GeneralSettingsContent(
                 }
                 is SettingsRowAction.ToggleChanged ->
                     when (action.id) {
+                        ASSISTANT_GESTURE -> viewModel.sendIntent(GeneralSettingsIntent.AssistantGesture(action.checked))
                         HEADSET -> viewModel.sendIntent(GeneralSettingsIntent.HeadsetOnly(action.checked))
                         NARRATE -> viewModel.sendIntent(GeneralSettingsIntent.NarrateSteps(action.checked))
                         GESTURES -> viewModel.sendIntent(GeneralSettingsIntent.Gestures(action.checked))
@@ -244,4 +264,16 @@ fun GeneralSettingsContent(
             }
         },
     )
+}
+
+private fun openAssistantPicker(context: Context) {
+    if (Build.VERSION.SDK_INT >= 29) {
+        val roles = context.getSystemService(RoleManager::class.java)
+        if (roles.isRoleAvailable(RoleManager.ROLE_ASSISTANT) && !roles.isRoleHeld(RoleManager.ROLE_ASSISTANT) &&
+            runCatching { context.startActivity(roles.createRequestRoleIntent(RoleManager.ROLE_ASSISTANT)) }.isSuccess
+        ) return
+    }
+    for (action in listOf(Settings.ACTION_VOICE_INPUT_SETTINGS, Settings.ACTION_MANAGE_DEFAULT_APPS_SETTINGS, Settings.ACTION_SETTINGS)) {
+        if (runCatching { context.startActivity(Intent(action)) }.isSuccess) return
+    }
 }

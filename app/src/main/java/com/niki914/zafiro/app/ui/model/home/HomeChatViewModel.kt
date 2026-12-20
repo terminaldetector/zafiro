@@ -8,6 +8,7 @@ import com.niki914.zafiro.api.Agent
 import com.niki914.zafiro.api.AgentManager
 import com.niki914.zafiro.api.Approver
 import com.niki914.zafiro.api.TurnStart
+import com.niki914.zafiro.app.trigger.LiveVoice
 import com.niki914.zafiro.app.parallel.TextDispatch
 import com.niki914.zafiro.app.parallel.dispatchText
 import com.niki914.zafiro.api.model.ApprovalDecision
@@ -858,6 +859,9 @@ class HomeChatViewModel internal constructor(
                 updateState { copy(input = draft) }
                 agent.updateDraft { it.copy(text = draft) }
             }
+            // The assistant may have started a live conversation before the first activity.
+            // Switching the main agent here would end the headset session on unlock.
+            if (LiveVoice.owner === agent) return@launch
             val shouldRestore = tryOrDefault(true) { conversations.loadLastConversationOnStartup() }
             if (!shouldRestore) {
                 Logger.d(LOG_TAG, "restore skipped loadLastConversationOff")

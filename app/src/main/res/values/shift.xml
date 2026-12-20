@@ -32,6 +32,11 @@
     <string name="shift_task_failed">任务因错误停止。</string>
     <string name="voice_headset_label">耳机 · %1$s</string>
     <string name="voice_headset_missing">无法连接耳机麦克风。请检查连接并重新启动语音。</string>
+    <string name="voice_assistant_gesture">使用耳机唤起</string>
+    <string name="voice_assistant_gesture_hint">允许系统助手手势启动耳机麦克风，包括在锁屏时。请先手动启动一次语音聊天。再次触发手势可打断播报或恢复聆听。</string>
+    <string name="voice_assistant_picker">将 Zephyr 设为助手</string>
+    <string name="voice_assistant_picker_hint">将 Zephyr 设为 Android 数字助理，并在耳机设置中分配助手手势。锁屏支持取决于设备固件。</string>
+    <string name="voice_assistant_unlock">请解锁手机并再次说出指令。</string>
     <string name="voice_headset_only">仅使用耳机</string>
     <string name="voice_headset_hint">Android 12 及以上启动时优先使用带麦克风的耳机。开启后必须连接耳机。蓝牙可能会降低音乐音质。</string>
 </resources>

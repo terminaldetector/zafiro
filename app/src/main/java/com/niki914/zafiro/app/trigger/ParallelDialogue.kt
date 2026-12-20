@@ -64,6 +64,7 @@ private val traceWindow = Regex("phone|new_window|vd-[0-9]{1,10}")
 internal class ParallelDialogue(
     private val agent: Agent,
     private val english: Boolean,
+    private val unlockHint: String? = null,
     private val transfer: (String, Int) -> Boolean = { _, _ -> false },
 ) {
     private val recent = ArrayDeque<String>()
@@ -100,6 +101,8 @@ internal class ParallelDialogue(
     }
 
     fun contextFor(question: String): String {
+        if (unlockHint != null) return "Device locked. No active run or access to tools, accounts or chat history.\n" +
+            recent.joinToString("\n").takeLast(1200) + "\nSpoken question: ${question.take(2000)}"
         focus()
         val history = agent.conversation.value.turns
         val task = history.lastOrNull()
@@ -168,7 +171,10 @@ internal class ParallelDialogue(
             if (buffered) {
                 val priority = Regex("""\[TASK ([0-9])\]""").matchEntire(output.toString().trim())
                     ?.groupValues?.get(1)?.toIntOrNull()
-                if (finished && output.toString().trim() == "[UPDATE]") {
+                if (unlockHint != null && (priority != null || output.toString().trim() == "[UPDATE]")) {
+                    output.clear()
+                    output.append(unlockHint)
+                } else if (finished && output.toString().trim() == "[UPDATE]") {
                     if (!current() || update?.invoke(question) == true) return
                     output.clear()
                     output.append(if (english) "I could not apply that change. Please repeat it."

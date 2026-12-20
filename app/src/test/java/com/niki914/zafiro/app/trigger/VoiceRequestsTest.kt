@@ -10,12 +10,23 @@ import org.junit.Test
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class VoiceRequestsTest {
+    @Test fun queuedHeadsetSpeechCannotInheritAnUnlockedTaskSink() = runTest {
+        val queue = VoiceRequests()
+        queue.enqueue("read my chat", restricted = true) { error("updated task while locked") }
+        var isolated = false
+        queue.start(backgroundScope) { _, _, locked, update ->
+            isolated = locked && update == null
+        }
+        runCurrent()
+        assertTrue(isolated)
+    }
+
     @Test fun interruptionDoesNotBlockNewQuestionOrKillOldWork() = runTest {
         val q = VoiceRequests()
         val hold = CompletableDeferred<Unit>()
         val done = mutableListOf<String>()
         val spoken = mutableListOf<String>()
-        q.start(backgroundScope) { text, ticket, _ ->
+        q.start(backgroundScope) { text, ticket, _, _ ->
             if (text == "first") hold.await()
             done += text
             if (ticket == q.generation) spoken += text
@@ -37,7 +48,7 @@ class VoiceRequestsTest {
     @Test fun staleSlowQuestionDoesNotDelayMainResultAfterLatestAnswer() = runTest {
         val queue = VoiceRequests()
         val hold = CompletableDeferred<Unit>()
-        queue.start(backgroundScope) { text, _, _ -> if (text == "old") hold.await() }
+        queue.start(backgroundScope) { text, _, _, _ -> if (text == "old") hold.await() }
         queue.enqueue("old")
         runCurrent()
         queue.enqueue("new")
@@ -55,7 +66,7 @@ class VoiceRequestsTest {
         queue.enqueue("after seven") { firstRunActive && accepted.add(it) }
         firstRunActive = false
         queue.enqueue("read it") { accepted.add(it) }
-        queue.start(backgroundScope) { text, _, update -> update?.invoke(text) }
+        queue.start(backgroundScope) { text, _, _, update -> update?.invoke(text) }
         runCurrent()
         assertEquals(listOf("read it"), accepted)
     }
@@ -64,7 +75,7 @@ class VoiceRequestsTest {
         val q = VoiceRequests()
         val hold = CompletableDeferred<Unit>()
         var active = 0
-        q.start(backgroundScope) { _, _, _ -> active++; hold.await(); active-- }
+        q.start(backgroundScope) { _, _, _, _ -> active++; hold.await(); active-- }
         runCurrent()
         repeat(11) { assertTrue(q.enqueue("item $it")) }
         assertFalse(q.enqueue("overflow"))

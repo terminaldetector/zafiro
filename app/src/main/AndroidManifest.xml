@@ -138,6 +138,42 @@
             android:exported="false"
             android:foregroundServiceType="microphone" />
 
+        <service
+            android:name="com.niki914.zafiro.app.trigger.ZephyrAssistant"
+            android:exported="true"
+            android:permission="android.permission.BIND_VOICE_INTERACTION">
+            <intent-filter>
+                <action android:name="android.service.voice.VoiceInteractionService" />
+            </intent-filter>
+            <meta-data android:name="android.voice_interaction" android:resource="@xml/zephyr_assistant" />
+        </service>
+        <service
+            android:name="com.niki914.zafiro.app.trigger.ZephyrAssistantSessions"
+            android:exported="true"
+            android:permission="android.permission.BIND_VOICE_INTERACTION" />
+        <service
+            android:name="com.niki914.zafiro.app.trigger.ZephyrAssistantRecognition"
+            android:exported="true"
+            android:permission="android.permission.BIND_VOICE_INTERACTION" />
+
+        <activity
+            android:name="com.niki914.zafiro.app.trigger.HeadsetAssistantActivity"
+            android:enabled="false"
+            android:exported="true"
+            android:permission="android.permission.BLUETOOTH_PRIVILEGED"
+            android:excludeFromRecents="true"
+            android:taskAffinity=""
+            android:noHistory="true"
+            android:showWhenLocked="true"
+            android:theme="@android:style/Theme.Translucent.NoTitleBar">
+            <intent-filter>
+                <action android:name="android.intent.action.VOICE_COMMAND" />
+                <action android:name="android.speech.action.VOICE_SEARCH_HANDS_FREE" />
+                <action android:name="android.speech.action.WEB_SEARCH" />
+                <category android:name="android.intent.category.DEFAULT" />
+            </intent-filter>
+        </activity>
+
         <activity
             android:name="com.niki914.zafiro.app.trigger.VoiceTaskActivity"
             android:exported="false" />

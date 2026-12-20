@@ -32,6 +32,11 @@
     <string name="shift_task_failed">Задача прервалась из-за ошибки.</string>
     <string name="voice_headset_label">Гарнитура · %1$s</string>
     <string name="voice_headset_missing">Нет связи с микрофоном гарнитуры. Проверьте подключение и включите голос снова.</string>
+    <string name="voice_assistant_gesture">Вызов с гарнитуры</string>
+    <string name="voice_assistant_gesture_hint">Разрешить системному жесту «Ассистент» включать микрофон гарнитуры, в том числе при блокировке. Сначала один раз запустите голосовой чат. Повторный жест прервёт ответ или снимет паузу.</string>
+    <string name="voice_assistant_picker">Выбрать Zephyr ассистентом</string>
+    <string name="voice_assistant_picker_hint">Назначьте Zephyr цифровым помощником Android. В настройках наушников выберите жест «Ассистент». Доступность при блокировке зависит от прошивки.</string>
+    <string name="voice_assistant_unlock">Разблокируйте телефон и повторите команду.</string>
     <string name="voice_headset_only">Только гарнитура</string>
     <string name="voice_headset_hint">На Android 12+ при старте выбирается гарнитура с микрофоном. Включите, чтобы запретить голос без неё. Bluetooth может снизить качество музыки.</string>
 </resources>

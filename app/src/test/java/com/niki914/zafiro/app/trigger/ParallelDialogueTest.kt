@@ -64,6 +64,19 @@ class ParallelDialogueTest {
         override suspend fun decideApproval(request: ApprovalRequest) = ApprovalDecision.Abstain
     }
 
+    @Test fun lockedHeadsetNeverTransfersAnInstructionOrSendsPreviousChatContent() = runTest {
+        val agent = Running()
+        agent.liveInput = { error("Changed the active task") }
+        val lane = ParallelDialogue(agent, false, unlockHint = "unlock") { _, _ -> error("Ran tools") }
+        val spoken = mutableListOf<String>()
+        for (marker in listOf("[TASK 8]", "[UPDATE]")) {
+            agent.marker = marker
+            lane.reply("Read my messages", {}, { spoken.add(it) })
+        }
+        assertFalse(agent.prompts.any { "Check tickets" in it || "SECRET" in it })
+        assertEquals(listOf("unlock", "unlock"), spoken)
+    }
+
     @Test fun sideDialogueRemembersWindowsAndFailuresWithoutCopyingInputOrResults() {
         val steps = listOf(
             TurnBlock.Tool("a", ToolInvocation("1", "screen_operation", "SECRET",

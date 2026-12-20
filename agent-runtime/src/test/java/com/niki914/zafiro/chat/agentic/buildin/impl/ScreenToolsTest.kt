@@ -297,6 +297,31 @@ class ScreenToolsTest {
         assertNull(screen.shown)
     }
 
+    @Test fun oneCallNavigatesToAnExactTabOnItsOwnDisplayUsingTheCurrentToken() = runTest {
+        inChat("screen_operation", """{"operation":"tap","screen":"vd-1","tab_label":"заказы"}""")
+        assertEquals(ScreenAction.Tap(Target.Node(SemanticToken("v1", 7))), screens.first.action)
+        assertNull(screen.action)
+    }
+
+    @Test fun ambiguousTabsSubstringsAndOrdinaryButtonsNeverReceiveLabelTaps() = runTest {
+        for ((window, label) in listOf("vd-2" to "Треки", "vd-1" to "Заказ", "vd-1" to "Оплатить")) {
+            val result = inChat("screen_operation",
+                """{"operation":"tap","screen":"$window","tab_label":"$label"}""")
+            assertEquals(TextToolResult.Status.Failure, result.status)
+        }
+        assertNull(screens.first.action)
+        assertNull(screens.second.action)
+    }
+
+    @Test fun batchSearchReturnsOnlyMatchingTabsWithTheRightDisplayAndToken() = runTest {
+        val result = inChat("screen_operation",
+            """{"operation":"search","screen":"vd-1","also_read":["vd-2"],"role":"tab","limit":1}""")
+        val split = result.payload.indexOf("vd-2")
+        assertTrue(result.payload.indexOf("v1_7") in 0 until split && result.payload.indexOf("v1_1") > split)
+        assertTrue("v1_2" !in result.payload && "v1_8" !in result.payload)
+        assertEquals(0, screen.snapshots)
+    }
+
     @Test fun batchReadsOverlapAndKeepResultsOrderedEvenWhenOneTreeIsMissing() = runTest {
         val a = CompletableDeferred<Unit>()
         val b = CompletableDeferred<Unit>()
@@ -439,12 +464,17 @@ class ScreenToolsTest {
         }
     }
 
-    private class RecordingScreens(
+    private inner class RecordingScreens(
         private val screen: RecordingScreen,
         var screenOwnerConversationId: String? = null,
     ) : Screens {
-        val first = RecordingScreen(ScreenId("vd-1"), emptyList())
-        val second = RecordingScreen(ScreenId("vd-2"), emptyList())
+        val first = RecordingScreen(ScreenId("vd-1"), listOf(
+            node(7, "Заказы").copy(semanticType = SemanticType.TAB), node(8, "Оплатить"),
+        ))
+        val second = RecordingScreen(ScreenId("vd-2"), listOf(
+            node(1, "Треки").copy(semanticType = SemanticType.TAB),
+            node(2, "Треки").copy(semanticType = SemanticType.TAB),
+        ))
         var hints: Map<ScreenId, String> = emptyMap()
         override fun windowHints(owner: String): Map<ScreenId, String> {
             check(owner == "mine")

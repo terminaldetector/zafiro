@@ -128,11 +128,12 @@ internal class LocalSpeech(private val model: File) {
                         if (NoiseSuppressor.isAvailable()) NoiseSuppressor.create(mic.audioSessionId) else null
                     }.getOrNull()
                     runCatching { noise?.setEnabled(true) }
-                    val barge = BargeIn(runCatching { echo?.setEnabled(true); echo?.enabled == true }.getOrDefault(false))
+                    val echoEnabled = runCatching { echo?.setEnabled(true); echo?.enabled == true }.getOrDefault(false)
                     route.prepare(mic)
                     mic.startRecording()
                     check(mic.recordingState == AudioRecord.RECORDSTATE_RECORDING)
                     route.verify(mic)
+                    val barge = BargeIn(echoEnabled, headset = route.selected)
                     ready(other != null)
                     val samples = ShortArray(960)
                     val buffer = FloatArray(samples.size)

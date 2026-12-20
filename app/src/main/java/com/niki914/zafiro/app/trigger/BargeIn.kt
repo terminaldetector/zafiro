@@ -29,9 +29,9 @@ internal class PlaybackReference(text: String) {
 private val tokens = Regex("[\\p{L}\\p{N}]+")
 private fun wordsOf(text: String) = tokens.findAll(text.lowercase().replace('ё', 'е')).map { it.value }.toList()
 
-internal class BargeIn(private val echoCancellation: Boolean) {
-    private val cues = setOf("зефир", "zephyr", "стоп", "stop", "погоди", "подожди", "пауза", "wait", "pause")
-    private var echoWords = 0
+internal class BargeIn(private val echoCancellation: Boolean, private val headset: Boolean = false) {
+    private val cues = setOf("зефир", "zephyr", "стоп", "stop", "погоди", "подожди", "пауза", "секунду", "wait", "pause")
+    private var echoPrefix = emptyList<String>()
     private var candidate = ""
     private var hits = 0
 
@@ -67,8 +67,10 @@ internal class BargeIn(private val echoCancellation: Boolean) {
             candidate = key
             hits = 1
         }
-        val accepted = final || hits >= if (cue || echoCancellation) 2 else 4
-        if (accepted) echoWords = skip
+        // The headset microphone is verified before listening. Still require stability for noise,
+        // even on a separate input path with no Android echo cancellation effect.
+        val accepted = final || hits >= if (cue || echoCancellation || headset) 2 else 4
+        if (accepted) echoPrefix = all.take(skip)
         return accepted
     }
 
@@ -76,12 +78,16 @@ internal class BargeIn(private val echoCancellation: Boolean) {
         "слушай", "no", "cancel", "enough", "sorry", "actually", "hold", "why", "почему")
 
     fun command(text: String): String {
-        val first = tokens.findAll(text).drop(echoWords).firstOrNull() ?: return ""
+        // A final hypothesis may lose the echoed prefix entirely. A stale word count could
+        // otherwise strip a negation or the beginning of a new instruction.
+        val skip = if (echoPrefix.isNotEmpty() && wordsOf(text).take(echoPrefix.size) == echoPrefix) echoPrefix.size else 0
+        val first = tokens.findAll(text).drop(skip).firstOrNull() ?: return ""
         val phrase = text.substring(first.range.first)
         // "Stop music" is a command even during TTS. "Stop" alone just interrupts it.
         if (TaskRouting.mediaIntent(phrase) != null) return phrase
+        if (spokenCommand(phrase) in setOf("хватит", "постой", "hold on", "one second", "enough")) return ""
         if (phrase.lowercase().trimEnd('.', '!', '?') in setOf(
-                "stop the task", "stop recording", "stop the last parallel task", "pause microphone", "pause the microphone",
+                "пауза микрофона", "stop the task", "stop recording", "stop the last parallel task", "pause microphone", "pause the microphone",
             )) return phrase
         return if (first.value.lowercase() in cues) text.substring(first.range.last + 1)
             .trimStart(' ', '.', ',', '!', '?', '—') else text.substring(first.range.first)

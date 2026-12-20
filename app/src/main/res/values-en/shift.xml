@@ -32,6 +32,11 @@
     <string name="shift_task_failed">The task stopped with an error.</string>
     <string name="voice_headset_label">Headset · %1$s</string>
     <string name="voice_headset_missing">Headset microphone unavailable. Check your connection and start voice again.</string>
+    <string name="voice_assistant_gesture">Call from headset</string>
+    <string name="voice_assistant_gesture_hint">Allow the system assistant gesture to start the headset microphone, even when locked. Start voice chat once first. Repeat the gesture to interrupt an answer or resume listening.</string>
+    <string name="voice_assistant_picker">Choose Zephyr as assistant</string>
+    <string name="voice_assistant_picker_hint">Set Zephyr as the Android digital assistant. Assign the assistant gesture in headset settings. Lock screen support depends on your device.</string>
+    <string name="voice_assistant_unlock">Please unlock your phone and repeat the command.</string>
     <string name="voice_headset_only">Headset only</string>
     <string name="voice_headset_hint">Android 12+ prefers a headset with a microphone at startup. Enable to require it. Bluetooth can reduce music quality.</string>
 </resources>

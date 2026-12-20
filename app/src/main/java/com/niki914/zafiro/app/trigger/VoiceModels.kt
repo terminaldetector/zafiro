@@ -30,8 +30,14 @@ internal class VoiceModels(context: Context) {
             "d710e29eb7854c42461d16d65d3cef753cc559639ca75806edc75ba71f23af66"),
     }
 
+    private fun directory(pack: Pack) = File(root, pack.folder + "-" + pack.sha256.take(10) + "-v1")
+
+    suspend fun cached(pack: Pack): File? = withContext(Dispatchers.IO) {
+        directory(pack).takeIf { it.isDirectory }
+    }
+
     suspend fun prepare(pack: Pack, progress: (Int) -> Unit): File = withContext(Dispatchers.IO) {
-        val target = File(root, pack.folder + "-" + pack.sha256.take(10) + "-v1")
+        val target = directory(pack)
         if (target.isDirectory) return@withContext target
         progress(0)
         val staging = Files.createTempDirectory(root.toPath(), "voice-").toFile()

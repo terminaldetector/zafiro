@@ -1,3 +1,4 @@
+// 保护：语音打断不能把扬声器回声当命令或丢掉新指令的否定词。
 package com.niki914.zafiro.app.trigger
 
 import org.junit.Assert.assertEquals
@@ -6,6 +7,22 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class BargeInTest {
+    @Test fun stableHeadsetSpeechCanCutInWithoutHardwareEchoCancellation() {
+        val gate = BargeIn(false, headset = true)
+        val audio = PlaybackReference("Проверяю заказы")
+        assertFalse(gate.accepts(audio, "проверяю заказы", true))
+        assertFalse(gate.accepts(audio, "следующий трек", false))
+        assertTrue(gate.accepts(audio, "следующий трек", false))
+    }
+
+    @Test fun correctedFinalWithoutEchoKeepsTheNegationAfterCuttingIn() {
+        val gate = BargeIn(false, headset = true)
+        val audio = PlaybackReference("Ваш заказ готов")
+        assertTrue(gate.accepts(audio, "заказ готов зефир не включай музыку", true))
+        assertEquals("не включай музыку", gate.command("заказ готов зефир не включай музыку"))
+        assertEquals("не включай музыку", gate.command("не включай музыку"))
+    }
+
     @Test fun mediaPauseIsNotMistakenForAnInstructionToStopSpeaking() {
         val gate = BargeIn(true)
         assertEquals("stop the music and open Maps", gate.command("stop the music and open Maps"))
