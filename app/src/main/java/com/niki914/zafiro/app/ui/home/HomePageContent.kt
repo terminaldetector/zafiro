@@ -501,6 +501,7 @@ fun HomePageContent(
         onOpenVirtualDisplay = {
             viewModel.sendIntent(HomeChatIntent.OpenVirtualDisplay)
         },
+        onNewWindow = { viewModel.sendIntent(HomeChatIntent.NewWindow) },
         onNextWindow = { viewModel.sendIntent(HomeChatIntent.NextWindow) },
         onTerminateVirtualDisplay = {
             viewModel.sendIntent(HomeChatIntent.RequestTerminateVirtualDisplay)

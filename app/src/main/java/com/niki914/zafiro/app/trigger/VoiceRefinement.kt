@@ -116,6 +116,22 @@ private val localVoiceControls = immediateVoiceCommands + setOf(
 )
 
 private val negation = Regex("""(?<![\p{L}\p{N}])(?:не|ни|нет|никогда|без|not|no|never|don't|don’t|cannot|can't|without)(?![\p{L}\p{N}])""", RegexOption.IGNORE_CASE)
+private val quickChecks = setOf(
+    "повтори ответ", "прочитай последний ответ", "repeat the answer", "repeat your answer",
+    "сколько задач", "сколько активных задач", "how many tasks", "how many active tasks",
+    "статус сети агентов", "сколько агентов в сети", "mesh status", "agent network status",
+)
+
+// Only a complete, high-confidence local command can skip GigaAM. Never act on a partial,
+// combine decoders to infer a media key or bypass a possible negation in the other language.
+internal fun needsRefinement(text: String, scores: FloatArray, other: String): Boolean {
+    val command = stripWakeWord(text)
+    if (spokenCommand(command) in immediateVoiceCommands) return false
+    if (negation.containsMatchIn(other) || scores.isEmpty() || !(scores.average() >= -0.95)) return true
+    if (command.contains('?') && spokenCommand(command) !in quickChecks) return true
+    return spokenCommand(command) !in quickChecks && TaskRouting.player(command) == null
+}
+
 private val parallelStart = Regex(
     """^(?:параллельно|отдельная задача|запусти параллельно|in parallel|separate task|run in parallel)[,:\s—-]+(.+)$""",
     RegexOption.IGNORE_CASE,
@@ -132,7 +148,7 @@ internal fun refinedText(first: String, second: String): String {
     val initialNegations = negation.findAll(first).count()
     val revisedNegations = negation.findAll(second).count()
     if (initialNegations > revisedNegations) return first
-    if (initialNegations == revisedNegations && losesMixedName(first, second)) return first
+    if (initialNegations == revisedNegations && losesMixedSpeech(first, second)) return first
     if (spokenCommand(second) in setOf("да", "yes", "ок", "ok") &&
         spokenCommand(first) != spokenCommand(second)) return first
     if (parallelCommand(first) == null && parallelCommand(second) != null) return first

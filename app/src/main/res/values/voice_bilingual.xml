@@ -1,8 +1,8 @@
 <resources>
-    <string name="voice_bilingual">同时识别俄语和英语</string>
-    <string name="voice_bilingual_add_ru">可在同一句话中混用俄语和英语应用名称。上方选项决定回复语音。俄语模型需额外下载 24 MB。</string>
-    <string name="voice_bilingual_add_en">可在同一句话中混用俄语和英语应用名称。上方选项决定回复语音。英语模型需额外下载 57 MB。</string>
+    <string name="voice_bilingual">俄英语音自动识别</string>
+    <string name="voice_bilingual_hint">同一句话可以混用俄语和英语。首次使用将从 GitHub 下载两个模型（81 MB）。说话时音乐音量可能会暂时降低。</string>
+    <string name="voice_reply_language">回复语音</string>
     <string name="voice_listening_bilingual">正在聆听 · RU + EN</string>
-    <string name="voice_bilingual_fallback">第二个模型不可用。继续使用所选语言。</string>
+    <string name="voice_bilingual_fallback">当前仅支持一种语言。请检查网络连接并重新启动语音聊天。</string>
     <string name="voice_bilingual_badge">RU/EN</string>
 </resources>

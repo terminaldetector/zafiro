@@ -3,7 +3,7 @@
     <string name="voice_task_record">打开麦克风</string>
     <string name="voice_task_open_summary">在同一个对话里说话和打字。设备可离线识别俄语和英语。</string>
     <string name="voice_task_active_count">活动任务：%1$d</string>
-    <string name="voice_consent">音频在本机处理。停顿后文字自动发送给当前聊天服务商。锁屏后仍会监听并朗读，附近的人可能发出指令或听到回复。\n\n可在通知中停止，或点按 RU / EN 切换语言、重新查看提示。空闲 10 分钟或满一小时后自动结束。</string>
+    <string name="voice_consent">音频在本机处理。停顿后文字自动发送给当前聊天服务商。锁屏后仍会监听并朗读，附近的人可能发出指令或听到回复。\n\n可在通知中停止，或点按 RU/EN 结束会话并打开语音设置。空闲 10 分钟或满一小时后自动结束。</string>
     <string name="voice_stop">关闭麦克风</string>
     <string name="voice_loading">正在准备语音模型…</string>
     <string name="voice_download">正在下载模型 · %1$d%%</string>
@@ -25,10 +25,10 @@
     <string name="bubble_voice">语音聊天</string>
     <string name="bubble_skip">跳过朗读</string>
     <string name="bubble_open">打开 Zephyr 面板</string>
-    <string name="voice_consent_russian">首次使用需从 GitHub 下载 45 MB 俄语模型。执行任务时仍可聊天。新指令以“После задачи”开头即可排队。说“Выключи микрофон”即可停止。</string>
-    <string name="voice_consent_english">首次使用英语时需下载 57 MB 模型，朗读使用 Android 离线语音。执行任务时仍可聊天。新指令以“After the task”开头即可排队。说“Turn off the microphone”即可停止。</string>
+    <string name="voice_consent_russian">俄语语音需额外下载 21 MB。执行任务时仍可聊天。新指令以“После задачи”开头即可排队。说“Выключи микрофон”即可停止。</string>
+    <string name="voice_consent_english">英语回复使用 Android 离线语音。执行任务时仍可聊天。新指令以“After the task”开头即可排队。说“Turn off the microphone”即可停止。</string>
     <string name="voice_hide_hint">不再显示此提示</string>
-    <string name="voice_language_hint">停止语音并打开语言、降噪设置和提示</string>
+    <string name="voice_language_hint">结束会话并打开语音设置</string>
     <string name="voice_noise_filter">嘈杂环境下的精确转录</string>
     <string name="voice_precise_peridot">GigaAM v4 · 推荐在 Peridot 上使用</string>
     <string name="voice_precision_status">GigaAM · %1$s</string>
@@ -40,4 +40,12 @@
     <string name="voice_english">English</string>
     <string name="voice_refine_failed">精确模型不可用，继续使用流式识别。</string>
     <string name="voice_parallel_failed">无法启动单独的任务，请检查并行任务列表。</string>
+    <string name="voice_output">智能体语音</string>
+    <string name="voice_greeting">启动问候语</string>
+    <string name="voice_greeting_hint">麦克风就绪后，Zephyr 会朗读这句话。留空可静默启动。最多 100 个字符。</string>
+    <string name="voice_greeting_silent">无问候语</string>
+    <string name="voice_gain">语音增益</string>
+    <string name="voice_gain_hint">仅增强 Zephyr 的语音。请从低增益开始，尤其是使用耳机时。实际效果取决于语音引擎。</string>
+    <string name="voice_gain_db">+%1$d dB</string>
+    <string name="voice_save">保存</string>
 </resources>

@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Apps
+import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.PowerSettingsNew
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -108,6 +109,7 @@ internal fun rememberVirtualDisplayAmbientColors(
 internal fun HomeVirtualDisplayDock(
     state: HomeVirtualDisplayUiState,
     onOpen: () -> Unit,
+    onNew: () -> Unit,
     onNext: () -> Unit,
     onTerminate: () -> Unit,
     modifier: Modifier = Modifier,
@@ -209,6 +211,12 @@ internal fun HomeVirtualDisplayDock(
 
         Spacer(modifier = Modifier.width(4.dp))
 
+        BorderlessDockIconAction(
+            icon = Icons.Rounded.Add,
+            contentDescription = stringResource(R.string.window_new),
+            tint = colors.primary,
+            onClick = onNew,
+        )
         if (state.windowCount > 1) {
             Box(
                 modifier = Modifier.size(48.dp).clickable(
@@ -223,7 +231,7 @@ internal fun HomeVirtualDisplayDock(
         }
         BorderlessDockIconAction(
             icon = Icons.Rounded.PowerSettingsNew,
-            contentDescription = "Terminate virtual display",
+            contentDescription = stringResource(R.string.window_preview_terminate),
             tint = colors.primary,
             onClick = {
                 haptics.performHapticFeedback(HapticFeedbackType.ContextClick)

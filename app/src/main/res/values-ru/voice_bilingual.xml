@@ -1,8 +1,8 @@
 <resources>
-    <string name="voice_bilingual">Русский и английский вместе</string>
-    <string name="voice_bilingual_add_ru">Можно смешивать языки в одной фразе, например «Открой YouTube Music». Язык сверху определяет голос ответов. Русская модель займёт ещё 24 МБ.</string>
-    <string name="voice_bilingual_add_en">Можно смешивать языки в одной фразе, например «Открой YouTube Music». Язык сверху определяет голос ответов. Английская модель займёт ещё 57 МБ.</string>
+    <string name="voice_bilingual">Автораспознавание RU + EN</string>
+    <string name="voice_bilingual_hint">Говорите на обоих языках в одной фразе. При первом запуске Zephyr скачает модели с GitHub (81 МБ). Во время речи музыка может ненадолго стать тише.</string>
+    <string name="voice_reply_language">Голос ответов</string>
     <string name="voice_listening_bilingual">Слушаю · RU + EN</string>
-    <string name="voice_bilingual_fallback">Вторая модель недоступна. Слушаю на выбранном языке.</string>
+    <string name="voice_bilingual_fallback">Доступен только один язык. Проверьте подключение и перезапустите голосовой чат.</string>
     <string name="voice_bilingual_badge">RU/EN</string>
 </resources>

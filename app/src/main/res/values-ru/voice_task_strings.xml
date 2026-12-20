@@ -3,7 +3,7 @@
     <string name="voice_task_record">Включить микрофон</string>
     <string name="voice_task_open_summary">Говорите и печатайте в одном чате. Телефон распознаёт русскую и английскую речь локально.</string>
     <string name="voice_task_active_count">Активных задач: %1$d</string>
-    <string name="voice_consent">Звук обрабатывается на телефоне. После паузы текст автоматически отправляется провайдеру чата. При блокировке микрофон и озвучка остаются включёнными. Окружающие могут дать команду или услышать ответ.\n\nОстановить сеанс можно в уведомлении. Кнопка RU или EN завершит сеанс и снова откроет выбор языка и эту подсказку. Сеанс длится до часа и заканчивается после 10 минут бездействия.</string>
+    <string name="voice_consent">Звук обрабатывается на телефоне. После паузы текст автоматически отправляется провайдеру чата. При блокировке микрофон и озвучка остаются включёнными. Окружающие могут дать команду или услышать ответ.\n\nОстановить сеанс можно в уведомлении. Кнопка RU/EN завершит сеанс и откроет настройки голоса. Сеанс длится до часа и заканчивается после 10 минут бездействия.</string>
     <string name="voice_stop">Выключить микрофон</string>
     <string name="voice_loading">Подготовка голосовой модели…</string>
     <string name="voice_download">Загрузка модели · %1$d%%</string>
@@ -25,10 +25,10 @@
     <string name="bubble_voice">Голосовой чат</string>
     <string name="bubble_skip">Пропустить</string>
     <string name="bubble_open">Открыть панель Zephyr</string>
-    <string name="voice_consent_russian">При первом запуске Zephyr скачает русские модели с GitHub (45 МБ). Пока выполняется задача, можно разговаривать. Чтобы поставить новую команду в очередь, начните с «После задачи». Для остановки скажите «Выключи микрофон».</string>
-    <string name="voice_consent_english">При первом выборе английского Zephyr скачает модель (57 МБ). Для ответов нужен английский офлайн-голос Android. Пока выполняется задача, можно разговаривать. Начните команду с «After the task», чтобы поставить её в очередь. Для остановки скажите «Turn off the microphone».</string>
+    <string name="voice_consent_russian">Русский голос занимает ещё 21 МБ. Пока выполняется задача, можно разговаривать. Чтобы поставить новую команду в очередь, начните с «После задачи». Для остановки скажите «Выключи микрофон».</string>
+    <string name="voice_consent_english">Для ответов нужен английский офлайн-голос Android. Пока выполняется задача, можно разговаривать. Начните команду с «After the task», чтобы поставить её в очередь. Для остановки скажите «Turn off the microphone».</string>
     <string name="voice_hide_hint">Больше не показывать</string>
-    <string name="voice_language_hint">Остановить сеанс и открыть выбор языка, шумоподавление и подсказку</string>
+    <string name="voice_language_hint">Завершить сеанс и открыть настройки голоса</string>
     <string name="voice_noise_filter">Точная расшифровка в шуме</string>
     <string name="voice_precise_peridot">GigaAM v4 · рекомендуется для Peridot</string>
     <string name="voice_precision_status">GigaAM · %1$s</string>
@@ -40,4 +40,12 @@
     <string name="voice_english">English</string>
     <string name="voice_refine_failed">Точная модель недоступна. Продолжаю с потоковым распознаванием.</string>
     <string name="voice_parallel_failed">Не удалось запустить отдельную задачу. Проверьте список параллельных задач.</string>
+    <string name="voice_output">Голос агента</string>
+    <string name="voice_greeting">Стартовое обращение</string>
+    <string name="voice_greeting_hint">Zephyr произнесёт эту фразу при включении микрофона. Оставьте поле пустым для тихого запуска. До 100 символов.</string>
+    <string name="voice_greeting_silent">Без приветствия</string>
+    <string name="voice_gain">Усиление голоса</string>
+    <string name="voice_gain_hint">Только для речи Zephyr. Начните с небольшого усиления, особенно в наушниках. Эффект зависит от движка озвучки.</string>
+    <string name="voice_gain_db">+%1$d дБ</string>
+    <string name="voice_save">Сохранить</string>
 </resources>

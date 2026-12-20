@@ -70,7 +70,7 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 
 private const val ENGLISH = "english"
-private const val BILINGUAL_ASR = "bilingual_asr"
+private const val AUTO_ASR_SETUP = "auto_asr_setup"
 private const val PRECISE_ASR = "precise_asr"
 private const val HIDE_VOICE_HINT = "hide_voice_hint"
 
@@ -83,7 +83,6 @@ internal fun rememberVoiceClick(visible: Boolean): () -> Unit {
     val shortcut by LiveVoice.shortcut.collectAsState()
     var prompt by rememberSaveable { mutableStateOf(false) }
     var english by rememberSaveable { mutableStateOf(false) }
-    var bilingual by rememberSaveable { mutableStateOf(false) }
     var realtime by rememberSaveable { mutableStateOf(false) }
     var realtimeModel by rememberSaveable { mutableStateOf("gpt-realtime") }
     var realtimeVoice by rememberSaveable { mutableStateOf("marin") }
@@ -98,7 +97,7 @@ internal fun rememberVoiceClick(visible: Boolean): () -> Unit {
         }
         val hideAfterStart = hideHint
         preferences.edit().putBoolean(ENGLISH, english).apply()
-        audio.edit().putBoolean(PRECISE_ASR, precise).putBoolean(BILINGUAL_ASR, bilingual)
+        audio.edit().putBoolean(PRECISE_ASR, precise).putBoolean(AUTO_ASR_SETUP, true)
             .putBoolean("realtime_enabled", realtime)
             .putString("realtime_model", realtimeModel.trim().ifBlank { "gpt-realtime" })
             .putString("realtime_voice", realtimeVoice.trim().ifBlank { "marin" }).apply()
@@ -120,11 +119,12 @@ internal fun rememberVoiceClick(visible: Boolean): () -> Unit {
         realtime = audio.getBoolean("realtime_enabled", false)
         realtimeModel = audio.getString("realtime_model", null) ?: "gpt-realtime"
         realtimeVoice = audio.getString("realtime_voice", null) ?: "marin"
-        precise = audio.getBoolean(PRECISE_ASR, false)
+        // A hidden guide from a single-language installation never consented to extra downloads.
+        val configured = audio.getBoolean(AUTO_ASR_SETUP, false)
+        precise = audio.getBoolean(PRECISE_ASR, false) ||
+            (!configured && android.os.Build.DEVICE.equals("peridot", ignoreCase = true))
         hideHint = preferences.getBoolean(HIDE_VOICE_HINT, false)
-        // Never download an extra speech model through the old hidden-prompt path without opt-in.
-        bilingual = audio.getBoolean(BILINGUAL_ASR, false)
-        if (userTappedMicrophone && hideHint) requestVoiceAccess() else prompt = true
+        if (configured && userTappedMicrophone && hideHint) requestVoiceAccess() else prompt = true
     }
 
     LaunchedEffect(shortcut, visible) {
@@ -144,6 +144,10 @@ internal fun rememberVoiceClick(visible: Boolean): () -> Unit {
         },
         text = {
             Column(Modifier.heightIn(max = 410.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Text(stringResource(R.string.voice_bilingual), style = MaterialTheme.typography.titleSmall)
+                Text(stringResource(R.string.voice_bilingual_hint), style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text(stringResource(R.string.voice_reply_language), style = MaterialTheme.typography.labelLarge)
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     for (useEnglish in listOf(false, true)) {
                         ZafiroChip(
@@ -153,22 +157,6 @@ internal fun rememberVoiceClick(visible: Boolean): () -> Unit {
                             modifier = Modifier.weight(1f).semantics { selected = english == useEnglish },
                         )
                     }
-                }
-                Row(
-                    modifier = Modifier.fillMaxWidth()
-                        .toggleable(bilingual, role = Role.Switch) { bilingual = it },
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(12.dp),
-                ) {
-                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                        Text(stringResource(R.string.voice_bilingual), style = MaterialTheme.typography.titleSmall)
-                        Text(
-                            stringResource(if (english) R.string.voice_bilingual_add_ru else R.string.voice_bilingual_add_en),
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                    }
-                    ZafiroSwitch(checked = bilingual, onCheckedChange = null)
                 }
                 Row(
                     modifier = Modifier.fillMaxWidth()
@@ -304,7 +292,7 @@ internal fun VoiceStrip() {
             ) {
                 Text(stringResource(when {
                     voice.bilingual -> R.string.voice_bilingual_badge
-                    english -> R.string.voice_en
+                    voice.inputEnglish -> R.string.voice_en
                     else -> R.string.voice_ru
                 }), maxLines = 1,
                     color = Color(0xFFDAE7E0), style = if (voice.bilingual) MaterialTheme.typography.labelSmall else MaterialTheme.typography.labelLarge)

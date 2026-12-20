@@ -63,4 +63,18 @@ class VoiceRefinementTest {
         assertEquals("останови запись", refinedText("останови запись", "Установи запись."))
         assertEquals("проверь", refinedText("проверь", "…"))
     }
+
+    @Test fun onlyConfidentStandaloneControlsCanSkipRefinement() {
+        val good = floatArrayOf(-.3f, -.6f)
+        assertFalse(needsRefinement("останови музыку", good, ""))
+        assertFalse(needsRefinement("how many tasks", good, ""))
+        assertTrue(needsRefinement("play music", floatArrayOf(-1.8f), ""))
+    }
+
+    @Test fun ambiguousPlayerRequestsStillGetASecondPass() {
+        val scores = floatArrayOf(-.4f)
+        assertTrue(needsRefinement("play music", scores, "не включай музыку"))
+        assertTrue(needsRefinement("останови музыку и открой приложение", scores, ""))
+        assertTrue(needsRefinement("play music?", scores, ""))
+    }
 }

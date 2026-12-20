@@ -142,9 +142,9 @@ internal class NativeDisplayController(private val context: Context) {
         try {
             val main = displays[Display.DEFAULT_DISPLAY].orEmpty()
                 .filter { it.type == AccessibilityWindowInfo.TYPE_APPLICATION }
-            if (main.isEmpty()) return NativePresence.Unavailable
+            if (main.isEmpty()) return NativePresence.Transition
             for (info in main) {
-                val name = info.appPackage() ?: return NativePresence.Unavailable
+                val name = info.appPackage() ?: return NativePresence.Transition
                 if (name == pkg) return NativePresence.Main
             }
             val top = displays[id].orEmpty().firstOrNull { it.type == AccessibilityWindowInfo.TYPE_APPLICATION }
@@ -208,7 +208,7 @@ internal fun browserIntent(pm: PackageManager, pkg: String, url: String): Intent
     return intent.setClassName(pkg, match.activityInfo.name)
 }
 
-internal enum class NativePresence { Unavailable, Main, Pending, Target }
+internal enum class NativePresence { Unavailable, Transition, Main, Pending, Target }
 
 // Android may accept startActivity but suppress a background launch. Require observable confirmation.
 internal suspend fun launchAndVerify(
@@ -216,22 +216,28 @@ internal suspend fun launchAndVerify(
     navigate: Boolean = false,
     launch: () -> Boolean,
 ): StartAppResult {
+    var launched = false
     repeat(32) { attempt ->
         when (val observed = observe()) {
             NativePresence.Unavailable -> return StartAppResult.Failed
             NativePresence.Main -> return StartAppResult.InUseOnMain
+            // Accessibility can briefly lose the main root during app switches. Never
+            // send an intent until its package is known again. Do not retry the launch.
+            NativePresence.Transition -> if (!launched && attempt >= 4) return StartAppResult.Failed
             NativePresence.Target, NativePresence.Pending -> {
                 // A visible browser still needs to receive every new URL.
-                if (observed == NativePresence.Target && (!navigate || attempt > 0)) return StartAppResult.Ok
-                if (attempt == 0 && !launch()) return StartAppResult.Failed
-                // Probe fast launches at 40/120 ms. Keep the old 3.6 s allowance for cold starts.
-                if (attempt < 31) delay(when (attempt) {
-                    0 -> 40L
-                    1 -> 80L
-                    else -> 120L
-                })
+                if (observed == NativePresence.Target && (!navigate || launched)) return StartAppResult.Ok
+                if (!launched) {
+                    if (!launch()) return StartAppResult.Failed
+                    launched = true
+                }
             }
         }
+        if (attempt < 31) delay(when (attempt) {
+            0 -> 40L
+            1 -> 80L
+            else -> 120L
+        })
     }
     return StartAppResult.Failed
 }

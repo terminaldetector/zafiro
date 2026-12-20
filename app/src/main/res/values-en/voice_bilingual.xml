@@ -1,8 +1,8 @@
 <resources>
-    <string name="voice_bilingual">Russian and English together</string>
-    <string name="voice_bilingual_add_ru">Mix Russian and English app names in one request. The selection above sets the reply voice. The Russian model adds 24 MB.</string>
-    <string name="voice_bilingual_add_en">Mix Russian and English app names in one request. The selection above sets the reply voice. The English model adds 57 MB.</string>
+    <string name="voice_bilingual">Automatic RU + EN recognition</string>
+    <string name="voice_bilingual_hint">Speak either language or mix both in a sentence. Zephyr downloads both models from GitHub once (81 MB). Music may briefly get quieter while you speak.</string>
+    <string name="voice_reply_language">Reply voice</string>
     <string name="voice_listening_bilingual">Listening · RU + EN</string>
-    <string name="voice_bilingual_fallback">The second model is unavailable. Listening in the selected language.</string>
+    <string name="voice_bilingual_fallback">Only one language is available. Check your connection and restart voice chat.</string>
     <string name="voice_bilingual_badge">RU/EN</string>
 </resources>

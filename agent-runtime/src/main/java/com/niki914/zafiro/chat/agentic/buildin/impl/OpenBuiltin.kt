@@ -1,6 +1,7 @@
 package com.niki914.zafiro.chat.agentic.buildin.impl
 
 import com.niki914.zafiro.api.screen.OpenResult
+import com.niki914.zafiro.api.screen.ScreenId
 import com.niki914.zafiro.api.screen.ScreenKind
 import com.niki914.zafiro.api.screen.ScreenRestrictions
 import com.niki914.zafiro.api.screen.Screens
@@ -38,7 +39,13 @@ class OpenBuiltin : TextResultBuiltinTool() {
 
         return when (kind) {
             "global" -> {
-                val screenId = args.screenId()
+                val callerConvId = currentAgentConversationId()
+                val requested = args.screenId()
+                // A background turn cannot use the phone. Select the app's own window in
+                // this chat even if the model omitted the screen or used its phone default.
+                val screenId = if ((requested == PhoneScreenId || "screen" !in args) &&
+                    callerConvId != null && screens.backgroundOnly(callerConvId)
+                ) ScreenId("auto") else requested
                     ?: return invalidArguments("screen is required when kind is 'global'.")
                 val target = parseGlobalTarget(args)
                     ?: return invalidArguments(
@@ -49,7 +56,6 @@ class OpenBuiltin : TextResultBuiltinTool() {
                         return TextToolResult.failure(it, "This application is excluded from agent control.")
                     }
                 }
-                val callerConvId = currentAgentConversationId()
                 if (screenId.value == "new_window" || screenId.value == "auto") {
                     val owner = callerConvId?.takeIf { it.isNotBlank() }
                         ?: return invalidArguments("An active chat is required.")
@@ -146,7 +152,7 @@ class OpenBuiltin : TextResultBuiltinTool() {
                 },
                 "screen": {
                   "type": "string",
-                  "description": "'auto' for a matching or new private display, 'new_window' for a separate one, a returned vd-ID to resume, or 'phone' for visible work."
+                  "description": "'auto' for a matching or new private display, 'new_window' for a separate one, a returned vd-ID to resume, or 'phone' for visible work. Background turns use auto if omitted or set to phone."
                 },
                 "package_name": {
                   "type": "string",

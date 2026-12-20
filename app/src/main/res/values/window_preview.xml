@@ -8,4 +8,10 @@
     <string name="window_preview_controls">显示窗口控件</string>
     <string name="window_preview_back">返回</string>
     <string name="window_preview_home">应用列表</string>
+    <string name="window_new">在新窗口打开应用</string>
+    <string name="window_denied">Android 不允许该应用在副屏上启动</string>
+    <string name="window_unconfirmed">Android 未确认应用在此窗口启动</string>
+    <string name="window_locked">请解锁设备后启动应用</string>
+    <string name="window_limit">请关闭一个窗口后重试</string>
+    <string name="window_blocked">禁止控制此应用</string>
 </resources>

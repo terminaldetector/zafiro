@@ -7,6 +7,7 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
+import com.niki914.uikit.dialog.ZafiroInputDialog
 import com.niki914.uikit.infra.component.settings.SettingsPageSpec
 import com.niki914.uikit.infra.component.settings.SettingsRowAction
 import com.niki914.uikit.infra.component.settings.SettingsRowSpec
@@ -15,12 +16,16 @@ import com.niki914.uikit.infra.component.settings.SettingsSectionSpec
 import com.niki914.uikit.infra.component.settings.SettingsSpecPageContent
 import com.niki914.uikit.infra.nav.pageViewModel
 import com.niki914.zafiro.app.R
+import com.niki914.zafiro.app.trigger.MAX_GAIN_DB
 import com.niki914.zafiro.app.trigger.VoiceTaskActivity
 import com.niki914.zafiro.app.ui.model.GeneralSettingsIntent
 import com.niki914.zafiro.app.ui.model.GeneralSettingsViewModel
 import com.niki914.zafiro.app.ui.nav.FloatingBallSettingsPage
 import com.niki914.zafiro.app.ui.nav.ZafiroPage
+import kotlin.math.roundToInt
 
+private const val GREETING = "general.greeting"
+private const val VOICE_GAIN = "general.voice_gain"
 private const val EXCLUSIONS = "general.screen_exclusions"
 private const val VOICE_TASK_ROW_ID = "general.voice_task"
 private const val FLOATING_BALL_NAV_ROW_ID = "general.floating_ball_nav"
@@ -51,6 +56,20 @@ fun GeneralSettingsContent(
             onClose = { viewModel.sendIntent(GeneralSettingsIntent.CloseExclusions) },
         )
     }
+
+    ZafiroInputDialog(
+        visible = uiState.editingGreeting != null,
+        onDismissRequest = { viewModel.sendIntent(GeneralSettingsIntent.DismissGreeting) },
+        title = stringResource(R.string.voice_greeting),
+        hint = stringResource(R.string.voice_greeting_hint),
+        value = uiState.editingGreeting.orEmpty(),
+        onValueChange = { viewModel.sendIntent(GeneralSettingsIntent.ChangeGreeting(it)) },
+        placeholder = stringResource(R.string.voice_greeting_silent),
+        positiveButtonText = stringResource(R.string.voice_save),
+        onPositiveClick = { viewModel.sendIntent(GeneralSettingsIntent.SaveGreeting) },
+        singleLine = false,
+        maxLines = 3,
+    )
 
     val spec = SettingsPageSpec(
         description = null,
@@ -85,6 +104,28 @@ fun GeneralSettingsContent(
                         title = stringResource(R.string.ui_settings_general_turn_notification),
                         summary = stringResource(R.string.ui_settings_general_turn_notification_summary),
                         checked = uiState.turnNotificationEnabled,
+                    ),
+                ),
+            ),
+            SettingsSectionSpec(
+                title = stringResource(R.string.voice_output),
+                layout = SettingsSectionLayout.GroupedCard,
+                rows = listOf(
+                    SettingsRowSpec.Navigation(
+                        id = GREETING,
+                        title = stringResource(R.string.voice_greeting),
+                        summary = uiState.greeting.ifEmpty { stringResource(R.string.voice_greeting_silent) },
+                    ),
+                    SettingsRowSpec.Slider(
+                        id = VOICE_GAIN,
+                        title = stringResource(R.string.voice_gain),
+                        summary = stringResource(R.string.voice_gain_hint),
+                        value = uiState.gainDb.toFloat(),
+                        valueRange = 0f..MAX_GAIN_DB.toFloat(),
+                        steps = MAX_GAIN_DB - 1,
+                        valueLabel = stringResource(R.string.voice_gain_db, uiState.gainDb),
+                        startLabel = stringResource(R.string.voice_gain_db, 0),
+                        endLabel = stringResource(R.string.voice_gain_db, MAX_GAIN_DB),
                     ),
                 ),
             ),
@@ -125,11 +166,18 @@ fun GeneralSettingsContent(
             when (action) {
                 is SettingsRowAction.Navigate ->
                     when (action.id) {
+                        GREETING -> viewModel.sendIntent(GeneralSettingsIntent.EditGreeting)
                         EXCLUSIONS -> viewModel.sendIntent(GeneralSettingsIntent.OpenExclusions)
                         VOICE_TASK_ROW_ID -> context.startActivity(Intent(context, VoiceTaskActivity::class.java))
                         FLOATING_BALL_NAV_ROW_ID -> onPush(FloatingBallSettingsPage)
                     }
 
+                is SettingsRowAction.SliderChanged -> if (action.id == VOICE_GAIN) {
+                    viewModel.sendIntent(GeneralSettingsIntent.VoiceGain(action.value.roundToInt(), commit = false))
+                }
+                is SettingsRowAction.SliderCommit -> if (action.id == VOICE_GAIN) {
+                    viewModel.sendIntent(GeneralSettingsIntent.VoiceGain(action.value.roundToInt(), commit = true))
+                }
                 is SettingsRowAction.ToggleChanged ->
                     when (action.id) {
                         RESIDENT_NOTIFICATION_ROW_ID -> viewModel.sendIntent(

@@ -8,4 +8,10 @@
     <string name="window_preview_controls">Show window controls</string>
     <string name="window_preview_back">Back</string>
     <string name="window_preview_home">App list</string>
+    <string name="window_new">Open app in a new window</string>
+    <string name="window_denied">Android does not allow this app on a secondary display</string>
+    <string name="window_unconfirmed">Android did not confirm the launch on this display</string>
+    <string name="window_locked">Unlock your device to open this app</string>
+    <string name="window_limit">Close a window and try again</string>
+    <string name="window_blocked">Control of this app is restricted</string>
 </resources>

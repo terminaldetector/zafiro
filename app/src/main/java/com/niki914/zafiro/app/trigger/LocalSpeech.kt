@@ -5,6 +5,7 @@ import android.media.AudioFormat
 import android.media.AudioRecord
 import android.media.MediaRecorder
 import android.media.audiofx.AcousticEchoCanceler
+import android.media.audiofx.NoiseSuppressor
 import com.k2fsa.sherpa.onnx.OnlineRecognizer
 import com.k2fsa.sherpa.onnx.OnlineRecognizerConfig
 import kotlinx.coroutines.Dispatchers
@@ -100,11 +101,13 @@ internal class LocalSpeech(private val model: File) {
             }
             try {
                 val language = VoiceLanguage()
+                val mixed = StreamingTranscript()
                 val endpoint = VoiceEndpoint(rate)
                 fun reset() {
                     primary.reset()
                     other?.reset()
                     language.reset()
+                    mixed.reset()
                     endpoint.reset()
                 }
                 ensureActive()
@@ -115,11 +118,16 @@ internal class LocalSpeech(private val model: File) {
                 val mic = AudioRecord(MediaRecorder.AudioSource.VOICE_RECOGNITION, rate, channel, pcm, maxOf(minSize, rate))
                 val segment = if (refine) VoiceSegment() else null
                 var echo: AcousticEchoCanceler? = null
+                var noise: NoiseSuppressor? = null
                 try {
                     check(mic.state == AudioRecord.STATE_INITIALIZED)
                     echo = runCatching {
                         if (AcousticEchoCanceler.isAvailable()) AcousticEchoCanceler.create(mic.audioSessionId) else null
                     }.getOrNull()
+                    noise = runCatching {
+                        if (NoiseSuppressor.isAvailable()) NoiseSuppressor.create(mic.audioSessionId) else null
+                    }.getOrNull()
+                    runCatching { noise?.setEnabled(true) }
                     val barge = BargeIn(runCatching { echo?.setEnabled(true); echo?.enabled == true }.getOrDefault(false))
                     mic.startRecording()
                     check(mic.recordingState == AudioRecord.RECORDSTATE_RECORDING)
@@ -190,12 +198,19 @@ internal class LocalSpeech(private val model: File) {
                                 firstText, first.ysProbs, secondText, second.ysProbs, candidate, current,
                             )) secondText else firstText
                         val end = endpoint.accept(selected, candidate, rms, n)
-                        // Never mix hypotheses during echo detection or while the user is still talking.
-                        val text = if (end && current == null && !interrupted && second != null) {
-                            if (english) mixedTranscript(second, first, selected)
-                            else mixedTranscript(first, second, selected)
+                        // Partial captions and the single final use the same timeline. Echo detection
+                        // must see the untouched decoder output until the speaker falls silent.
+                        val text = if (current == null && !interrupted && second != null) {
+                            mixed.resolve(first, second, selected, end)
                         } else selected
-                        val pcm = if (end && text.isNotBlank() && !interrupted) segment?.take() else null
+                        val pcm = if (end && segment != null && text.isNotBlank() && !interrupted) {
+                            val refineFinal = when (text) {
+                                firstText -> needsRefinement(text, first.ysProbs, secondText)
+                                secondText -> second == null || needsRefinement(text, second.ysProbs, firstText)
+                                else -> true
+                            }
+                            if (refineFinal) segment.take() else null
+                        } else null
                         if (end) {
                             segment?.clear()
                             reset()
@@ -213,7 +228,8 @@ internal class LocalSpeech(private val model: File) {
                     }
                 } finally {
                     segment?.clear()
-                    echo?.release()
+                    runCatching { noise?.release() }
+                    runCatching { echo?.release() }
                     mic.release()
                 }
             } finally {

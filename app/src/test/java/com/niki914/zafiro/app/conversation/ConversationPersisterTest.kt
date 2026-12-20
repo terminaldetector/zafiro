@@ -1,3 +1,4 @@
+// 保护：审批后通知设置的读取不应阻塞后续轮次的会话保存。
 package com.niki914.zafiro.app.conversation
 
 import android.content.Context
@@ -12,6 +13,8 @@ import com.niki914.zafiro.api.model.AgentState
 import com.niki914.zafiro.api.model.ApprovalRequest
 import com.niki914.zafiro.api.model.TurnOutcome
 import com.niki914.zafiro.app.util.SilentLoggerRule
+import com.niki914.zafiro.repo.FakeDomainSettingsStore
+import com.niki914.zafiro.repo.XRepo
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -44,6 +47,9 @@ class ConversationPersisterTest {
     fun setUp() {
         context = ApplicationProvider.getApplicationContext()
         context.deleteDatabase(DB_NAME)
+        // trackActivity reads notification preferences after every approval. No IPC service in Robolectric.
+        XRepo.installStoreForTest(FakeDomainSettingsStore())
+        XRepo.init(context)
         ConversationRepo.init(context)
     }
 
@@ -51,6 +57,7 @@ class ConversationPersisterTest {
     fun tearDown() = runTest {
         ConversationPersister.resetForTest()
         ConversationRepo.closeForTest()
+        XRepo.resetForTest()
         context.deleteDatabase(DB_NAME)
     }
 

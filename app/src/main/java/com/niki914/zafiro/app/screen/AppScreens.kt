@@ -88,6 +88,8 @@ object AppScreens : Screens {
 
     override fun endTurn(conversationId: String) = sessions.end(conversationId)
 
+    override fun backgroundOnly(conversationId: String) = sessions.backgroundOnly(conversationId)
+
     private suspend fun prepareWindow(owner: String): PhoneScreenDenial? =
         if (sessions.backgroundOnly(owner)) access.backgroundDenial()
         else access.prepare(PhoneScreenAccess.Need.VirtualDisplay)
@@ -109,13 +111,25 @@ object AppScreens : Screens {
             if (all.size < 2) return@withLock
             val current = all.indexOfFirst { it.id == conversationScreens[owner] }
             val next = all[(current + 1) % all.size]
-            conversationScreens[owner] = next.id
-            if (owner in overlayVisibleConversations) {
-                all.forEach { it.setPaused(it.id != next.id) }
-                bindOverlay(next)
-            }
-            refreshForegroundState()
+            selectLocked(owner, next)
         }
+    }
+
+    internal suspend fun selectWindow(owner: String, id: ScreenId) {
+        gate.withLock {
+            if (foregroundConversationId != owner) return@withLock
+            val window = virtualScreens[id]?.takeIf { it.ownerConversationId == owner } ?: return@withLock
+            selectLocked(owner, window)
+        }
+    }
+
+    private suspend fun selectLocked(owner: String, next: VirtualDisplayScreen) {
+        conversationScreens[owner] = next.id
+        if (owner in overlayVisibleConversations) {
+            windows(owner).forEach { it.setPaused(it.id != next.id) }
+            bindOverlay(next)
+        }
+        refreshForegroundState()
     }
 
     private fun refreshForegroundState() {

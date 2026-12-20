@@ -47,7 +47,15 @@ internal fun VirtualDisplayPageRoute(
             when (effect) {
                 VirtualDisplayEffect.CreatedAndClose -> onBack()
                 is VirtualDisplayEffect.Failed -> {
-                    ZafiroToast.show(R.string.ui_virtual_display_create_failed)
+                    ZafiroToast.show(when (effect.code) {
+                        "IN_USE_ON_MAIN" -> R.string.ui_virtual_display_app_in_use_on_main
+                        "SECONDARY_ACTIVITY_DENIED", "SECONDARY_ACTIVITIES_UNSUPPORTED" -> R.string.window_denied
+                        "SECONDARY_DISPLAY_NOT_CONFIRMED" -> R.string.window_unconfirmed
+                        "DEVICE_LOCKED" -> R.string.window_locked
+                        "WINDOW_LIMIT" -> R.string.window_limit
+                        "APP_BLOCKED", "MANUAL_SETTINGS_ONLY" -> R.string.window_blocked
+                        else -> R.string.ui_virtual_display_create_failed
+                    })
                 }
             }
         }

@@ -124,6 +124,7 @@ internal fun HomePageContentBody(
     onToggleActionKey: (key: String, isExpanded: Boolean) -> Unit = { _, _ -> },
     virtualDisplayState: HomeVirtualDisplayUiState? = null,
     onOpenVirtualDisplay: () -> Unit = {},
+    onNewWindow: () -> Unit = {},
     onNextWindow: () -> Unit = {},
     onTerminateVirtualDisplay: () -> Unit = {},
     parallelEntry: (@Composable () -> Unit)? = null,
@@ -394,6 +395,7 @@ internal fun HomePageContentBody(
                             HomeVirtualDisplayDock(
                                 state = vdState,
                                 onOpen = onOpenVirtualDisplay,
+                                onNew = onNewWindow,
                                 onNext = onNextWindow,
                                 onTerminate = onTerminateVirtualDisplay,
                             )

@@ -55,4 +55,42 @@ class MixedTranscriptTest {
         assertEquals("открой YouTube Music", cleanTranscript("открой ютуб music", true))
         assertEquals("напиши ютуб music", cleanTranscript("напиши ютуб music", false))
     }
+
+    @Test fun unknownSongTitleCanAppearLiveAndSurviveAOneLanguageSecondPass() {
+        val ru = heard("найди песню непонятный звук пожалуйста", 0f, .5f, 1.1f, 1.45f, 2.4f)
+            .copy(ysProbs = floatArrayOf(-.4f, -.3f, -1.6f, -2f, -.4f))
+        val en = heard("City of Stars", 1.25f, 1.5f, 1.9f)
+        val stream = StreamingTranscript()
+        val expected = "найди песню City of Stars пожалуйста"
+        assertEquals(expected, stream.resolve(ru, en, ru.text, false))
+        val final = stream.resolve(ru, en, en.text, true)
+        assertEquals(expected, final)
+        assertEquals(expected, refinedText(final, "Найди песню пожалуйста."))
+    }
+
+    @Test fun finalRechecksConfidenceEvenWhenTheWordsDidNotChange() {
+        val stream = StreamingTranscript()
+        val ru = heard("добавь список", .1f, .6f)
+        val en = heard("coffee and milk", 1.1f, 1.5f, 1.9f)
+        assertEquals("добавь список coffee and milk", stream.resolve(ru, en, ru.text, false))
+        val weak = en.copy(ysProbs = floatArrayOf(-2f, -2f, -1f))
+        assertEquals(ru.text, stream.resolve(ru, weak, ru.text, true))
+        stream.reset()
+        assertEquals(ru.text, stream.resolve(ru, en.copy(timestamps = floatArrayOf(1f, 2f, 1f)), ru.text, false))
+    }
+
+    @Test fun anEnglishOpeningCanContinueInRussianWithoutASecondCommand() {
+        val ru = heard("неразборчиво и покажи текст", .6f, 1.7f, 1.9f, 2.1f)
+            .copy(ysProbs = floatArrayOf(-1.9f, -.4f, -.3f, -.2f))
+        val en = heard("Find a song", .5f, .85f, 1.3f)
+        assertEquals("Find a song и покажи текст", mixedTranscript(ru, en, en.text))
+    }
+
+    @Test fun noisyEnglishFragmentCannotOverwriteNegationOrAmount() {
+        val en = heard("default option", 1.4f, 1.9f)
+        for (text in listOf("покажи меню не здесь", "покажи меню 200 рублей")) {
+            val ru = heard(text, .2f, .7f, 1.25f, 1.7f).copy(ysProbs = floatArrayOf(-.4f, -.3f, -2f, -2f))
+            assertEquals(text, mixedTranscript(ru, en, text))
+        }
+    }
 }

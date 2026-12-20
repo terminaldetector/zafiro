@@ -34,6 +34,7 @@ data class VirtualDisplayContext(
 interface Screens {
     fun beginTurn(conversationId: String, backgroundOnly: Boolean) {}
     fun endTurn(conversationId: String) {}
+    fun backgroundOnly(conversationId: String): Boolean = false
 
     fun list(callerConversationId: String? = null): List<ScreenInfo>
 

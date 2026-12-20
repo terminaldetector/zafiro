@@ -259,6 +259,7 @@ class HomeChatViewModel internal constructor(
                 refreshSlashSuggestions()
             }
 
+            HomeChatIntent.NewWindow -> handleOpenVirtualDisplay(additional = true)
             HomeChatIntent.NextWindow -> {
                 currentState.currentConversationId?.let { findService<Screens>()?.nextWindow(it) }
             }
@@ -312,14 +313,14 @@ class HomeChatViewModel internal constructor(
         }
     }
 
-    private suspend fun handleOpenVirtualDisplay() {
+    private suspend fun handleOpenVirtualDisplay(additional: Boolean = false) {
         val conversationId = currentState.currentConversationId?.takeIf { it.isNotBlank() }
         if (conversationId == null) {
             sendEffect(HomeChatEffect.VirtualDisplayRequiresConversation)
             return
         }
         val screens = findService<Screens>()
-        if (screens != null && screens.hasVirtualScreen(conversationId)) {
+        if (!additional && screens != null && screens.hasVirtualScreen(conversationId)) {
             if (screens.isOverlayShowing(conversationId)) {
                 screens.expandOverlay(conversationId)
             } else {

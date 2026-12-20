@@ -52,4 +52,10 @@ class ScreenSessionsTest {
         assertFalse(sessions.mayRestore("b", "b", window, window, visible = true))
         assertTrue(sessions.backgroundOnly("b"))
     }
+
+    @Test fun spokenWindowRequestsKeepTheWholeTurnOffThePhone() {
+        assertTrue(ScreenPolicy.backgroundOnly("voice", "Открой терминал в отдельном окне"))
+        assertTrue(ScreenPolicy.backgroundOnly("voice", "Open the IDE in a background window"))
+        assertFalse(ScreenPolicy.backgroundOnly("voice", "Открой второй проект"))
+    }
 }

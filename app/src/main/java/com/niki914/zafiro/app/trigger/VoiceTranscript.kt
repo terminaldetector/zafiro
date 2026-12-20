@@ -130,7 +130,7 @@ internal class VoiceEndpoint(private val sampleRate: Int) {
         // One extra decoder chunk for a fragment or possible continuation. Bound
         // the delay even if a fan, music or our own playback keeps the room loud.
         if (held >= sampleRate * 36 / 100) return true
-        if (held == 0 && stable >= sampleRate / 5 && quiet >= sampleRate / 5 && transcriptWaitMs(text) == 0L) {
+        if (stable >= sampleRate / 5 && quiet >= sampleRate / 5 && transcriptWaitMs(text) == 0L) {
             return true
         }
         held += samples

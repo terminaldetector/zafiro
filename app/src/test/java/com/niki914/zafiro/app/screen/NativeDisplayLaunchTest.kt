@@ -81,4 +81,18 @@ class NativeDisplayLaunchTest {
         assertEquals(StartAppResult.Failed, result)
         assertEquals(1, samples.size)
     }
+
+    @Test fun transientMissingRootWaitsForProofAndNeverDuplicatesALaunch() = runTest {
+        val samples = ArrayDeque(listOf(NativePresence.Transition, NativePresence.Pending,
+            NativePresence.Transition, NativePresence.Target))
+        var starts = 0
+        val result = launchAndVerify({ samples.removeFirst() }) { starts++; true }
+        assertEquals(StartAppResult.Ok, result)
+        assertEquals(1, starts)
+    }
+
+    @Test fun obscuredPhoneMustNeverBeTreatedAsAnEmptyDisplay() = runTest {
+        val result = launchAndVerify({ NativePresence.Transition }) { error("Unverified launch") }
+        assertEquals(StartAppResult.Failed, result)
+    }
 }

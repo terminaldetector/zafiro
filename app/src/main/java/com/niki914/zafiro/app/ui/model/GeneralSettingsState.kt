@@ -2,15 +2,23 @@ package com.niki914.zafiro.app.ui.model
 
 import com.niki914.logging.Logger
 import com.niki914.uikit.base.ComposeMVIViewModel
+import com.niki914.zafiro.app.trigger.MAX_GAIN_DB
+import com.niki914.zafiro.app.trigger.MAX_GREETING
+import com.niki914.zafiro.app.trigger.VoiceOutput
+import com.niki914.zafiro.business.application.ApplicationService
 import com.niki914.zafiro.business.permission.Permission
 import com.niki914.zafiro.business.permission.PermissionManager
 import com.niki914.zafiro.business.permission.PermissionState
 import com.niki914.zafiro.repo.XRepo
+import com.niki914.zafiro.service.findService
 import com.niki914.zafiro.service.requireService
 
 data class ExclusionApp(val pkg: String, val title: String)
 
 data class GeneralSettingsUiState(
+    val greeting: String = "",
+    val editingGreeting: String? = null,
+    val gainDb: Int = 3,
     val showExclusions: Boolean = false,
     val blockedApps: Set<String> = com.niki914.zafiro.api.screen.ScreenRestrictions.blocked(),
     val packages: List<ExclusionApp> = emptyList(),
@@ -25,6 +33,11 @@ data class GeneralSettingsUiState(
 
 sealed interface GeneralSettingsIntent {
     data object Load : GeneralSettingsIntent
+    data object EditGreeting : GeneralSettingsIntent
+    data class ChangeGreeting(val text: String) : GeneralSettingsIntent
+    data object DismissGreeting : GeneralSettingsIntent
+    data object SaveGreeting : GeneralSettingsIntent
+    data class VoiceGain(val db: Int, val commit: Boolean) : GeneralSettingsIntent
     data object OpenExclusions : GeneralSettingsIntent
     data object CloseExclusions : GeneralSettingsIntent
     data class Block(val pkg: String, val blocked: Boolean) : GeneralSettingsIntent
@@ -39,11 +52,29 @@ sealed interface GeneralSettingsIntent {
 class GeneralSettingsViewModel :
     ComposeMVIViewModel<GeneralSettingsIntent, GeneralSettingsUiState, Nothing>() {
 
+    private val app get() = findService<ApplicationService>()?.getApplication()
+
     override fun initUiState(): GeneralSettingsUiState = GeneralSettingsUiState()
 
     override suspend fun handleIntent(intent: GeneralSettingsIntent) {
         when (intent) {
             GeneralSettingsIntent.Load -> loadSettings()
+            GeneralSettingsIntent.EditGreeting -> updateState { copy(editingGreeting = greeting) }
+            GeneralSettingsIntent.DismissGreeting -> updateState { copy(editingGreeting = null) }
+            is GeneralSettingsIntent.ChangeGreeting -> updateState {
+                copy(editingGreeting = intent.text.take(MAX_GREETING))
+            }
+            GeneralSettingsIntent.SaveGreeting -> {
+                val text = currentState.editingGreeting?.trim() ?: return
+                val context = app ?: return
+                VoiceOutput.read(context).copy(greeting = text).save(context)
+                updateState { copy(greeting = text, editingGreeting = null) }
+            }
+            is GeneralSettingsIntent.VoiceGain -> {
+                val db = intent.db.coerceIn(0, MAX_GAIN_DB)
+                if (intent.commit) app?.let { VoiceOutput.read(it).copy(gainDb = db).save(it) }
+                updateState { copy(gainDb = db) }
+            }
             GeneralSettingsIntent.OpenExclusions -> {
                 val blocked = com.niki914.zafiro.api.screen.ScreenRestrictions.blocked()
                 updateState { copy(showExclusions = true, blockedApps = blocked) }
@@ -82,6 +113,11 @@ class GeneralSettingsViewModel :
 
     private suspend fun loadSettings() {
         updateState { copy(isLoading = true) }
+        app?.let { context ->
+            val output = VoiceOutput.read(context)
+            val english = context.getSharedPreferences("zephyr_voice", 0).getBoolean("english", false)
+            updateState { copy(greeting = output.opening(english), gainDb = output.gainDb) }
+        }
         runCatching {
             val loadLastConversation = XRepo.loadLastConversationOnStartup()
             val alwaysShowMessageActions = XRepo.alwaysShowMessageActions()

@@ -16,7 +16,7 @@ internal val speechAttributes: AudioAttributes by lazy {
         .build()
 }
 
-// One lease per utterance. Do not duck during model loading, network waits or microphone input.
+// One lease per utterance. Leave music alone during idle listening, network waits and model loading.
 internal class SpeechFocus(private val context: Context) : AutoCloseable {
     private var release: (() -> Unit)? = null
 

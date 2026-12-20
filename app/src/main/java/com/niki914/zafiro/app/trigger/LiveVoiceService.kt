@@ -8,6 +8,7 @@ import android.app.PendingIntent
 import android.app.Service
 import android.content.Context
 import android.content.Intent
+import android.media.AudioManager
 import android.os.PowerManager
 import android.os.SystemClock
 import com.niki914.zafiro.api.Agent
@@ -50,6 +51,7 @@ internal data class VoiceState(
     val ready: Boolean = false,
     val english: Boolean = false,
     val bilingual: Boolean = false,
+    val inputEnglish: Boolean = false,
     val precise: Boolean = false,
     val dialogue: String = "",
     val spoken: String = "",
@@ -128,7 +130,7 @@ class LiveVoiceService : Service() {
     private val listening get() = when {
         state.value.paused -> R.string.voice_paused
         state.value.bilingual -> R.string.voice_listening_bilingual
-        state.value.english -> R.string.voice_listening_en
+        state.value.inputEnglish -> R.string.voice_listening_en
         else -> R.string.voice_listening
     }
     private fun skip() {
@@ -200,6 +202,27 @@ class LiveVoiceService : Service() {
         val started = SystemClock.elapsedRealtime()
         val turns = VoiceTurns(agent)
         var epoch = 0
+        var inputFocus: Job? = null
+        // A child of the session, never of the microphone callback which must return immediately.
+        fun duckMusic() = launch {
+            val focus = SpeechFocus(this@LiveVoiceService)
+            try {
+                if (getSystemService(AudioManager::class.java).isMusicActive) {
+                    focus.start()
+                    delay(6000)
+                }
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (_: RuntimeException) {
+                // Some devices refuse audio focus while a call is active.
+            } finally {
+                focus.close()
+            }
+        }
+        fun releaseInputFocus() {
+            inputFocus?.cancel()
+            inputFocus = null
+        }
         launch {
             LiveVoice.skipReply.collect { if (state.value.speaking) skip() }
         }
@@ -210,6 +233,7 @@ class LiveVoiceService : Service() {
         launch {
             var paused = false
             state.collect {
+                if (it.paused || it.speaking) releaseInputFocus()
                 if (paused != it.paused) {
                     paused = it.paused
                     if (paused) epoch++
@@ -285,46 +309,37 @@ class LiveVoiceService : Service() {
             accepted
         }
         val models = VoiceModels(applicationContext)
-        val bilingual = getSharedPreferences("zephyr_audio", 0).getBoolean("bilingual_asr", false)
-        val precise = getSharedPreferences("zephyr_audio", 0).getBoolean("precise_asr", false)
-        fun baseProgress(progress: Int) {
-            if (LiveVoice.owner === agent) state.update { it.copy(download = if (precise) progress / 3 else progress) }
-        }
-        val model = models.prepare(if (english) VoiceModels.Pack.English else VoiceModels.Pack.Speech) { progress ->
-            baseProgress(when {
-                bilingual -> if (english) progress * 70 / 100 else progress * 24 / 100
-                english -> progress
-                else -> progress * 53 / 100
-            })
-        }
-        if (!english) try {
-            val voice = models.prepare(VoiceModels.Pack.Voice) { progress ->
-                baseProgress(if (bilingual) 24 + progress * 21 / 100 else 53 + progress * 47 / 100)
-            }
-            piper = PiperVoice(this@LiveVoiceService, voice)
-        } catch (_: IOException) {
-            // Android offline TTS remains available if only the optional voice failed to download.
-        }
-        val alternate = if (!bilingual) null else try {
-            models.prepare(if (english) VoiceModels.Pack.Speech else VoiceModels.Pack.English) { progress ->
-                baseProgress(if (english) 70 + progress * 30 / 100 else 45 + progress * 55 / 100)
+        val precise = audioPrefs.getBoolean("precise_asr", false)
+        val baseSize = VoiceModels.Pack.Speech.size + VoiceModels.Pack.English.size +
+            (if (english) 0 else VoiceModels.Pack.Voice.size)
+        val total = baseSize + if (precise) VoiceModels.Pack.Accurate.size else 0
+        var processed = 0L
+        suspend fun prepare(pack: VoiceModels.Pack) = try {
+            models.prepare(pack) { progress ->
+                val percent = ((processed * 100 + pack.size.toLong() * progress) / total).toInt()
+                if (LiveVoice.owner === agent) state.update { it.copy(download = percent) }
             }
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (_: Exception) {
-            // A cached primary must remain usable offline even if the second model is unavailable.
+            // A missing pack must not prevent listening with the other cached model.
             null
+        } finally {
+            processed += pack.size
         }
-        val accurate = if (!precise) null else try {
-            models.prepare(VoiceModels.Pack.Accurate) { progress ->
-                if (LiveVoice.owner === agent) state.update { it.copy(download = 33 + progress * 67 / 100) }
-            }
-        } catch (e: CancellationException) {
-            throw e
-        } catch (_: Exception) {
-            state.update { it.copy(error = R.string.voice_refine_failed) }
-            null
+        // Keep decoder order independent of the reply voice, including close language scores.
+        val russian = prepare(VoiceModels.Pack.Speech)
+        val en = prepare(VoiceModels.Pack.English)
+        val model = russian ?: en ?: throw IOException("No streaming speech model available")
+        val alternate = if (russian != null) en else null
+        if (!english) prepare(VoiceModels.Pack.Voice)?.let { voice ->
+            val synthesizer = PiperVoice(this@LiveVoiceService, voice)
+            piper = synthesizer
+            // Native generation may outlive cancellation. Release only after all speech jobs exit.
+            scope.coroutineContext[Job]!!.invokeOnCompletion { synthesizer.close() }
         }
+        val accurate = if (precise) prepare(VoiceModels.Pack.Accurate) else null
+        if (precise && accurate == null) state.update { it.copy(error = R.string.voice_refine_failed) }
         // Coroutine delays count uptime. A suspended phone can resume past the actual session limit.
         lastInput = SystemClock.elapsedRealtime()
         if (lastInput - started >= MAX_SESSION) return@coroutineScope finishSession()
@@ -538,7 +553,7 @@ class LiveVoiceService : Service() {
                     agent.stop()
                 }
                 else -> {
-                    val cleaned = cleanTranscript(command, english && !state.value.bilingual)
+                    val cleaned = cleanTranscript(command, state.value.inputEnglish)
                     if (submit(cleaned) && turns.pending.isNotBlank() && refining == 0 &&
                         !state.value.speaking && state.value.partial.isBlank() && transcriptWaitMs(turns.pending) == 0L &&
                         turns.flush(manager.main) { startParallel(it) }
@@ -616,9 +631,14 @@ class LiveVoiceService : Service() {
                         ready = true,
                         download = null,
                         bilingual = dual,
-                        error = if (bilingual && !dual) R.string.voice_bilingual_fallback else it.error,
+                        inputEnglish = russian == null,
+                        error = if (!dual) R.string.voice_bilingual_fallback else it.error,
                     ) }
                     getSystemService(NotificationManager::class.java).notify(ID, notification(listening))
+                    val opening = VoiceOutput.read(applicationContext).opening(english)
+                    if (opening.isNotBlank() && !state.value.paused && state.value.partial.isBlank() && sequence == 0L) {
+                        play(opening, watchUpdate = true, ticket = questions.generation)
+                    }
                 }
             },
             refine = accurate != null,
@@ -630,7 +650,13 @@ class LiveVoiceService : Service() {
                 }
                 lastInput = SystemClock.elapsedRealtime()
                 sequence++
+                if (final || text.isBlank()) releaseInputFocus()
                 if (!final) {
+                    // One bounded request per utterance. Do not duck throughout hands-free listening
+                    // or during the offline pass. Losing focus cancels only this child job.
+                    if (inputFocus == null && text.count(Char::isLetter) >= 4) {
+                        inputFocus = duckMusic()
+                    }
                     state.update { it.copy(partial = text, error = null) }
                 } else if (((!refinementAvailable || audio == null) && refining == 0) ||
                     spokenCommand(stripWakeWord(text)) in immediateVoiceCommands) {

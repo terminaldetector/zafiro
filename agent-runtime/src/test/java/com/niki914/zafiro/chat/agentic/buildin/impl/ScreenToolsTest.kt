@@ -450,6 +450,8 @@ class ScreenToolsTest {
             check(owner == "mine")
             return hints
         }
+        var background = false
+        override fun backgroundOnly(conversationId: String) = background && conversationId == "mine"
         var allocations = 0
         var closed: ScreenId? = null
         override suspend fun openWindow(owner: String, orientation: VirtualDisplayOrientation): OpenResult {
@@ -492,5 +494,23 @@ class ScreenToolsTest {
             closed = id
             return CloseResult.Closed
         }
+    }
+
+    @Test fun backgroundAppCommandsWithPhoneDefaultReuseOnlyTheOwnedDisplay() = runTest {
+        screens.background = true
+        screens.hints = mapOf(screens.first.id to "last_package=org.editor")
+        val result = inChat("open", """{"kind":"global","screen":"phone","package_name":"org.editor"}""")
+        assertTrue(result.payload.startsWith("vd-1\t"))
+        assertEquals(0, screens.allocations)
+        assertNull(screen.shown)
+    }
+
+    @Test fun backgroundAppWithoutDisplayAllocatesAndCleansUpOnDenial() = runTest {
+        screens.background = true
+        screens.second.reject = true
+        val result = inChat("open", """{"kind":"global","package_name":"org.editor"}""")
+        assertEquals("SECONDARY_ACTIVITY_DENIED", result.code)
+        assertEquals(screens.second.id, screens.closed)
+        assertNull(screen.shown)
     }
 }

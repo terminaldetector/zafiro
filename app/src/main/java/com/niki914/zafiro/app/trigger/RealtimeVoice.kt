@@ -302,6 +302,7 @@ internal class RealtimeVoice(private val context: Context) {
                 val message = realtimeMessage(prompt, voice)
                 session.exchange(transport, request, config.id, config.proxy, voice, message) { next ->
                     val focus = SpeechFocus(context)
+                    val gain = VoiceGain(VoiceOutput.read(context).gainDb)
                     var output: AudioTrack? = null
                     var size = 0
                     try {
@@ -320,6 +321,7 @@ internal class RealtimeVoice(private val context: Context) {
                                         focus.start()
                                         track.play()
                                     }
+                                    gain.amplify(event.pcm)
                                     var offset = 0
                                     while (offset < event.pcm.size) {
                                         currentCoroutineContext().ensureActive()

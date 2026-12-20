@@ -3,16 +3,22 @@ package com.niki914.zafiro.app.ui.model
 import androidx.lifecycle.viewModelScope
 import com.niki914.logging.Logger
 import com.niki914.uikit.base.ComposeMVIViewModel
-import com.niki914.zafiro.api.screen.OpenKind
 import com.niki914.zafiro.api.screen.OpenResult
+import com.niki914.zafiro.api.screen.ScreenKind
 import com.niki914.zafiro.api.screen.Screens
+import com.niki914.zafiro.api.screen.ShowResult
+import com.niki914.zafiro.api.screen.ShowTarget
+import com.niki914.zafiro.api.screen.VirtualDisplayOrientation
+import com.niki914.zafiro.app.screen.AppScreens
 import com.niki914.zafiro.app.screen.RecentVirtualDisplayAppsStore
 import com.niki914.zafiro.app.screen.VirtualDisplayAppItem
 import com.niki914.zafiro.app.screen.loadVirtualDisplayAppItems
 import com.niki914.zafiro.app.screen.resolveRecentAppItems
 import com.niki914.zafiro.repo.XRepo
 import com.niki914.zafiro.service.findService
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 internal data class VirtualDisplayUiState(
     val isLoadingApps: Boolean = true,
@@ -91,10 +97,28 @@ internal class VirtualDisplayViewModel :
         try {
             // WHY: manual virtual display launch counts as explicit phone-use consent.
             XRepo.setPhoneUseConsentGranted(true)
-            when (val result = screens.open(OpenKind.VirtualDisplay, ownerConversationId = conversationId)) {
+            when (val result = screens.openWindow(conversationId, VirtualDisplayOrientation.Portrait)) {
                 is OpenResult.Opened -> {
-                    screens.launchApp(result.info.id, packageName)
-                    sendEffect(VirtualDisplayEffect.CreatedAndClose)
+                    val info = result.info
+                    if (info.kind != ScreenKind.VirtualDisplay) {
+                        sendEffect(VirtualDisplayEffect.Failed("UNKNOWN_SCREEN"))
+                        return
+                    }
+                    var keep = false
+                    try {
+                        val target = screens.get(info.id, conversationId)
+                            ?.takeIf { it.id == info.id && it.kind == ScreenKind.VirtualDisplay }
+                        val shown = target?.show(ShowTarget.PackageName(packageName))
+                        if (shown is ShowResult.Shown) {
+                            keep = true
+                            AppScreens.selectWindow(conversationId, info.id)
+                            sendEffect(VirtualDisplayEffect.CreatedAndClose)
+                        } else {
+                            sendEffect(VirtualDisplayEffect.Failed((shown as? ShowResult.Failed)?.code ?: "UNKNOWN_SCREEN"))
+                        }
+                    } finally {
+                        if (!keep) withContext(NonCancellable) { screens.close(info.id, conversationId) }
+                    }
                 }
 
                 is OpenResult.Rejected -> {

@@ -191,6 +191,7 @@ sealed interface HomeChatIntent {
     data class SelectModel(val configId: String, val modelId: String) : HomeChatIntent
     data class UpdateThinkingLevel(val configId: String, val wireValue: String) : HomeChatIntent
     data object RefreshConfigs : HomeChatIntent
+    data object NewWindow : HomeChatIntent
     data object NextWindow : HomeChatIntent
     data object OpenVirtualDisplay : HomeChatIntent
     data object RequestTerminateVirtualDisplay : HomeChatIntent

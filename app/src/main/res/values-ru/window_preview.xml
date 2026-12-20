@@ -8,4 +8,10 @@
     <string name="window_preview_controls">Показать управление окном</string>
     <string name="window_preview_back">Назад</string>
     <string name="window_preview_home">Список приложений</string>
+    <string name="window_new">Открыть приложение в новом окне</string>
+    <string name="window_denied">Android запрещает запуск этого приложения на дополнительном дисплее</string>
+    <string name="window_unconfirmed">Android не подтвердил запуск во внутреннем окне</string>
+    <string name="window_locked">Разблокируйте устройство для запуска приложения</string>
+    <string name="window_limit">Закройте одно из окон и повторите попытку</string>
+    <string name="window_blocked">Управление этим приложением запрещено</string>
 </resources>
