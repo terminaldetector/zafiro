@@ -89,6 +89,13 @@
             android:authorities="${applicationId}.hookprovider"
             android:exported="true" />
 
+        <activity android:name="com.journeyapps.barcodescanner.CaptureActivity" tools:node="remove" />
+        <activity
+            android:name="com.niki914.zafiro.app.mesh.MeshScannerActivity"
+            android:exported="false"
+            android:stateNotNeeded="true"
+            android:theme="@style/zxing_CaptureTheme" />
+
         <activity
             android:name="com.niki914.zafiro.app.MainActivity"
             android:exported="true"

@@ -1,6 +1,7 @@
 // githooks:ignore-file file-token-limit
 package com.niki914.zafiro.app.ui.home
 
+import android.Manifest
 import android.app.Activity
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
@@ -199,6 +200,20 @@ internal fun HomePageContentBody(
             Logger.w(ATTACH_LOG_TAG, "camera result not ok resultCode=${result.resultCode}")
             target?.file?.let { tryIgnore { it.delete() } }
         }
+    }
+
+    fun launchCapture() {
+        val target = createCameraTarget(context)
+        if (target == null) {
+            Logger.w(ATTACH_LOG_TAG, "camera: output target unavailable")
+        } else {
+            pendingCapture = target
+            takePicture.launch(target.uri)
+        }
+    }
+
+    val cameraPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { allowed ->
+        if (allowed) launchCapture()
     }
 
     BoxWithConstraints(
@@ -428,13 +443,7 @@ internal fun HomePageContentBody(
                     )
                 },
                 onCameraClick = {
-                    val target = createCameraTarget(context)
-                    if (target == null) {
-                        Logger.w(ATTACH_LOG_TAG, "camera: output target unavailable")
-                    } else {
-                        pendingCapture = target
-                        takePicture.launch(target.uri)
-                    }
+                    cameraPermission.launch(Manifest.permission.CAMERA)
                 },
                 onFileClick = { filePicker.launch(arrayOf("*/*")) },
                 onFolderClick = { folderPicker.launch(null) },

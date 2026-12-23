@@ -2,6 +2,7 @@ package com.niki914.zafiro.app.mesh
 
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
@@ -14,11 +15,17 @@ internal class MeshNode(
     private val answer: (String) -> Flow<String>,
     private val publish: (MeshState) -> Unit,
     private val clock: () -> Long = System::currentTimeMillis,
+    private val role: MeshRole = MeshRole.Group,
+    private val hub: String = "",
+    private val execute: suspend (DeviceCommand, String) -> String = { _, _ -> "unavailable" },
 ) {
     private class Member(val peer: MeshPeer, val term: Long, val model: String, val time: Long)
     private class Pending(val peer: String, val frame: String, val start: Long, var last: Long)
     private class Request(val packet: Packet, val question: String)
-    private class Assignment(val peer: String, val start: Long, var length: Int = 0)
+    private class Assignment(
+        val peer: String, val start: Long, var length: Int = 0,
+        val result: CompletableDeferred<String>? = null, val deadline: Long = start + 900000,
+    )
     private val members = linkedMapOf<String, Member>()
     private val outbox = linkedMapOf<String, Pending>()
     private val seen = linkedMapOf<String, Long>()
@@ -31,7 +38,8 @@ internal class MeshNode(
     private var running = 0
     private var lastHello = 0L
     private val self get() = wire.self
-    var state = MeshState(self = self, coordinator = self, connecting = true)
+    private val leader get() = if (role == MeshRole.Device) hub else self
+    var state = MeshState(self = self, coordinator = leader, connecting = true, role = role)
         private set
 
     private fun update(value: MeshState) {
@@ -43,18 +51,26 @@ internal class MeshNode(
 
     private fun elect() {
         val terms = members.mapValues { it.value.term } + (self to term)
-        val winner = terms.keys.minWith(compareByDescending<String> { terms[it] }.thenBy { it })
+        val winner = if (role != MeshRole.Group) leader else terms.keys.minWith(compareByDescending<String> { terms[it] }.thenBy { it })
         update(state.copy(coordinator = winner, peers = members.mapValues { it.value.peer.name },
-            models = members.mapValues { it.value.model } + (self to model)))
+            devices = members.filterValues { it.model == "device@$leader" }.keys,
+            models = members.mapValues { it.value.model.takeUnless { name -> name.startsWith("device@") }.orEmpty() } +
+                (self to model)))
+    }
+
+    fun allowMedia(value: Boolean) {
+        if (role == MeshRole.Device) update(state.copy(allowMedia = value))
     }
 
     fun claim() {
+        if (role != MeshRole.Group) return
         term = maxOf(term, members.values.maxOfOrNull { it.term } ?: 0L) + 1
         elect()
         hello()
     }
 
     fun advertise(label: String) {
+        if (role == MeshRole.Device) return
         val next = label.filterNot { it.isISOControl() || it.category == CharCategory.FORMAT }.take(160)
         if (next == model) return
         model = next
@@ -64,7 +80,8 @@ internal class MeshNode(
 
     private fun hello() {
         lastHello = clock()
-        emit(wire.encode(null, MeshWire.newId(), "hello", "$term:$model", "", lastHello), "")
+        val label = if (role == MeshRole.Device) "device@$hub" else model
+        emit(wire.encode(null, MeshWire.newId(), "hello", "$term:$label", "", lastHello), "")
     }
 
     fun link(kind: String, up: Boolean) {
@@ -100,7 +117,7 @@ internal class MeshNode(
     }
 
     fun send(to: String, kind: String, text: String, effort: String = "") {
-        if (kind !in setOf("task", "message", "context", "status") || text.isBlank() || text.length > 2000 ||
+        if ((kind == "task" && role != MeshRole.Group) || kind !in setOf("task", "message", "context", "status") || text.isBlank() || text.length > 2000 ||
             effort !in setOf("", "low", "medium", "high") || (kind == "task" && state.coordinator != self)
         ) return fail("invalid")
         val targets = if (to == "*" && kind == "task") members.values.toList() else listOfNotNull(members[to])
@@ -120,8 +137,14 @@ internal class MeshNode(
         if (state.connected && now - lastHello >= 15000) hello()
         seen.entries.removeAll { it.value < now }
         routed.entries.removeAll { it.value < now - 4500 }
-        assigned.entries.removeAll { now - it.value.start > 900000 }
-        pending.filterValues { now - it.packet.sent > 600000 }.keys.toList().forEach { decide(it, false) }
+        assigned.entries.removeAll { (id, job) ->
+            if (now < job.deadline && job.result?.isCancelled != true) false else {
+                outbox.remove(id)
+                job.result?.complete("timeout")
+                true
+            }
+        }
+        pending.filterValues { now - it.packet.sent >= (if (it.packet.kind == "command") 45000L else 600000L) }.keys.toList().forEach { decide(it, false) }
         var budget = 6
         for ((id, item) in outbox.toMap()) {
             if (now - item.start >= 120000) {
@@ -163,9 +186,11 @@ internal class MeshNode(
             if (outbox[p.reply]?.peer == peer.id) outbox.remove(p.reply)
             return
         }
-        if (p.kind !in setOf("task", "message", "context", "status", "progress", "result")) return
+        if (p.kind == "task" && role != MeshRole.Group) return
+        if (p.kind == "command" && (role != MeshRole.Device || peer.id != hub || old == null)) return
+        if (p.kind !in setOf("command", "task", "message", "context", "status", "progress", "result")) return
         if (p.kind != "progress") {
-            if (route !in seen && (seen.size >= 2048 || (p.kind == "task" && pending.size >= 16))) return
+            if (route !in seen && (seen.size >= 2048 || ((p.kind == "task" || p.kind == "command") && pending.size >= 16))) return
             if (p.kind == "task" && old == null && route !in seen) return
             transmit(peer, "ack", "", p.id, false)
             if (seen.putIfAbsent(route, p.sent + 151000) != null) return
@@ -173,6 +198,25 @@ internal class MeshNode(
         val ref = p.reply.ifEmpty { p.id }
         val label = "${peer.name} · ${peer.id.takeLast(8)} · #${ref.takeLast(6)}"
         when (p.kind) {
+            "command" -> {
+                val command = DeviceCommand.parse(p.text.substringBefore('\n')) ?: return
+                val value = p.text.substringAfter('\n', "")
+                if (!command.valid(value) || p.reply.isNotEmpty() || p.sent > now + 5000 ||
+                    now - p.sent >= 12000 || (command.media && !state.allowMedia)) {
+                    return transmit(peer, "result", "denied", p.id)
+                }
+                when (command) {
+                    DeviceCommand.Open -> {
+                        pending[route] = Request(p, value)
+                        show(MeshItem(route, label, value, "open_app", true))
+                    }
+                    DeviceCommand.Message -> {
+                        show(MeshItem(route, label, value, "message"))
+                        transmit(peer, "result", "delivered", p.id)
+                    }
+                    else -> runCommand(p, command, value)
+                }
+            }
             "task" -> {
                 if (state.coordinator != peer.id) {
                     transmit(peer, "result", "⚠ coordinator", p.id)
@@ -186,6 +230,11 @@ internal class MeshNode(
             "progress", "result" -> {
                 val job = assigned[ref] ?: return
                 if (job.peer != peer.id || (p.kind == "progress" && p.text.length <= job.length)) return
+                if (job.result != null) {
+                    if (p.kind != "result" || now >= job.deadline) return
+                    outbox.remove(ref)
+                    job.result.complete(p.text.take(512))
+                }
                 job.length = p.text.length
                 if (p.kind == "result") assigned.remove(ref)
                 show(MeshItem("answer:$ref", label, p.text, p.kind))
@@ -198,12 +247,63 @@ internal class MeshNode(
         }
     }
 
+    // A coordinator uses one ticket per target. Register it before emitting even on a loopback link.
+    fun request(to: String, command: DeviceCommand, value: String): Map<String, CompletableDeferred<String>> {
+        if (role != MeshRole.Hub || !state.connected || !command.valid(value)) return emptyMap()
+        val targets = members.values.filter { it.peer.id in state.devices && (to == "*" || it.peer.id == to) }
+        if (targets.isEmpty() || outbox.size + targets.size > 32 || assigned.size + targets.size > 64) return emptyMap()
+        val now = clock()
+        return targets.associate { member ->
+            val id = MeshWire.newId()
+            val peer = member.peer
+            val result = CompletableDeferred<String>()
+            val frame = wire.encode(peer, id, "command", command.wire + "\n" + value, "", now)
+            assigned[id] = Assignment(peer.id, now, result = result,
+                deadline = now + if (command == DeviceCommand.Open) 50000 else 12000)
+            outbox[id] = Pending(peer.id, frame, now, now)
+            emit(frame, "")
+            show(MeshItem("out:$id", "→ ${peer.name} · #${id.takeLast(6)}", command.wire + " " + value, "command"))
+            peer.id to result
+        }
+    }
+
+    fun closeRequests() {
+        assigned.values.forEach { it.result?.complete("disconnected") }
+        assigned.clear()
+        outbox.clear()
+    }
+
+    private fun runCommand(packet: Packet, command: DeviceCommand, value: String) {
+        if (running >= 2) return transmit(packet.from, "result", "busy", packet.id)
+        running++
+        scope.launch {
+            try {
+                val response = withTimeoutOrNull(4000) {
+                    if (command.media && !state.allowMedia) "denied" else execute(command, value)
+                } ?: "timeout"
+                transmit(packet.from, "result", response.take(512), packet.id)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                transmit(packet.from, "result", "failed", packet.id)
+            } finally {
+                running--
+            }
+        }
+    }
+
     fun decide(id: String, allow: Boolean) {
         if (allow && running >= 2) return fail("full")
         val request = pending.remove(id) ?: return
         val p = request.packet
         update(state.copy(inbox = state.inbox.map { if (it.id == id) it.copy(pending = false) else it }))
         if (!allow) return transmit(p.from, "result", "✗", p.id)
+        if (p.kind == "command") {
+            if (p.from.id != hub || hub !in members || clock() - p.sent >= 45000) {
+                return transmit(p.from, "result", "expired", p.id)
+            }
+            return runCommand(p, DeviceCommand.Open, request.question)
+        }
         running++
         scope.launch {
             try {

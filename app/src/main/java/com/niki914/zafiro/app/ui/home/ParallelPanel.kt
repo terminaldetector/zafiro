@@ -31,7 +31,6 @@ import com.niki914.zafiro.app.R
 import com.niki914.zafiro.app.parallel.ParallelTask
 import com.niki914.zafiro.app.parallel.RecurringTask
 import com.niki914.zafiro.app.ui.content.GameModeContent
-import com.niki914.zafiro.app.ui.model.GameModeViewModel
 import com.niki914.zafiro.app.ui.model.home.ParallelPanelIntent
 import com.niki914.zafiro.app.ui.model.home.ParallelPanelState
 import com.niki914.zafiro.app.ui.model.home.ParallelPanelViewModel
@@ -45,8 +44,7 @@ import java.util.Date
 @Composable
 internal fun ParallelEntry(viewModel: ParallelPanelViewModel, onOpen: () -> Unit) {
     val state by viewModel.uiStateFlow.collectAsState()
-    val game by pageViewModel<GameModeViewModel>().uiStateFlow.collectAsState()
-    val active = state.activeCount + if (game.running) 1 else 0
+    val active = state.activeCount
     val label = if (state.approvals + state.proposals > 0) {
         stringResource(R.string.parallel_review_count, state.proposals, state.approvals)
     } else stringResource(R.string.parallel_count, active, state.schedules.size)
@@ -64,9 +62,6 @@ internal fun ParallelEntry(viewModel: ParallelPanelViewModel, onOpen: () -> Unit
 @Composable
 internal fun ParallelPanel(viewModel: ParallelPanelViewModel, onConversation: (String) -> Unit) {
     val state by viewModel.uiStateFlow.collectAsState()
-    // The home page owns the session even while its dialog or the game tab is hidden.
-    val gameViewModel = pageViewModel<GameModeViewModel>()
-    val game by gameViewModel.uiStateFlow.collectAsState()
     val latestOpen by rememberUpdatedState(onConversation)
     val focus = LocalFocusManager.current
     LaunchedEffect(viewModel) {
@@ -99,7 +94,7 @@ internal fun ParallelPanel(viewModel: ParallelPanelViewModel, onConversation: (S
                             val mark = when (tab) {
                                 ParallelTab.Regular -> state.schedules.any { it.status == "approval" || it.status == "proposed" }
                                 ParallelTab.Now -> state.tasks.any { it.status == "approval" }
-                                ParallelTab.Game -> game.running
+                                ParallelTab.Game -> false
                             }
                             ZafiroChip(
                                 selected = tab == state.tab,
@@ -107,10 +102,6 @@ internal fun ParallelPanel(viewModel: ParallelPanelViewModel, onConversation: (S
                                 label = if (mark) "• $title" else title,
                             )
                         }
-                    }
-                    if (state.tab == ParallelTab.Game && game.running) {
-                        Text(stringResource(R.string.parallel_game_progress, game.actionCount),
-                            color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.labelLarge)
                     }
                 }
             },
@@ -131,7 +122,7 @@ internal fun ParallelPanel(viewModel: ParallelPanelViewModel, onConversation: (S
                             ZafiroTonalButton(text = stringResource(action.label()), onClick = { send(ParallelPanelIntent.Confirm) })
                         }
                         // ZafiroDialog owns the single scrollable area.
-                        state.tab == ParallelTab.Game -> GameModeContent(viewModel = gameViewModel, embedded = true)
+                        state.tab == ParallelTab.Game -> GameModeContent()
                         state.editing -> ScheduleForm(state, send)
                         state.regular -> {
                             Text(stringResource(R.string.parallel_capacity, state.schedules.size),
@@ -156,7 +147,6 @@ internal fun ParallelPanel(viewModel: ParallelPanelViewModel, onConversation: (S
                 ZafiroDialogButton(
                     text = stringResource(when {
                         back -> R.string.parallel_back
-                        state.tab == ParallelTab.Game && game.running -> R.string.parallel_minimize
                         else -> R.string.parallel_close
                     }),
                     onClick = { send(close) },

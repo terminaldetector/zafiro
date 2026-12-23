@@ -1,0 +1,7 @@
+<resources>
+    <string name="provider_key_pool">Ключей в профиле — %1$d. Введите по одному на строку. При отказе ключа, нехватке средств или лимите Zephyr попробует следующий.</string>
+    <string name="provider_backup">Резервный профиль</string>
+    <string name="provider_backup_off">Выключено</string>
+    <string name="provider_backup_setup">Сохраните второй профиль, чтобы разрешить автоматическое переключение.</string>
+    <string name="provider_backup_hint">Если ключи исчерпаны или сервис недоступен, выбранный провайдер получит контекст чата, вложения и результаты инструментов. Возможны расходы по его тарифу.</string>
+</resources>

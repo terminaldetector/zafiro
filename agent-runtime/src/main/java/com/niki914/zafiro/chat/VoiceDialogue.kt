@@ -5,6 +5,9 @@ import com.niki914.okia.message.Message
 import com.niki914.okia.message.ThinkingLevel
 import com.niki914.zafiro.settings.model.RuntimeLlmConfig
 import com.niki914.okia.protocol.ProtocolEvent
+import com.niki914.okia.protocol.ChatRequest
+import com.niki914.okia.protocol.ProtocolCompatMapper
+import com.niki914.okia.protocol.openChat
 import com.niki914.okia.protocol.RequestSnapshot
 import com.niki914.okia.transport.HttpTimeouts
 import com.niki914.okia.transport.OkHttpEngine
@@ -23,6 +26,7 @@ fun meshDialogue(local: RuntimeLlmConfig, question: String): Flow<String> {
     require(local.endpoint.isNotBlank() && local.model.isNotBlank())
     val config = ResolvedLlmConfig(
         endpoint = local.endpoint, apiKey = local.apiKey, model = local.model,
+        additionalApiKeys = local.additionalApiKeys, fallback = local.fallback,
         baseSystemPrompt = "", finalSystemPrompt = "", proxy = local.proxy, headers = local.headers,
         maxTokens = local.maxTokens, thinkingLevel = local.thinkingLevel.takeIf(String::isNotBlank)?.let(ThinkingLevel::fromWire),
     )
@@ -33,7 +37,7 @@ private fun readOnlyDialogue(
     protocol: LlmProtocol, config: ResolvedLlmConfig, prompt: String, mesh: Boolean,
 ): Flow<String> = flow {
     val wire = protocol.toChatProtocol()
-    val engine = OkHttpEngine(proxyUrl = config.proxy)
+    val engine = config.pooledEngine() ?: OkHttpEngine(proxyUrl = config.proxy)
     try {
         val snapshot = RequestSnapshot(
             endpoint = config.endpoint, apiKey = config.apiKey, model = config.model, headers = config.headers,
@@ -51,9 +55,11 @@ private fun readOnlyDialogue(
             temperature = 1.0f, maxTokens = config.maxTokens.coerceIn(1, if (mesh) 4096 else 512),
             timeouts = HttpTimeouts(8000, if (mesh) 60000 else 18000, 8000), tools = emptyList(), thinkingLevel = config.thinkingLevel,
         )
-        val request = wire.buildRequest(snapshot, listOf(Message.User(listOf(ContentBlock.Text(prompt)))))
-        val response = engine.stream(request) as? StreamResponse.Ok ?: error("Dialogue unavailable")
-        wire.parseStream(response.lines).collect { event ->
+        val history = listOf(Message.User(listOf(ContentBlock.Text(prompt))))
+        val request = ChatRequest(wire.buildRequest(snapshot, history), ProtocolCompatMapper.from(wire), snapshot, history)
+        val exchange = engine.openChat(request)
+        if (exchange.response is StreamResponse.Error) error("Dialogue unavailable")
+        exchange.events.collect { event ->
             when (event) {
                 is ProtocolEvent.TextDelta -> emit(event.text)
                 is ProtocolEvent.Error -> throw event.cause

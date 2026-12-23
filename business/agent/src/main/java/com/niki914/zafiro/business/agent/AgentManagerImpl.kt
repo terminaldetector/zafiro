@@ -65,7 +65,8 @@ class AgentManagerImpl(
             existing
         } else {
             Logger.i(LOG_TAG, "loading new agent into container id=$conversationId")
-            val newAgent = createPersistentAgent()
+            // This load registers synchronously below. A second observer could re-register it after destroy.
+            val newAgent = AgentImpl(engine = AgentSessionEngine(), isPersistent = true)
             try {
                 newAgent.load(ConversationId(conversationId))
             } catch (t: Throwable) {
@@ -156,7 +157,7 @@ class AgentManagerImpl(
             val job = scope.launch {
                 agent.status.collect { state ->
                     _activeStates.update { current ->
-                        current + (id to state)
+                        if (activeAgents[id] === agent) current + (id to state) else current
                     }
                     if (state is AgentState.Idle) {
                         trimIdleBackgroundAgents()

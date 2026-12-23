@@ -88,6 +88,7 @@ internal fun ConfigurePageRoute(
         onModelChange = { model ->
             viewModel.sendIntent(ConfigureIntent.UpdateModel(model))
         },
+        onFallbackSelected = { viewModel.sendIntent(ConfigureIntent.SelectFallback(it)) },
         onApiKeyChange = { apiKey ->
             viewModel.sendIntent(ConfigureIntent.UpdateApiKey(apiKey))
         },

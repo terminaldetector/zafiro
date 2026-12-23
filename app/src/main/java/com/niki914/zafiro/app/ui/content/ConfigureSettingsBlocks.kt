@@ -103,12 +103,20 @@ internal fun ConfigureConnectionSettingsBlock(
     onEndpointChange: (String) -> Unit,
     onModelChange: (String) -> Unit,
     onApiKeyChange: (String) -> Unit,
+    onFallbackSelected: (String) -> Unit,
     onToggleApiKeyVisibility: () -> Unit,
     onHeadersChange: ((String) -> Unit)? = null,
     onShowModelCatalogSheet: () -> Unit = {},
     onShowAddModelDialog: () -> Unit = {},
 ) {
     val onClearActiveField = fieldController.clearActiveField
+    var showBackup by rememberSaveable { mutableStateOf(false) }
+    val disabled = stringResource(R.string.provider_backup_off)
+    val choices = listOf("" to disabled) + uiState.fallbackOptions.map {
+        it.id to listOf(it.name, it.modelId, it.host).joinToString(" · ")
+    }
+    val selected = choices.firstOrNull { it.first == uiState.fallbackId } ?: choices.first()
+    val backupHint = stringResource(if (choices.size == 1) R.string.provider_backup_setup else R.string.provider_backup_hint)
     SettingsConnectedGroup {
         item { shape, isStandalone, _ ->
             SettingControlledExpandableTextItem(
@@ -124,12 +132,13 @@ internal fun ConfigureConnectionSettingsBlock(
                 value = uiState.apiKeyInput,
                 onValueChange = onApiKeyChange,
                 placeholder = stringResource(R.string.ui_onboard_configure_api_key_placeholder),
-                description = uiState.apiKeyErrorResId?.let { stringResource(it) },
+                description = uiState.apiKeyErrorResId?.let { stringResource(it) }
+                    ?: stringResource(R.string.provider_key_pool, uiState.keys.size),
                 enabled = !uiState.isSaving,
                 shape = shape,
                 isStandaloneCard = isStandalone,
                 minLines = 1,
-                maxLines = 1,
+                maxLines = 6,
                 secretVisible = uiState.apiKeyVisible,
                 onToggleSecretVisibility = onToggleApiKeyVisibility,
                 toggleSecretVisibleContentDescription = stringResource(
@@ -138,6 +147,21 @@ internal fun ConfigureConnectionSettingsBlock(
                 toggleSecretHiddenContentDescription = stringResource(
                     R.string.ui_onboard_configure_api_key_hide,
                 ),
+            )
+        }
+        item { shape, isStandalone, _ ->
+            SettingsListItem(
+                title = stringResource(R.string.provider_backup),
+                currentState = selected.second,
+                summary = backupHint,
+                showChevron = choices.size > 1,
+                enabled = choices.size > 1 && !uiState.isSaving,
+                shape = shape,
+                isStandaloneCard = isStandalone,
+                onClick = {
+                    onClearActiveField()
+                    showBackup = true
+                },
             )
         }
         item { shape, isStandalone, _ ->
@@ -250,6 +274,20 @@ internal fun ConfigureConnectionSettingsBlock(
             }
         }
     }
+    ZafiroSingleChoiceDialog(
+        visible = showBackup,
+        onDismissRequest = { showBackup = false },
+        title = stringResource(R.string.provider_backup),
+        hint = backupHint,
+        options = choices,
+        selectedId = selected.first,
+        optionId = { it.first },
+        optionLabel = { it.second },
+        onSelect = { option ->
+            onFallbackSelected(option.first)
+            showBackup = false
+        },
+    )
 }
 
 @Composable

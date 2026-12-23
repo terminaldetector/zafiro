@@ -1,0 +1,7 @@
+<resources>
+    <string name="provider_key_pool">Keys in profile — %1$d. Enter one per line. Zephyr tries the next key on rejection, insufficient credit or rate limits.</string>
+    <string name="provider_backup">Backup profile</string>
+    <string name="provider_backup_off">Off</string>
+    <string name="provider_backup_setup">Save another profile to enable automatic failover.</string>
+    <string name="provider_backup_hint">If all keys are unavailable or the service is down, the selected provider will receive chat context, attachments and tool results. Its rates may apply.</string>
+</resources>

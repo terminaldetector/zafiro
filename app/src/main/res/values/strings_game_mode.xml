@@ -1,7 +1,7 @@
 <resources>
     <string name="ui_game_mode">游戏模式</string>
-    <string name="ui_game_mode_summary">在虚拟屏幕上测试游戏</string>
-    <string name="ui_game_mode_description">输入游戏包名和测试目标。所选模型将接收游戏截图。每次会话最多运行 2 分钟，执行 12 次手势。</string>
+    <string name="ui_game_mode_summary">实验已暂停</string>
+    <string name="ui_game_mode_description">游戏模式暂不可用。实时操控需要支持视频流的模型。目前已停用游戏截屏和手势。</string>
     <string name="ui_game_mode_package">游戏的 Android 包名</string>
     <string name="ui_game_mode_objective">测试目标</string>
     <string name="ui_game_mode_start">开始游戏测试</string>

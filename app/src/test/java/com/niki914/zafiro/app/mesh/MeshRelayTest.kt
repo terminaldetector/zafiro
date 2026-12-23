@@ -1,3 +1,4 @@
+// 保护：真实中继广播同时连接三台手机时，应将结果返回给正确的协调者。
 package com.niki914.zafiro.app.mesh
 
 import kotlinx.coroutines.CoroutineScope
@@ -17,7 +18,27 @@ import java.util.concurrent.TimeUnit
 
 class MeshRelayTest {
     // Optional end-to-end test. A loopback interceptor exists only here, never in the APK.
-    @Test fun liveThreeWayRelay() {
+    @Test fun liveThreeWayRelay() = relayNetwork(single = false) { nodes ->
+        nodes[0].claim()
+        while (nodes.any { it.state.coordinator != nodes[0].wire.self }) delay(10)
+        nodes[0].send("*", "task", "test")
+        for (node in nodes.drop(1)) {
+            while (node.state.inbox.none { it.pending }) delay(10)
+            node.decide(node.state.inbox.single { it.pending }.id, true)
+        }
+        while (nodes[0].state.inbox.count { it.kind == "result" } < 2) delay(10)
+        assertEquals(setOf("reply from 1", "reply from 2"),
+            nodes[0].state.inbox.filter { it.kind == "result" }.map { it.text }.toSet())
+    }
+
+    @Test fun singleAgentGetsTwoDeviceRepliesOverRelay() = relayNetwork(single = true) { nodes ->
+        val hub = nodes.first()
+        val tickets = hub.request("*", DeviceCommand.Status, "")
+        val replies = tickets.mapValues { it.value.await() }
+        assertEquals(nodes.drop(1).associate { it.wire.self to it.wire.name }, replies)
+    }
+
+    private fun relayNetwork(single: Boolean, checkNetwork: suspend (List<MeshNode>) -> Unit) {
         val python = System.getenv("ZEPHYR_MESH_PYTHON")
         assumeTrue(!python.isNullOrBlank())
         val secret = MeshWire.newSecret()
@@ -41,10 +62,16 @@ class MeshRelayTest {
                 val session = CoroutineScope(coroutineContext + SupervisorJob())
                 val clients = mutableListOf<MeshRelay>()
                 try {
-                    val nodes = (0..2).map { i ->
-                        val wire = MeshWire(secret, "phone$i")
+                    val wires = List(3) { MeshWire(secret, "phone$it") }
+                    val nodes = wires.mapIndexed { i, wire ->
+                        val role = when {
+                            !single -> MeshRole.Group
+                            i == 0 -> MeshRole.Hub
+                            else -> MeshRole.Device
+                        }
                         val node = MeshNode(wire, session, { frame, via -> if (via.isEmpty()) clients[i].send(frame) },
-                            { flowOf("reply", " from $i") }, {})
+                            { check(!single); flowOf("reply", " from $i") }, {}, role = role, hub = wires[0].self,
+                            execute = { _, _ -> wire.name })
                         clients.add(MeshRelay(session, "wss://localhost/mesh", room,
                             { node.receive(it, "relay") }, { node.link("relay", it) }, http))
                         node
@@ -52,16 +79,7 @@ class MeshRelayTest {
                     withTimeout(12000) {
                         clients.forEach { it.start() }
                         while (nodes.any { it.state.peers.size != 2 }) delay(10)
-                        nodes[0].claim()
-                        while (nodes.any { it.state.coordinator != nodes[0].wire.self }) delay(10)
-                        nodes[0].send("*", "task", "test")
-                        for (node in nodes.drop(1)) {
-                            while (node.state.inbox.none { it.pending }) delay(10)
-                            node.decide(node.state.inbox.single { it.pending }.id, true)
-                        }
-                        while (nodes[0].state.inbox.count { it.kind == "result" } < 2) delay(10)
-                        assertEquals(setOf("reply from 1", "reply from 2"),
-                            nodes[0].state.inbox.filter { it.kind == "result" }.map { it.text }.toSet())
+                        checkNetwork(nodes)
                     }
                 } finally {
                     clients.forEach { it.close() }

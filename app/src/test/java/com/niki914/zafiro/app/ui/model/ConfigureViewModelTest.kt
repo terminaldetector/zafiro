@@ -1,3 +1,4 @@
+// 保护：编辑配置后仅将首个密钥发给模型目录，修改备用密钥也必须保存。
 package com.niki914.zafiro.app.ui.model
 
 import com.niki914.zafiro.app.R
@@ -33,6 +34,7 @@ class ConfigureViewModelTest {
     private class RecordingDeps {
         var document = LlmConfigsDocument()
         val upserted = mutableListOf<SavedLlmConfig>()
+        val fetchedKeys = mutableListOf<String>()
         val fetchedHeaders = mutableListOf<Map<String, String>>()
         val deletedIds = mutableListOf<String>()
         val activatedIds = mutableListOf<String>()
@@ -71,7 +73,8 @@ class ConfigureViewModelTest {
                     activatedIds += id
                     document = document.copy(activeId = id)
                 },
-                fetchModelCatalog = { _, _, _, headers ->
+                fetchModelCatalog = { _, key, _, headers ->
+                    fetchedKeys += key
                     fetchedHeaders += headers
                     catalogError?.let { throw it }
                     catalogResult
@@ -95,6 +98,43 @@ class ConfigureViewModelTest {
         protocol = LlmProtocol.OpenAiResponses.wireId,
         proxy = "",
     )
+
+    @Test
+    fun onlyAnotherSavedProfileCanBeChosenAndTheSelectionSurvivesSaving() = runTest {
+        val deps = RecordingDeps()
+        val primary = savedLlmConfig("p")
+        deps.document = LlmConfigsDocument(activeId = primary.id, configs = listOf(primary, savedLlmConfig("b")))
+        val vm = ConfigureViewModel(deps.toDependencies())
+        vm.sendIntent(ConfigureIntent.Initialize(ConfigureScene.SettingsEdit))
+        advanceUntilIdle()
+        vm.sendIntent(ConfigureIntent.SelectFallback("p"))
+        advanceUntilIdle()
+        assertFalse(vm.uiStateFlow.value.hasUnsavedChanges)
+        vm.sendIntent(ConfigureIntent.SelectFallback("b"))
+        advanceUntilIdle()
+        assertTrue(vm.uiStateFlow.value.hasUnsavedChanges)
+        vm.sendIntent(ConfigureIntent.Save)
+        advanceUntilIdle()
+        assertEquals("b", deps.upserted.single().fallbackId)
+    }
+
+    @Test
+    fun editingOnlyBackupKeysPreservesPrimaryAndNeverConcatenatesCredentials() = runTest {
+        val deps = RecordingDeps()
+        val profile = savedLlmConfig("cfg").copy(additionalApiKeys = listOf("old"))
+        deps.document = LlmConfigsDocument(activeId = profile.id, configs = listOf(profile))
+        val viewModel = ConfigureViewModel(deps.toDependencies())
+        viewModel.sendIntent(ConfigureIntent.Initialize(ConfigureScene.SettingsEdit))
+        advanceUntilIdle()
+        assertEquals("secret\nold", viewModel.uiStateFlow.value.apiKeyInput)
+        viewModel.sendIntent(ConfigureIntent.UpdateApiKey("secret\nnew\nnew"))
+        viewModel.sendIntent(ConfigureIntent.RefreshModelCatalog)
+        advanceUntilIdle()
+        viewModel.sendIntent(ConfigureIntent.Save)
+        advanceUntilIdle()
+        assertEquals(setOf("secret"), deps.fetchedKeys.toSet())
+        assertEquals(listOf("new"), deps.upserted.single().additionalApiKeys)
+    }
 
     @Test
     fun initializeSettingsEdit_loadsActiveConfig() = runTest {

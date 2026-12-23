@@ -9,9 +9,35 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.password
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.input.OffsetMapping
+import androidx.compose.ui.text.input.TransformedText
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
+
+private object VisibleSecret : VisualTransformation {
+    override fun filter(text: AnnotatedString) = TransformedText(text, OffsetMapping.Identity)
+}
+
+internal fun VisualTransformation.keyboardOptions() =
+    if (this === VisibleSecret || this === MultilineSecret || this is PasswordVisualTransformation)
+        KeyboardOptions(keyboardType = KeyboardType.Password) else KeyboardOptions.Default
+
+internal fun Modifier.markSecret(transformation: VisualTransformation) =
+    if (transformation === MultilineSecret) semantics { password() } else this
+
+private object MultilineSecret : VisualTransformation {
+    override fun filter(text: AnnotatedString) = TransformedText(
+        AnnotatedString(buildString(text.length) {
+            text.text.forEach { append(if (it == '\n') it else '•') }
+        }), OffsetMapping.Identity,
+    )
+}
 
 @Composable
 fun ZafiroSecretTextField(
@@ -26,6 +52,7 @@ fun ZafiroSecretTextField(
     enabled: Boolean = true,
     singleLine: Boolean = true,
     moveCursorToEndOnFocus: Boolean = false,
+    maxLines: Int = if (singleLine) 1 else Int.MAX_VALUE,
 ) {
     val contentDescription = if (visible) {
         toggleHiddenContentDescription
@@ -40,9 +67,12 @@ fun ZafiroSecretTextField(
         modifier = modifier,
         enabled = enabled,
         singleLine = singleLine,
+        maxLines = maxLines,
         moveCursorToEndOnFocus = moveCursorToEndOnFocus,
         visualTransformation = if (visible) {
-            VisualTransformation.None
+            VisibleSecret
+        } else if (!singleLine) {
+            MultilineSecret
         } else {
             PasswordVisualTransformation()
         },

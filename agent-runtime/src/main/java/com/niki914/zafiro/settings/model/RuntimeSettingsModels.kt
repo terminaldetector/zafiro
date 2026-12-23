@@ -6,6 +6,22 @@ const val DEFAULT_MAX_TOKENS: Int = 128_000
 // WHY: acts as the ring denominator when unset; oversized values delay compaction triggers.
 const val DEFAULT_CONTEXT_WINDOW_TOKENS: Long = 1_000_000L
 
+// A single explicitly selected destination. It cannot itself forward to another profile.
+data class FallbackProvider(
+    val endpoint: String,
+    val model: String,
+    val protocol: String,
+    val apiKey: String,
+    val additionalApiKeys: List<String> = emptyList(),
+    val headers: Map<String, String> = emptyMap(),
+    val proxy: String = "",
+    val supportsImages: Boolean = false,
+    val thinkingLevel: String = "",
+    val maxTokens: Int? = null,
+) {
+    override fun toString() = "FallbackProvider(redacted)"
+}
+
 data class RuntimeLlmConfig(
     val provider: String = "",
     val endpoint: String = "",
@@ -31,7 +47,11 @@ data class RuntimeLlmConfig(
     val compactionThresholdPercent: Int = 70,
     val envContext: RuntimeEnvContextConfig = RuntimeEnvContextConfig(),
     val headers: Map<String, String> = emptyMap(),
-)
+    val additionalApiKeys: List<String> = emptyList(),
+    val fallback: FallbackProvider? = null,
+) {
+    override fun toString() = "RuntimeLlmConfig(redacted)"
+}
 
 data class RuntimeEnvContextConfig(
     val enabled: Boolean = true,

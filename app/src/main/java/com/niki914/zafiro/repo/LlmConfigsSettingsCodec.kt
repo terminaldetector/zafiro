@@ -49,9 +49,16 @@ data class SavedLlmConfig(
     val headers: Map<String, String> = emptyMap(),
     val createdAt: Long = 0L,
     val updatedAt: Long = 0L,
-)
+    val additionalApiKeys: List<String> = emptyList(),
+    val fallbackId: String = "",
+) {
+    override fun toString() = "SavedLlmConfig(redacted)"
+}
 
 internal object LlmConfigSanitizer {
+    fun apiKeys(input: String): List<String> =
+        input.lineSequence().map(String::trim).filter(String::isNotEmpty).distinct().toList()
+
     fun sanitizeApiKey(raw: String): String {
         return raw.replace("\r", "").replace("\n", "").trim()
     }
@@ -181,6 +188,11 @@ internal object LlmConfigsSettingsCodec {
             provider = obj.string(PROVIDER_KEY),
             endpoint = LlmConfigSanitizer.sanitizeEndpoint(obj.string(ENDPOINT_KEY)),
             apiKey = LlmConfigSanitizer.sanitizeApiKey(obj.string(API_KEY_KEY)),
+            fallbackId = obj.string(FALLBACK_KEY).trim().takeUnless { it == id }.orEmpty(),
+            additionalApiKeys = obj.array(EXTRA_KEYS).orEmpty().mapNotNull { item ->
+                (item as? JsonPrimitive)?.takeIf { it.isString }?.content?.trim()
+                    ?.takeIf { it.isNotEmpty() && it.none(Char::isISOControl) }
+            }.distinct().filterNot { it == LlmConfigSanitizer.sanitizeApiKey(obj.string(API_KEY_KEY)) },
             model = obj.string(MODEL_KEY),
             availableModels = (obj[AVAILABLE_MODELS_KEY] as? JsonArray)?.mapNotNull { element ->
                 when (element) {
@@ -228,6 +240,8 @@ internal object LlmConfigsSettingsCodec {
                 PROVIDER_KEY to JsonPrimitive(config.provider),
                 ENDPOINT_KEY to JsonPrimitive(LlmConfigSanitizer.sanitizeEndpoint(config.endpoint)),
                 API_KEY_KEY to JsonPrimitive(LlmConfigSanitizer.sanitizeApiKey(config.apiKey)),
+                FALLBACK_KEY to JsonPrimitive(config.fallbackId),
+                EXTRA_KEYS to JsonArray(config.additionalApiKeys.map { JsonPrimitive(it) }),
                 MODEL_KEY to JsonPrimitive(config.model),
                 AVAILABLE_MODELS_KEY to JsonArray(
                     config.availableModels.map { item ->
@@ -267,6 +281,8 @@ internal object LlmConfigsSettingsCodec {
     private const val NAME_KEY = "name"
     private const val PROVIDER_KEY = "provider"
     private const val ENDPOINT_KEY = "endpoint"
+    private const val FALLBACK_KEY = "fallback_config_id"
+    private const val EXTRA_KEYS = "additional_api_keys"
     private const val API_KEY_KEY = "api_key"
     private const val MODEL_KEY = "model"
     private const val AVAILABLE_MODELS_KEY = "available_models"

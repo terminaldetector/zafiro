@@ -1,6 +1,7 @@
 package com.niki914.zafiro.chat
 
 import com.niki914.okia.message.ThinkingLevel
+import com.niki914.zafiro.settings.model.FallbackProvider
 import com.niki914.zafiro.chat.agentic.PromptComposeResult
 import com.niki914.zafiro.chat.agentic.buildin.BuiltinTool
 import com.niki914.zafiro.settings.model.RepetitionSensitivity
@@ -26,7 +27,11 @@ data class ResolvedLlmConfig(
     val thinkingLevel: ThinkingLevel? = null,
     val repetitionSensitivity: RepetitionSensitivity = RepetitionSensitivity.DEFAULT,
     val headers: Map<String, String> = emptyMap(),
-)
+    val additionalApiKeys: List<String> = emptyList(),
+    val fallback: FallbackProvider? = null,
+) {
+    override fun toString() = "ResolvedLlmConfig(redacted)"
+}
 
 data class ResolvedTools(
     val builtinTools: List<LocalTool> = emptyList(),

@@ -1,7 +1,7 @@
 <resources>
     <string name="ui_game_mode">Game Mode</string>
-    <string name="ui_game_mode_summary">Test a game on a virtual display</string>
-    <string name="ui_game_mode_description">Enter the game package and a QA objective. The selected model receives game screenshots. Each session lasts up to 2 minutes and performs up to 12 gestures.</string>
+    <string name="ui_game_mode_summary">Experiment paused</string>
+    <string name="ui_game_mode_description">Game Mode is on hold until a model can process live video. Screen capture and game gestures are disabled.</string>
     <string name="ui_game_mode_package">Android game package</string>
     <string name="ui_game_mode_objective">QA objective</string>
     <string name="ui_game_mode_start">Start game test</string>

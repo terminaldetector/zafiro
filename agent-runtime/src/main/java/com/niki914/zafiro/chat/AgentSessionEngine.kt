@@ -199,6 +199,7 @@ class AgentSessionEngine {
         val configWithoutRuntimePrompt = ResolvedLlmConfig(
             endpoint = llmConfig.endpoint,
             apiKey = llmConfig.apiKey,
+            additionalApiKeys = llmConfig.additionalApiKeys, fallback = llmConfig.fallback,
             model = llmConfig.model,
             baseSystemPrompt = llmConfig.prompt,
             finalSystemPrompt = llmConfig.prompt,
@@ -228,6 +229,7 @@ class AgentSessionEngine {
                 sessionAssembler.protocolDefaultEndpointFallback(protocol)
             }
             apiKey = configWithoutRuntimePrompt.apiKey
+            httpEngine = configWithoutRuntimePrompt.pooledEngine()
             model = configWithoutRuntimePrompt.model
             idleTimeoutSeconds = configWithoutRuntimePrompt.idleTimeoutSeconds
                 ?: NO_IDLE_TIMEOUT_SECONDS

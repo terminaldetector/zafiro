@@ -1,7 +1,7 @@
 <resources>
     <string name="mesh_title">Zephyr Mesh</string>
     <string name="mesh_summary">Share messages, context and tasks across your devices</string>
-    <string name="mesh_setup">Generate a network code on one phone and share it securely with your other devices before connecting. All peers are equal. You can combine connection methods.</string>
+    <string name="mesh_setup">For one agent, create the network on your main phone and scan its QR on the others. Use group mode for multiple models.</string>
     <string name="mesh_online">Connected. Choose a recipient and enter what you want to share.</string>
     <string name="mesh_connecting">Connecting to the server…</string>
     <string name="mesh_error">Could not complete this action. Check the server address, network code and device connections.</string>
@@ -68,4 +68,20 @@
     <string name="mesh_effort_hint">Effort is a suggestion. The recipient chooses the model and provider settings.</string>
     <string name="mesh_disclosure">When you connect, peers can see your device name, model names and current reasoning effort. Only the coordinator can assign tasks. Any device can become coordinator.</string>
     <string name="mesh_summary_counts">%1$d peers · %2$d pending approvals</string>
+    <string name="mesh_create_hub">Create network · One agent</string>
+    <string name="mesh_scan">Scan QR code</string>
+    <string name="mesh_invalid_qr">Invalid or expired code. Open a new QR on the main phone.</string>
+    <string name="mesh_invite">Show QR code</string>
+    <string name="mesh_qr_hint">Scan in Zephyr on a trusted phone within 5 minutes. This code contains the network secret.</string>
+    <string name="mesh_qr_close">Close</string>
+    <string name="mesh_join_group">Join this group? Requests to your model require approval.</string>
+    <string name="mesh_join_device">Trust this coordinator? It can read battery, playback and lock status, send messages and request app launches. No model is required here.</string>
+    <string name="mesh_open_consent">Open this app on this phone? The request expires after 45 seconds.</string>
+    <string name="mesh_group_setup">Group · A model per device</string>
+    <string name="mesh_device_info">Only the paired coordinator can issue commands. No local agent runs. Confirm app launches here.</string>
+    <string name="mesh_media">Allow playback and volume control until disconnect</string>
+    <string name="mesh_hub_info">Use your main chat. Try “Check battery on all phones” or “Pause music on my second phone”.</string>
+    <string name="mesh_wait_devices">No phones connected yet. Show the QR to another device.</string>
+    <string name="mesh_command">Command</string>
+    <string name="mesh_open_app">Open app</string>
 </resources>

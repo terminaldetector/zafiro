@@ -4,12 +4,15 @@ import androidx.lifecycle.viewModelScope
 import com.niki914.uikit.base.ComposeMVIViewModel
 import com.niki914.zafiro.app.mesh.Mesh
 import com.niki914.zafiro.app.mesh.MeshState
+import com.niki914.zafiro.app.mesh.MeshInvite
+import com.niki914.zafiro.app.mesh.MeshRole
+import com.niki914.zafiro.app.mesh.MeshWire
 import kotlinx.coroutines.launch
 import com.niki914.zafiro.app.mesh.validRelay
 
 internal val meshEfforts = listOf("", "low", "medium", "high")
 private val MeshState.canAssign: Boolean
-    get() = connected && self.isNotBlank() && self == coordinator
+    get() = role == MeshRole.Group && connected && self.isNotBlank() && self == coordinator
 
 internal data class MeshUiState(
     val session: MeshState = Mesh.state.value,
@@ -26,12 +29,17 @@ internal data class MeshUiState(
     val draft: String = "",
     val reviewId: String? = null,
     val failed: Boolean = false,
+    val invite: MeshInvite? = null,
+    val scanned: MeshInvite? = null,
+    val invalidQr: Boolean = false,
+    val inviteWhenReady: Boolean = false,
 ) {
-    val validUrl: Boolean get() = validRelay(url.trim())
+    val validUrl: Boolean get() = url.trim().length <= 512 && validRelay(url.trim())
     val room: String get() = Mesh.roomId(secret.trim())
-    val canConnect: Boolean
+    val canCreate: Boolean
         get() = !session.connected && !session.connecting && (if (url.isBlank()) local || bluetooth else validUrl) &&
-            name.trim().length in 1..32 && room.isNotEmpty()
+            MeshWire.validName(name.trim())
+    val canConnect get() = canCreate && room.isNotEmpty()
     val isCoordinator: Boolean get() = session.canAssign
     val kinds: List<String> get() = if (isCoordinator) listOf("message", "context", "task", "status")
         else listOf("message", "context", "status")
@@ -40,7 +48,7 @@ internal data class MeshUiState(
             "*" -> kind == "task" && session.peers.keys.any { it != session.self }
             else -> peer.isNotEmpty() && peer in session.peers && peer != session.self
         }
-    val review get() = session.inbox.firstOrNull { it.id == reviewId && it.pending && it.kind == "task" }
+    val review get() = session.inbox.firstOrNull { it.id == reviewId && it.pending && it.kind in setOf("task", "open_app") }
 
     override fun toString() = "MeshUiState(connected=${session.connected}, peers=${session.peers.size})"
 }
@@ -52,6 +60,13 @@ internal sealed interface MeshIntent {
     class Url(val value: String) : MeshIntent
     class Name(val value: String) : MeshIntent
     class Secret(val value: String) : MeshIntent
+    data object CreateHub : MeshIntent
+    data object Invite : MeshIntent
+    data object CopyInviteRoom : MeshIntent
+    data object DismissQr : MeshIntent
+    class Scan(val value: String) : MeshIntent
+    data object Join : MeshIntent
+    class Media(val allow: Boolean) : MeshIntent
     data object Generate : MeshIntent
     data object ShowCode : MeshIntent
     data object Connect : MeshIntent
@@ -69,7 +84,7 @@ internal sealed interface MeshIntent {
 internal class MeshClipboard(val text: String, val sensitive: Boolean)
 
 internal class MeshViewModel : ComposeMVIViewModel<MeshIntent, MeshUiState, MeshClipboard>() {
-    override fun initUiState() = MeshUiState()
+    override fun initUiState() = MeshUiState(name = android.os.Build.MODEL.orEmpty().trim().take(32).ifBlank { "Android" })
 
     init {
         viewModelScope.launch {
@@ -78,6 +93,12 @@ internal class MeshViewModel : ComposeMVIViewModel<MeshIntent, MeshUiState, Mesh
                     val lostTaskRole = kind == "task" && !next.canAssign
                     copy(
                         session = next,
+                        invite = when {
+                            next.self.isBlank() -> null
+                            inviteWhenReady && next.role == MeshRole.Hub -> Mesh.invite()
+                            else -> invite
+                        },
+                        inviteWhenReady = inviteWhenReady && next.connecting && next.self.isEmpty(),
                         kind = if (lostTaskRole) "message" else kind,
                         effort = if (next.canAssign) effort else "",
                         secret = if (next.connected) "" else secret,
@@ -107,6 +128,29 @@ internal class MeshViewModel : ComposeMVIViewModel<MeshIntent, MeshUiState, Mesh
             is MeshIntent.Url -> updateState { copy(url = intent.value) }
             is MeshIntent.Name -> updateState { copy(name = intent.value) }
             is MeshIntent.Secret -> updateState { copy(secret = intent.value.trim().lowercase(), reveal = false) }
+            MeshIntent.CreateHub -> if (state.canCreate) {
+                updateState { copy(inviteWhenReady = true, reveal = false, secret = "", invalidQr = false) }
+                val secret = if (state.url.isNotBlank() && state.room.isNotEmpty()) state.secret.trim() else Mesh.newSecret()
+                Mesh.connect(state.url.trim(), secret, state.name.trim(), state.local, state.bluetooth, MeshRole.Hub)
+            }
+            MeshIntent.Invite -> updateState { copy(invite = Mesh.invite()) }
+            MeshIntent.CopyInviteRoom -> state.invite?.takeIf { it.relay.isNotEmpty() }?.let {
+                sendEffect(MeshClipboard(Mesh.roomId(it.secret), true))
+            }
+            MeshIntent.DismissQr -> updateState { copy(invite = null, scanned = null, inviteWhenReady = false) }
+            is MeshIntent.Scan -> if (!state.session.connected && !state.session.connecting) {
+                val parsed = MeshInvite.parse(intent.value, System.currentTimeMillis())
+                updateState { copy(scanned = parsed, invalidQr = parsed == null, reveal = false) }
+            }
+            MeshIntent.Join -> state.scanned?.let { code ->
+                if (code.expires <= System.currentTimeMillis()) {
+                    updateState { copy(scanned = null, invalidQr = true) }
+                } else {
+                    updateState { copy(scanned = null, secret = "", reveal = false, invalidQr = false) }
+                    Mesh.connect(code.relay, code.secret, state.name.trim(), code.local, code.bluetooth, code.role, code.hub)
+                }
+            }
+            is MeshIntent.Media -> Mesh.allowMedia(intent.allow)
             MeshIntent.Generate -> updateState { copy(secret = Mesh.newSecret(), reveal = true) }
             MeshIntent.ShowCode -> updateState { copy(reveal = !reveal) }
             MeshIntent.Connect -> if (state.canConnect) {
@@ -114,7 +158,7 @@ internal class MeshViewModel : ComposeMVIViewModel<MeshIntent, MeshUiState, Mesh
                 Mesh.connect(state.url.trim(), state.secret.trim(), state.name.trim(), state.local, state.bluetooth)
             }
             MeshIntent.Disconnect -> {
-                updateState { copy(secret = "", reveal = false, draft = "", reviewId = null) }
+                updateState { copy(secret = "", reveal = false, draft = "", reviewId = null, invite = null, scanned = null, inviteWhenReady = false) }
                 Mesh.disconnect()
             }
             is MeshIntent.Select -> when (intent.peer) {
@@ -123,7 +167,7 @@ internal class MeshViewModel : ComposeMVIViewModel<MeshIntent, MeshUiState, Mesh
                 else -> Unit
             }
             is MeshIntent.Kind -> if (intent.value in state.kinds) updateState { copy(kind = intent.value) }
-            MeshIntent.Claim -> if (state.session.connected && !state.isCoordinator) Mesh.claim()
+            MeshIntent.Claim -> if (state.session.role == MeshRole.Group && state.session.connected && !state.isCoordinator) Mesh.claim()
             is MeshIntent.Effort -> if (state.isCoordinator && intent.value in meshEfforts) {
                 updateState { copy(effort = intent.value) }
             }

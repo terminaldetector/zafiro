@@ -18,6 +18,7 @@ import com.niki914.zafiro.chat.agentic.buildin.impl.ScreenOperationBuiltin
 import com.niki914.zafiro.chat.agentic.buildin.impl.ScreensBuiltin
 import com.niki914.zafiro.chat.agentic.buildin.impl.TaskPoolBuiltin
 import com.niki914.zafiro.chat.agentic.buildin.impl.WatchBuiltin
+import com.niki914.zafiro.chat.agentic.buildin.impl.MeshDevicesBuiltin
 import com.niki914.zafiro.chat.agentic.buildin.impl.ScreenshotBuiltin
 import com.niki914.zafiro.chat.agentic.buildin.impl.ShellBuiltin
 import com.niki914.zafiro.chat.agentic.buildin.impl.SshBuiltin
@@ -49,6 +50,7 @@ class BuiltinToolRegistry(
                 ChatReminderBuiltin(),
                 NotifyBuiltin(),
                 WatchBuiltin(),
+                MeshDevicesBuiltin(),
                 TaskPoolBuiltin(),
                 RecurringTaskBuiltin(),
                 LoadSkillBuiltin(),

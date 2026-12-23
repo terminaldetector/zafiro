@@ -1,0 +1,7 @@
+<resources>
+    <string name="provider_key_pool">此配置有 %1$d 个密钥。每行输入一个。密钥被拒绝、余额不足或限流时自动尝试下一个。</string>
+    <string name="provider_backup">备用配置</string>
+    <string name="provider_backup_off">关闭</string>
+    <string name="provider_backup_setup">保存另一个配置后可启用自动切换。</string>
+    <string name="provider_backup_hint">所有密钥不可用或服务中断时，所选供应商将收到对话上下文、附件和工具结果，并可能收取费用。</string>
+</resources>

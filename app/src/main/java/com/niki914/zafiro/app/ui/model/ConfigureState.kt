@@ -49,6 +49,7 @@ data class SavedConfigSummary(
     val availableModels: List<AvailableModelItem> = emptyList(),
     val thinkingLevel: String = "",
     val isActive: Boolean,
+    val host: String = "",
 )
 
 data class ThinkingLevelOption(val wire: String, val label: String)
@@ -82,6 +83,7 @@ internal fun summariesOf(document: LlmConfigsDocument): List<SavedConfigSummary>
                 availableModels = effectiveModels,
                 thinkingLevel = config.thinkingLevel,
                 isActive = config.id == document.activeId,
+                host = config.endpoint.toHttpUrlOrNull()?.host.orEmpty(),
             )
         }
 }
@@ -95,6 +97,7 @@ data class ConfigureUiState(
     val endpointInput: String = ProviderSpecs.default.officialEndpoint,
     val modelInput: String = "",
     val apiKeyInput: String = "",
+    val fallbackId: String = "",
     val apiKeyVisible: Boolean = false,
     val protocolWireId: String = LlmProtocol.Default.wireId,
     val thinkingLevelWire: String = "",
@@ -125,7 +128,13 @@ data class ConfigureUiState(
     val modelProbeHttpStatus: Int? = null,
     val showModelCatalogSheet: Boolean = false,
     val showAddModelDialog: Boolean = false,
-)
+) {
+    val keys get() = LlmConfigSanitizer.apiKeys(apiKeyInput)
+    val fallbackOptions get() = savedConfigs.filter {
+        it.id != editingConfigId && it.modelId.isNotBlank() && it.host.isNotBlank()
+    }
+    override fun toString() = "ConfigureUiState(redacted)"
+}
 
 enum class ConfigureModelProbeStatus {
     Idle,
@@ -158,8 +167,11 @@ data class ConfigureSnapshot(
     val contextWindow: String,
     val headers: Map<String, String>? = emptyMap(),
     val headersInputFallback: String = "",
+    val fallbackId: String = "",
     val availableModels: List<AvailableModelItem> = emptyList(),
-)
+) {
+    override fun toString() = "ConfigureSnapshot(redacted)"
+}
 
 val ConfigureFormSpec = buildFormSpec<ConfigureSnapshot, String> {
     field("name", R.string.ui_settings_configure_name_label) { it.configName }
@@ -167,6 +179,7 @@ val ConfigureFormSpec = buildFormSpec<ConfigureSnapshot, String> {
     field("proxy", R.string.ui_settings_configure_proxy_label) { it.proxy }
     field("endpoint", R.string.ui_onboard_configure_endpoint_label) { it.endpoint }
     field("model", R.string.ui_onboard_configure_model_label) { it.model }
+    field("fallback", R.string.provider_backup) { it.fallbackId }
     field("apiKey", R.string.ui_onboard_configure_api_key_label) { it.apiKey }
     field("headers", R.string.mcp_field_headers) { it.headers to it.headersInputFallback }
     field("protocol", R.string.ui_settings_configure_protocol_label) { it.protocolWireId }
@@ -208,7 +221,8 @@ sealed interface ConfigureIntent {
     data class SetEndpointOverride(val enabled: Boolean) : ConfigureIntent
     data class UpdateEndpoint(val value: String) : ConfigureIntent
     data class UpdateModel(val value: String) : ConfigureIntent
-    data class UpdateApiKey(val value: String) : ConfigureIntent
+    class SelectFallback(val id: String) : ConfigureIntent
+    class UpdateApiKey(val value: String) : ConfigureIntent
     data class UpdateHeaders(val value: String) : ConfigureIntent
     data class SelectProtocol(val wireId: String) : ConfigureIntent
     data class UpdateThinkingLevel(val wireValue: String) : ConfigureIntent
@@ -347,6 +361,11 @@ class ConfigureViewModel internal constructor(
 
             is ConfigureIntent.UpdateModel -> updateState {
                 copy(modelInput = intent.value, modelErrorResId = null, inlineError = null)
+            }
+
+            is ConfigureIntent.SelectFallback -> updateState {
+                if (intent.id.isEmpty() || fallbackOptions.any { it.id == intent.id }) copy(fallbackId = intent.id)
+                else this
             }
 
             is ConfigureIntent.UpdateApiKey -> updateState {
@@ -554,6 +573,7 @@ class ConfigureViewModel internal constructor(
                 modelInput = providerSpec.initialModelId.orEmpty(),
                 supportsImages = providerSpec.initialSupportsImages,
                 apiKeyInput = "",
+                fallbackId = "",
                 apiKeyVisible = false,
                 protocolWireId = providerSpec.defaultProtocol,
                 thinkingLevelWire = ThinkingLevel.Default.wireValue,
@@ -611,6 +631,7 @@ class ConfigureViewModel internal constructor(
                 modelInput = providerSpec.initialModelId.orEmpty(),
                 supportsImages = providerSpec.initialSupportsImages,
                 apiKeyInput = "",
+                fallbackId = "",
                 apiKeyVisible = false,
                 protocolWireId = providerSpec.defaultProtocol,
                 thinkingLevelWire = ThinkingLevel.Default.wireValue,
@@ -662,7 +683,8 @@ class ConfigureViewModel internal constructor(
                 endpointOverrideEnabled = true,
                 endpointInput = target.endpoint.trim().ifBlank { providerSpec.officialEndpoint },
                 modelInput = target.model,
-                apiKeyInput = target.apiKey,
+                fallbackId = target.fallbackId.takeIf { id -> id != target.id && document.configs.any { it.id == id } }.orEmpty(),
+                apiKeyInput = (listOf(target.apiKey) + target.additionalApiKeys).joinToString("\n"),
                 apiKeyVisible = false,
                 protocolWireId = LlmProtocol.fromWire(target.protocol).wireId,
                 thinkingLevelWire = target.thinkingLevel,
@@ -705,7 +727,7 @@ class ConfigureViewModel internal constructor(
                 ?.headers.orEmpty()
             val key = CatalogKey(
                 endpoint = LlmConfigSanitizer.sanitizeEndpoint(state.endpointInput),
-                apiKey = LlmConfigSanitizer.sanitizeApiKey(state.apiKeyInput),
+                apiKey = state.keys.firstOrNull().orEmpty(),
                 protocolWireId = state.protocolWireId,
                 headers = headers,
             )
@@ -763,7 +785,7 @@ class ConfigureViewModel internal constructor(
         updateState { copy(catalogFetchStatus = ModelCatalogFetchStatus.Loading) }
         val state = currentState
         val endpoint = LlmConfigSanitizer.sanitizeEndpoint(state.endpointInput)
-        val apiKey = LlmConfigSanitizer.sanitizeApiKey(state.apiKeyInput)
+        val apiKey = state.keys.firstOrNull().orEmpty()
         val headers = (HeadersJsonCodec.parse(state.headersInput, validateHttpChars = true) as? HeadersParseResult.Success)
             ?.headers.orEmpty()
         val protocolWireId = state.protocolWireId
@@ -827,7 +849,9 @@ class ConfigureViewModel internal constructor(
         val apiKey: String,
         val protocolWireId: String,
         val headers: Map<String, String> = emptyMap(),
-    )
+    ) {
+        override fun toString() = "CatalogKey(redacted)"
+    }
 
     private fun setEndpointOverride(enabled: Boolean) {
         updateState {
@@ -1128,7 +1152,9 @@ private fun ConfigureUiState.toSavedLlmConfig(): SavedLlmConfig {
         name = configNameInput,
         provider = providerSpec.id,
         endpoint = LlmConfigSanitizer.sanitizeEndpoint(resolvedEndpoint()),
-        apiKey = LlmConfigSanitizer.sanitizeApiKey(apiKeyInput),
+        apiKey = keys.firstOrNull().orEmpty(),
+        additionalApiKeys = keys.drop(1),
+        fallbackId = fallbackId.takeIf { id -> fallbackOptions.any { it.id == id } }.orEmpty(),
         model = modelInput,
         availableModels = availableModels,
         protocol = protocolWireId,
@@ -1156,7 +1182,8 @@ private fun ConfigureUiState.toSettingsSnapshot(): ConfigureSnapshot {
         providerId = providerSpec.id,
         endpoint = resolvedEndpoint(),
         model = modelInput.trim(),
-        apiKey = LlmConfigSanitizer.sanitizeApiKey(apiKeyInput),
+        fallbackId = fallbackId,
+        apiKey = keys.joinToString("\n"),
         protocolWireId = protocolWireId,
         thinkingLevelWire = thinkingLevelWire,
         supportsImages = supportsImages,
@@ -1195,7 +1222,7 @@ private fun ConfigureUiState.firstInvalidField(): ConfigureFieldTarget? {
 
 private fun ConfigureUiState.modelProbeConfig(): RuntimeLlmConfig? {
     val endpoint = resolvedEndpoint()
-    val key = LlmConfigSanitizer.sanitizeApiKey(apiKeyInput)
+    val key = keys.firstOrNull().orEmpty()
     val model = modelInput.trim()
     val headers = HeadersJsonCodec.parse(headersInput, validateHttpChars = true)
         as? HeadersParseResult.Success ?: return null
@@ -1206,6 +1233,7 @@ private fun ConfigureUiState.modelProbeConfig(): RuntimeLlmConfig? {
     return RuntimeLlmConfig(
         endpoint = endpoint,
         apiKey = key,
+        additionalApiKeys = keys.drop(1),
         model = model,
         protocol = protocolWireId,
         headers = headers.headers,

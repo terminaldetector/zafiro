@@ -1,5 +1,8 @@
 package com.niki914.zafiro.app.trigger
 
+import com.niki914.zafiro.chat.ProviderIssue
+import com.niki914.zafiro.chat.ProviderKeyAttempts
+import com.niki914.zafiro.chat.ProviderSignals
 import android.content.Context
 import android.media.AudioFormat
 import android.media.AudioTrack
@@ -117,6 +120,8 @@ internal sealed interface RealtimeEvent {
     data object Handoff : RealtimeEvent
     data object Error : RealtimeEvent
     data object Ignore : RealtimeEvent
+    data class Refused(val issue: ProviderIssue) : RealtimeEvent
+    data class Depleted(val reset: String?) : RealtimeEvent
 }
 
 // Gate every audio, transcript and tool result on its response id when sharing a transport.
@@ -135,6 +140,15 @@ internal class RealtimeStream(private val previous: String? = null) {
         if (event.field("type") == "response.created") {
             if (current == null && id != previous) current = id
             return RealtimeEvent.Ignore
+        }
+        if (event.field("type") == "rate_limits.updated") {
+            val empty = (event["rate_limits"] as? JsonArray)?.filterIsInstance<JsonObject>()
+                ?.firstOrNull { it.field("remaining")?.toLongOrNull() == 0L }
+            return if (empty == null) RealtimeEvent.Ignore else RealtimeEvent.Depleted(empty.field("reset_seconds"))
+        }
+        if (event.field("type") in setOf("error", "response.done", "response.failed") &&
+            (id == null || id != previous && (current == null || id == current))) {
+            ProviderSignals.error(raw)?.let { return RealtimeEvent.Refused(it) }
         }
         val value = decode(event)
         if (value == RealtimeEvent.Ignore || value == RealtimeEvent.Error) return value
@@ -180,6 +194,8 @@ internal sealed interface RealtimeReply {
 // Calls are serialized by the voice service audio gate. OkHttp callbacks and shutdown
 // run on other threads. Detach the inbox before parking a completed connection.
 internal class RealtimeTransport {
+    private class Rejected(val issue: ProviderIssue, val retry: Map<String, String> = emptyMap()) : Exception()
+
     private class Inbox(previous: String?) {
         val frames = Channel<String>(768)
         val stream = RealtimeStream(previous)
@@ -197,6 +213,7 @@ internal class RealtimeTransport {
     ) : WebSocketListener() {
         private val inbox = AtomicReference<Inbox?>()
         @Volatile var disconnected = false
+        @Volatile var rejection: Rejected? = null
         var previous: String? = null
         private val socket = factory.newWebSocket(request, this)
 
@@ -227,7 +244,14 @@ internal class RealtimeTransport {
             webSocket.close(1000, null)
         }
 
-        override fun onFailure(webSocket: WebSocket, t: Throwable, response: Response?) = disconnect()
+        override fun onFailure(webSocket: WebSocket, t: Throwable, response: Response?) {
+            if (response != null) {
+                val issue = ProviderSignals.http(response.code)
+                if (issue != null) rejection = Rejected(issue, response.headers
+                    .filter { it.first.startsWith("retry-after", ignoreCase = true) }.toMap())
+            }
+            disconnect()
+        }
 
         fun close() {
             disconnected = true
@@ -242,6 +266,51 @@ internal class RealtimeTransport {
     fun close() {
         closed = true
         active.getAndSet(null)?.close()
+    }
+
+    fun reusableKey(profile: String, proxy: String, voice: String, endpoint: String, model: String, keys: List<String>): String? {
+        val existing = active.get()?.takeIf {
+            !it.disconnected && it.profile == profile && it.proxy == proxy && it.voice == voice
+        } ?: return null
+        val key = existing.request.header("Authorization")?.removePrefix("Bearer ") ?: return null
+        return key.takeIf { it in keys && realtimeRequest(endpoint, model, it)?.url == existing.request.url }
+    }
+
+    suspend fun exchangeWithKeys(
+        factory: WebSocket.Factory, profile: String, proxy: String, voice: String,
+        endpoint: String, model: String, keys: List<String>, message: String,
+        consume: suspend (suspend () -> RealtimeEvent) -> RealtimeReply?,
+    ): RealtimeReply? {
+        val attempts = ProviderKeyAttempts(endpoint, keys.filter { it.isNotBlank() })
+        val preferred = reusableKey(profile, proxy, voice, endpoint, model, keys)
+        var started = false
+        while (!closed) {
+            currentCoroutineContext().ensureActive()
+            val key = attempts.next(preferred) ?: return null
+            val request = realtimeRequest(endpoint, model, key) ?: return null
+            try {
+                return exchange(factory, request, profile, proxy, voice, message) { receive ->
+                    consume {
+                        when (val event = receive()) {
+                            is RealtimeEvent.Refused -> throw Rejected(event.issue)
+                            is RealtimeEvent.Depleted -> {
+                                attempts.pause(ProviderIssue.Limit, event.reset?.let { mapOf("Retry-After" to it) }.orEmpty())
+                                RealtimeEvent.Ignore
+                            }
+                            is RealtimeEvent.Audio, is RealtimeEvent.Words -> {
+                                started = true
+                                event
+                            }
+                            else -> event
+                        }
+                    }
+                }
+            } catch (rejection: Rejected) {
+                attempts.pause(rejection.issue, rejection.retry)
+                if (started) return RealtimeReply.Interrupted
+            }
+        }
+        return null
     }
 
     suspend fun exchange(
@@ -260,8 +329,13 @@ internal class RealtimeTransport {
         var retain = false
         try {
             currentCoroutineContext().ensureActive()
-            if (closed || !connection.send(target, message)) return null
+            if (closed) return null
+            if (!connection.send(target, message)) {
+                connection.rejection?.let { throw it }
+                return null
+            }
             val result = consume(target::next)
+            if (result == null) connection.rejection?.let { throw it }
             connection.previous = target.stream.completed
             retain = connection.previous != null && (result is RealtimeReply.Spoken || result == RealtimeReply.Handoff)
             return result
@@ -298,9 +372,8 @@ internal class RealtimeVoice(private val context: Context, private val route: He
                     val proxy = realtimeProxy(config.proxy) ?: return@withTimeoutOrNull null
                     client.newBuilder().proxy(proxy).build()
                 }
-                val request = realtimeRequest(config.endpoint, model, config.apiKey.trim()) ?: return@withTimeoutOrNull null
-                val message = realtimeMessage(prompt, voice)
-                session.exchange(transport, request, config.id, config.proxy, voice, message) { next ->
+                session.exchangeWithKeys(transport, config.id, config.proxy, voice, config.endpoint, model,
+                    listOf(config.apiKey) + config.additionalApiKeys, realtimeMessage(prompt, voice)) { next ->
                     val focus = SpeechFocus(context)
                     val gain = VoiceGain(VoiceOutput.read(context).gainDb)
                     var output: AudioTrack? = null
@@ -311,13 +384,13 @@ internal class RealtimeVoice(private val context: Context, private val route: He
                                 is RealtimeEvent.Words -> {
                                     if (words.length + event.text.length > 4096) break
                                     words.append(event.text)
-                                    if (started && !onAudio(words.toString())) return@exchange RealtimeReply.Interrupted
+                                    if (started && !onAudio(words.toString())) return@exchangeWithKeys RealtimeReply.Interrupted
                                 }
                                 is RealtimeEvent.Audio -> {
                                     if (size + event.pcm.size > MAX_AUDIO) break
                                     val track = output ?: newTrack().also { output = it }
                                     if (!started) {
-                                        if (!onAudio(words.toString())) return@exchange RealtimeReply.Interrupted
+                                        if (!onAudio(words.toString())) return@exchangeWithKeys RealtimeReply.Interrupted
                                         focus.start()
                                         route.checkOutput(track)
                                         track.play()
@@ -335,14 +408,15 @@ internal class RealtimeVoice(private val context: Context, private val route: He
                                         }
                                     }
                                 }
-                                RealtimeEvent.Handoff -> return@exchange if (started) RealtimeReply.Interrupted else RealtimeReply.Handoff
+                                RealtimeEvent.Handoff -> return@exchangeWithKeys if (started) RealtimeReply.Interrupted else RealtimeReply.Handoff
                                 RealtimeEvent.End -> {
                                     val track = output ?: break
                                     withTimeoutOrNull(1800L) { while (track.playbackHeadPosition < size / 2) delay(20) }
                                     delay(180)
-                                    return@exchange RealtimeReply.Spoken(words.toString().trim())
+                                    return@exchangeWithKeys RealtimeReply.Spoken(words.toString().trim())
                                 }
-                                RealtimeEvent.Error -> break
+                                RealtimeEvent.Error, is RealtimeEvent.Refused -> break
+                                is RealtimeEvent.Depleted -> Unit
                                 RealtimeEvent.Ignore -> Unit
                             }
                         }

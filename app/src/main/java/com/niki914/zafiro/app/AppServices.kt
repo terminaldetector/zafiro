@@ -27,6 +27,8 @@ import com.niki914.zafiro.business.permission.PermissionManagerImpl
 import com.niki914.zafiro.app.screen.AppScreens
 import com.niki914.zafiro.chat.agentic.buildin.impl.ChatReminders
 import com.niki914.zafiro.chat.agentic.buildin.impl.WatchTasks
+import com.niki914.zafiro.chat.agentic.buildin.impl.MeshDevices
+import com.niki914.zafiro.app.mesh.Mesh
 import com.niki914.zafiro.app.watch.WatchController
 import com.niki914.zafiro.app.parallel.RecurringTasks
 import com.niki914.zafiro.chat.agentic.buildin.impl.RecurringTaskTools
@@ -67,6 +69,7 @@ object AppServices {
         installService<Screens>(AppScreens)
         installService<TaskPoolTools>(ParallelTasks)
         installService<WatchTasks>(WatchController(application))
+        installService<MeshDevices>(Mesh)
         installService<ChatReminders>(ChatReminders(application.noBackupFilesDir.resolve("chat-reminders-v1.json")))
         RecurringTasks.install(application)
         installService<RecurringTaskTools>(RecurringTasks)

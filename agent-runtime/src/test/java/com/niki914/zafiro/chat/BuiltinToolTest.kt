@@ -25,6 +25,7 @@ class BuiltinToolTest {
                 "image_gen",
                 "load_skill",
                 "memory",
+                "mesh_devices",
                 "notify",
                 "open",
                 "py_meta_tools",

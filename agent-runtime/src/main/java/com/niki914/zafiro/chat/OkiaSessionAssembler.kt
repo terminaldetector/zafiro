@@ -204,6 +204,7 @@ internal class OkiaSessionAssembler(
         return Okia.open(wireProtocol, restore) {
             this.endpoint = endpoint
             apiKey = config.apiKey
+            httpEngine = config.pooledEngine()
             model = config.model
             hooks += killToolResourcesHook
             hooks += fixIncompleteToolCallsHook
@@ -252,6 +253,7 @@ internal class OkiaSessionAssembler(
         val session = Okia.open(wireProtocol) {
             this.endpoint = endpoint
             apiKey = config.apiKey
+            httpEngine = config.pooledEngine()
             model = config.model
             idleTimeoutSeconds = config.idleTimeoutSeconds ?: AgentSessionEngine.NO_IDLE_TIMEOUT_SECONDS
             retryPolicy = RetryPolicy(maxAttempts = config.retryMaxAttempts)

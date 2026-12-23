@@ -10,6 +10,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.text.BasicTextField
+import com.niki914.uikit.textfield.keyboardOptions
+import com.niki914.uikit.textfield.markSecret
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -136,6 +138,7 @@ internal fun LiquidTextFieldContainer(
             }
         },
         modifier = modifier
+            .markSecret(visualTransformation)
             .fillMaxWidth()
             .heightIn(min = minHeight)
             .onFocusChanged { focusState ->
@@ -192,6 +195,7 @@ internal fun LiquidTextFieldContainer(
         singleLine = singleLine,
         minLines = minLines,
         maxLines = maxLines,
+        keyboardOptions = visualTransformation.keyboardOptions(),
         visualTransformation = visualTransformation,
         textStyle = MaterialTheme.typography.bodyLarge.merge(
             TextStyle(color = textColor),

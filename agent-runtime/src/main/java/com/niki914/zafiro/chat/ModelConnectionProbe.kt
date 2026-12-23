@@ -4,6 +4,9 @@ import com.niki914.okia.message.ContentBlock
 import com.niki914.okia.message.Message
 import com.niki914.okia.message.ThinkingLevel
 import com.niki914.okia.protocol.ProtocolEvent
+import com.niki914.okia.protocol.ChatRequest
+import com.niki914.okia.protocol.ProtocolCompatMapper
+import com.niki914.okia.protocol.openChat
 import com.niki914.okia.protocol.RequestSnapshot
 import com.niki914.okia.tooling.ToolDescriptor
 import com.niki914.okia.tooling.ToolKind
@@ -28,7 +31,7 @@ sealed interface ModelProbeResult {
 object ModelConnectionProbe {
     suspend fun check(config: RuntimeLlmConfig): ModelProbeResult {
         val protocol = LlmProtocol.fromWire(config.protocol).toChatProtocol()
-        val engine = OkHttpEngine(proxyUrl = config.proxy)
+        val engine = config.pooledEngine() ?: OkHttpEngine(proxyUrl = config.proxy)
         val snapshot = RequestSnapshot(
             endpoint = config.endpoint,
             apiKey = config.apiKey,
@@ -46,12 +49,14 @@ object ModelConnectionProbe {
             withTimeoutOrNull(18_000) {
                 runCatchingCancellable {
                     val message = Message.User(listOf(ContentBlock.Text(prompt)))
-                    val request = protocol.buildRequest(snapshot.copy(tools = tools), listOf(message))
-                    val response = when (val stream = engine.stream(request)) {
-                        is StreamResponse.Ok -> stream
-                        is StreamResponse.Error -> return@runCatchingCancellable ModelProbeResult.HttpFailure(stream.statusCode)
-                    }
-                    val result = protocol.parseStream(response.lines).firstOrNull { event ->
+                    val settings = snapshot.copy(tools = tools)
+                    val history = listOf(message)
+                    val request = ChatRequest(protocol.buildRequest(settings, history),
+                        ProtocolCompatMapper.from(protocol), settings, history)
+                    val exchange = engine.openChat(request)
+                    val failed = exchange.response as? StreamResponse.Error
+                    if (failed != null) return@runCatchingCancellable ModelProbeResult.HttpFailure(failed.statusCode)
+                    val result = exchange.events.firstOrNull { event ->
                         when (event) {
                             is ProtocolEvent.TextDelta -> tools.isEmpty() && event.text.isNotBlank()
                             is ProtocolEvent.ToolCallReady -> {
@@ -76,7 +81,7 @@ object ModelConnectionProbe {
                 listOf(PROBE_TOOL),
             )
             if (toolResult == ModelProbeResult.ToolCallingVerified ||
-                toolResult is ModelProbeResult.HttpFailure && toolResult.statusCode in setOf(401, 403, 429)
+                toolResult is ModelProbeResult.HttpFailure && toolResult.statusCode in setOf(401, 402, 403, 429, 503)
             ) return toolResult
             return request("Reply with the single word OK.", emptyList())
         } finally {

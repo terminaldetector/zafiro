@@ -118,6 +118,7 @@ fun SettingExpandableTextItem(
                         ),
                         enabled = enabled,
                         singleLine = singleLine,
+                        maxLines = maxLines,
                         moveCursorToEndOnFocus = true,
                         modifier = fieldModifier
                             .heightIn(min = fieldMinHeight)

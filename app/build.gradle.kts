@@ -25,8 +25,8 @@ android {
         applicationId = providers.gradleProperty("zephyr.applicationId").get()
         minSdk = 26
         targetSdk = 34
-        versionName = "2.2.15"
-        versionCode = 41
+        versionName = "2.2.16"
+        versionCode = 42
         buildConfigField("String", "TELEMETRY_BASE_URL", "\"https://zafiro-telemetry.niki27687.workers.dev\"")
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
 
@@ -116,6 +116,8 @@ val prepareSpeechLibrary by tasks.registering {
 }
 
 dependencies {
+    implementation("com.journeyapps:zxing-android-embedded:4.3.0")
+    implementation("com.google.zxing:core:3.5.3")
     implementation(files(speechLibrary).builtBy(prepareSpeechLibrary))
     implementation("org.apache.commons:commons-compress:1.27.1")
     implementation(project(":agent-runtime"))

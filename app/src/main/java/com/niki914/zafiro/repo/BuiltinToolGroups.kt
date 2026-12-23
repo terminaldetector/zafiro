@@ -35,7 +35,7 @@ object BuiltinToolGroups {
             titleRes = R.string.tool_group_android_native,
             summaryRes = R.string.tool_group_android_native_summary,
             mode = BuiltinToolGroupMode.PER_TOOL,
-            members = listOf("find_installed_apps", "notify", "chat_reminder", "watch", "recurring_task", "task_pool", "view_image"),
+            members = listOf("find_installed_apps", "notify", "chat_reminder", "watch", "mesh_devices", "recurring_task", "task_pool", "view_image"),
         ),
         BuiltinToolGroup(
             id = "media_generation",

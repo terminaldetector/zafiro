@@ -73,6 +73,7 @@ internal fun stripModelSecrets(json: String): String {
         configs.map { element ->
             val obj = element as? JsonObject ?: return@map element
             var cleared = if ("api_key" !in obj) obj else obj.withKey("api_key", JsonPrimitive(""))
+            if ("additional_api_keys" in cleared) cleared = cleared.withKey("additional_api_keys", JsonArray(emptyList()))
             val headers = cleared["headers"] as? JsonObject
             if (headers != null) {
                 cleared = cleared.withKey(

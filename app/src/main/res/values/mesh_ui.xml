@@ -1,7 +1,7 @@
 <resources>
     <string name="mesh_title">Zephyr Mesh</string>
     <string name="mesh_summary">在自己的设备之间发送消息、上下文和任务</string>
-    <string name="mesh_setup">在一台设备上创建组网码，连接前用安全方式将它传到其他设备。所有设备权限相同。可同时选择多种连接方式。</string>
+    <string name="mesh_setup">在主手机创建单智能体网络，其他手机扫码加入。多个模型协作请用群组模式。</string>
     <string name="mesh_online">已经连接。仅发送你在此输入的内容。</string>
     <string name="mesh_connecting">正在连接服务器…</string>
     <string name="mesh_error">操作失败。请检查服务器地址、组网码和设备连接。</string>
@@ -68,4 +68,20 @@
     <string name="mesh_effort_hint">推理强度仅为建议。实际使用的模型和服务商参数由接收方决定。</string>
     <string name="mesh_disclosure">连接后，网络内的其他设备可以看到本机名称、模型名称和当前推理强度。只有协调设备可以分配任务。任何设备都可以成为协调设备。</string>
     <string name="mesh_summary_counts">%1$d 台设备 · %2$d 项待确认</string>
+    <string name="mesh_create_hub">创建单智能体网络</string>
+    <string name="mesh_scan">扫描二维码</string>
+    <string name="mesh_invalid_qr">二维码无效或已过期，请在主手机重新生成。</string>
+    <string name="mesh_invite">显示二维码</string>
+    <string name="mesh_qr_hint">请在 5 分钟内使用受信任手机上的 Zephyr 扫码。此码含组网密钥。</string>
+    <string name="mesh_qr_close">关闭</string>
+    <string name="mesh_join_group">是否加入群组？向本机模型发送请求需要确认。</string>
+    <string name="mesh_join_device">信任此协调设备？它可读取电量、播放及锁屏状态，发送消息并请求启动应用。本机不需要模型。</string>
+    <string name="mesh_open_consent">在此手机上打开上方应用？请求将在 45 秒后失效。</string>
+    <string name="mesh_group_setup">群组 · 每台设备使用自己的模型</string>
+    <string name="mesh_device_info">仅接受已配对协调设备的指令，无需运行本机智能体。请在此确认应用启动。</string>
+    <string name="mesh_media">断开前允许控制播放和音量</string>
+    <string name="mesh_hub_info">在主对话中操作，例如“查看所有手机电量”或“暂停第二台手机的音乐”。</string>
+    <string name="mesh_wait_devices">尚未连接其他手机，请向另一台设备出示二维码。</string>
+    <string name="mesh_command">指令</string>
+    <string name="mesh_open_app">打开应用</string>
 </resources>

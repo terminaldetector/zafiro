@@ -16,12 +16,13 @@ import com.niki914.okia.message.Message
 import com.niki914.okia.message.StopReason
 import com.niki914.okia.message.ToolCallOutcome
 import com.niki914.okia.message.Usage
+import com.niki914.okia.protocol.ChatRequest
+import com.niki914.okia.protocol.ChatTransport
 import com.niki914.okia.protocol.ProtocolEvent
+import com.niki914.okia.protocol.openChat
 import com.niki914.okia.tooling.ToolCallContext
 import com.niki914.okia.tooling.ToolExecutor
 import com.niki914.okia.tooling.ToolExposure
-import com.niki914.okia.transport.HttpRequest
-import com.niki914.okia.transport.SseLine
 import com.niki914.okia.transport.StreamResponse
 import com.niki914.okia.util.runCatchingCancellable
 import kotlinx.coroutines.CancellationException
@@ -145,7 +146,7 @@ internal class RealAgentLoop : AgentLoop {
             val segment = turnAttempt + 1
             val segmentStartedAtMs = System.currentTimeMillis()
 
-            val httpRequest = runCatchingCancellable {
+            val chat = runCatchingCancellable {
                 // WHY: snapshot tools from toolRegistry on every segment attempt so external MCP/config updates take effect between segments.
                 val serializationHolder = SerializationHolder(
                     request.snapshot.copy(
@@ -158,14 +159,13 @@ internal class RealAgentLoop : AgentLoop {
                     it.beforeSerialization(serializationHolder)
                 }?.let { return SegmentOutcome.Finished(it) }
                 // WHY: copy mutable history via toList() so protocolMapper and hooks cannot observe later loop mutations.
-                val built = request.protocolMapper.buildRequest(
-                    serializationHolder.snapshot,
-                    serializationHolder.history.toList()
-                )
+                val snapshot = serializationHolder.snapshot
+                val messages = serializationHolder.history.toList()
+                val built = request.protocolMapper.buildRequest(snapshot, messages)
                 hookStep(request, onEvent, "afterSerialization") {
                     it.afterSerialization(serializationHolder, built)
                 }?.let { return SegmentOutcome.Finished(it) }
-                built
+                ChatRequest(built, request.protocolMapper, snapshot, messages)
             }.getOrElse { e ->
                 return SegmentOutcome.Finished(
                     fail(
@@ -177,12 +177,12 @@ internal class RealAgentLoop : AgentLoop {
                 )
             }
 
-            when (val send = sendWithTransportRetry(request, onEvent, httpRequest, segment)) {
+            when (val send = sendWithTransportRetry(request, onEvent, chat, segment)) {
                 is SendResult.Failed -> {
                     if (send.finalized) {
                         return SegmentOutcome.Finished(TurnResult.Failed(send.error))
                     }
-                    if (send.error.code.isRetryable && turnAttempt < turnMax) {
+                    if (!send.exhausted && send.error.code.isRetryable && turnAttempt < turnMax) {
                         turnAttempt++
                         val delay = turnPolicy!!.delayMs(turnAttempt)
                         onEvent(
@@ -205,7 +205,7 @@ internal class RealAgentLoop : AgentLoop {
 
                 is SendResult.Ok -> {
                     try {
-                        val assistant = collectEvents(request, onEvent, send.response.lines, state)
+                        val assistant = collectEvents(request, onEvent, send.events, state)
                         request.requestLogger?.completed(
                             segment,
                             send.attempt,
@@ -222,7 +222,9 @@ internal class RealAgentLoop : AgentLoop {
                             null,
                             true
                         )
-                        if (e.error.code.isRetryable && turnAttempt < turnMax) {
+                        val routedOutput = request.httpEngine is ChatTransport &&
+                            (state.hasAnyContent() || state.pendingToolCalls.isNotEmpty())
+                        if (!routedOutput && e.error.code.isRetryable && turnAttempt < turnMax) {
                             turnAttempt++
                             val delay = turnPolicy!!.delayMs(turnAttempt)
                             onEvent(
@@ -263,7 +265,7 @@ internal class RealAgentLoop : AgentLoop {
     private suspend fun sendWithTransportRetry(
         request: LoopRequest,
         onEvent: suspend (TurnEvent) -> Unit,
-        httpRequest: HttpRequest,
+        chat: ChatRequest,
         segment: Int
     ): SendResult {
         val policy = request.retryPolicy
@@ -281,7 +283,7 @@ internal class RealAgentLoop : AgentLoop {
                 )
             }
             val failure = runCatchingCancellable {
-                val requestHolder = HttpRequestHolder(httpRequest)
+                val requestHolder = HttpRequestHolder(chat.http)
                 hookStep(
                     request,
                     onEvent,
@@ -294,7 +296,10 @@ internal class RealAgentLoop : AgentLoop {
                     )
                 }
                 val sent = requestHolder.request
-                val resp = request.httpEngine.stream(sent)
+                val exchange = request.httpEngine.openChat(
+                    if (sent === chat.http) chat else ChatRequest(sent, chat.mapper, chat.snapshot, chat.history)
+                )
+                val resp = exchange.response
                 hookStep(request, onEvent, "afterRequest") { it.afterRequest(sent) }?.let {
                     logSendEnd("hook failed", true)
                     return SendResult.Failed(
@@ -309,7 +314,12 @@ internal class RealAgentLoop : AgentLoop {
                             .ifBlank { "HTTP ${resp.statusCode}" },
                         statusCode = resp.statusCode,
                         retryDelayMs = parseRetryAfter(resp.headers)
-                    )
+                    ).also {
+                        if (exchange.exhausted) {
+                            logSendEnd(it.code.name, true)
+                            return SendResult.Failed(it, exhausted = true)
+                        }
+                    }
 
                     is StreamResponse.Ok -> {
                         val contentType = resp.headers.entries
@@ -321,7 +331,7 @@ internal class RealAgentLoop : AgentLoop {
                                 null, resp.statusCode
                             )
                         } else {
-                            return SendResult.Ok(resp, attempt + 1)
+                            return SendResult.Ok(exchange.events, attempt + 1)
                         }
                     }
                 }
@@ -351,17 +361,17 @@ internal class RealAgentLoop : AgentLoop {
     private suspend fun collectEvents(
         request: LoopRequest,
         onEvent: suspend (TurnEvent) -> Unit,
-        lines: Flow<SseLine>,
+        events: Flow<ProtocolEvent>,
         state: StreamState
     ): AssistantMessage {
         val timeoutMs = request.idleTimeoutSeconds?.takeIf { it > 0 }?.times(1000)
         return try {
             if (timeoutMs == null) {
-                request.protocolMapper.parseStream(lines).collect { event ->
+                events.collect { event ->
                     handleProtocolEvent(request, onEvent, event, state)
                 }
             } else {
-                collectWithIdle(request, onEvent, lines, state, timeoutMs)
+                collectWithIdle(request, onEvent, events, state, timeoutMs)
             }
             throw StreamTerminated(
                 LLMError(LLMErrorCode.Parse, "stream ended without Completed")
@@ -397,14 +407,14 @@ internal class RealAgentLoop : AgentLoop {
     private suspend fun collectWithIdle(
         request: LoopRequest,
         onEvent: suspend (TurnEvent) -> Unit,
-        lines: Flow<SseLine>,
+        events: Flow<ProtocolEvent>,
         state: StreamState,
         timeoutMs: Long
     ): Unit = coroutineScope {
         val channel = Channel<ProtocolEvent>(Channel.UNLIMITED)
         val producer = launch {
             try {
-                request.protocolMapper.parseStream(lines).collect { channel.send(it) }
+                events.collect { channel.send(it) }
             } finally {
                 channel.close()
             }
@@ -913,8 +923,8 @@ private sealed interface SegmentOutcome {
 }
 
 private sealed interface SendResult {
-    data class Ok(val response: StreamResponse.Ok, val attempt: Int) : SendResult
-    data class Failed(val error: LLMError, val finalized: Boolean = false) : SendResult
+    data class Ok(val events: Flow<ProtocolEvent>, val attempt: Int) : SendResult
+    data class Failed(val error: LLMError, val finalized: Boolean = false, val exhausted: Boolean = false) : SendResult
 }
 
 private sealed interface StreamSignal {

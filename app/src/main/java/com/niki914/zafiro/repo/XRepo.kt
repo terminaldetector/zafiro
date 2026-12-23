@@ -921,7 +921,15 @@ class LlmConfigsApi internal constructor(
             )
             val exists = existing != null
             val updatedConfigs = if (exists) {
-                doc.configs.map { if (it.id == normalizedId) normalizedConfig else it }
+                val changedDestination = existing.endpoint != normalizedConfig.endpoint ||
+                    existing.provider != normalizedConfig.provider || existing.proxy != normalizedConfig.proxy
+                doc.configs.map {
+                    when {
+                        it.id == normalizedId -> normalizedConfig
+                        changedDestination && it.fallbackId == normalizedId -> it.copy(fallbackId = "")
+                        else -> it
+                    }
+                }
             } else {
                 doc.configs + normalizedConfig
             }
@@ -1001,6 +1009,7 @@ class LlmConfigsApi internal constructor(
             val doc = LlmConfigsSettingsCodec.parse(json)
             val targetId = id.trim()
             val remaining = doc.configs.filterNot { it.id == targetId }
+                .map { if (it.fallbackId == targetId) it.copy(fallbackId = "") else it }
             if (remaining.size == doc.configs.size) return@updateJsonOrFalse null
             val nextActiveId = when {
                 remaining.isEmpty() -> null

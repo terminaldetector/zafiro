@@ -137,6 +137,7 @@ private fun MaterialTextFieldCore(
                 }
             },
             modifier = Modifier
+                .markSecret(visualTransformation)
                 .fillMaxWidth()
                 .heightIn(min = minHeight)
                 .onFocusChanged { focusState ->
@@ -158,6 +159,7 @@ private fun MaterialTextFieldCore(
             singleLine = singleLine,
             minLines = minLines,
             maxLines = maxLines,
+            keyboardOptions = visualTransformation.keyboardOptions(),
             visualTransformation = visualTransformation,
             textStyle = MaterialTheme.typography.bodyLarge.merge(
                 TextStyle(color = textColor),

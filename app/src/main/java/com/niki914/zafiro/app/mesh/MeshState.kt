@@ -1,6 +1,8 @@
 package com.niki914.zafiro.app.mesh
 
 internal data class MeshState(
+    val role: MeshRole = MeshRole.Group, val allowMedia: Boolean = false,
+    val devices: Set<String> = emptySet(),
     val connected: Boolean = false, val connecting: Boolean = false,
     val self: String = "", val peers: Map<String, String> = emptyMap(),
     val inbox: List<MeshItem> = emptyList(), val error: String = "",

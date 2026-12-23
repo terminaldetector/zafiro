@@ -14,11 +14,26 @@ import com.niki914.zafiro.settings.model.RuntimeBuiltinToolSetting
 import com.niki914.zafiro.settings.model.RuntimeCustomPyTool
 import com.niki914.zafiro.settings.model.RuntimeExecutionRule
 import com.niki914.zafiro.settings.model.RuntimeLlmConfig
+import com.niki914.zafiro.settings.model.FallbackProvider
 import com.niki914.zafiro.settings.model.RuntimeLoadedSkill
 import com.niki914.zafiro.settings.model.RuntimeMaskingRule
 import com.niki914.zafiro.settings.model.RuntimeMcpServer
 import com.niki914.zafiro.settings.model.RuntimeSkillMetadata
 import com.niki914.zafiro.settings.model.RuntimeToolValidation
+
+internal fun LlmConfigsDocument.fallbackFor(primary: SavedLlmConfig?): FallbackProvider? {
+    if (primary == null || primary.fallbackId.isBlank() || primary.fallbackId == primary.id) return null
+    val target = configs.singleOrNull { it.id == primary.fallbackId } ?: return null
+    if (target.endpoint.isBlank() || target.model.isBlank()) return null
+    return FallbackProvider(
+        endpoint = EndpointInference.resolveRequestUrl(
+            LlmConfigSanitizer.sanitizeEndpoint(target.endpoint), LlmProtocol.fromWire(target.protocol)),
+        model = target.model, protocol = target.protocol, apiKey = target.apiKey,
+        additionalApiKeys = target.additionalApiKeys, headers = target.headers, proxy = target.proxy,
+        supportsImages = target.supportsImages, thinkingLevel = target.thinkingLevel,
+        maxTokens = TokenCountText.parse(target.maxTokensText)?.takeIf { it > 0 }?.coerceAtMost(Int.MAX_VALUE.toLong())?.toInt(),
+    )
+}
 
 class XRepoRuntimeGateway(
     private val repo: XRepo = XRepo,
@@ -81,6 +96,8 @@ class XRepoRuntimeGateway(
                 LlmProtocol.fromWire(active?.protocol.orEmpty()),
             ),
             apiKey = LlmConfigSanitizer.sanitizeApiKey(active?.apiKey.orEmpty()),
+            additionalApiKeys = active?.additionalApiKeys.orEmpty(),
+            fallback = doc.fallbackFor(active),
             model = active?.model.orEmpty(),
             protocol = active?.protocol.orEmpty(),
             supportsImages = active?.supportsImages ?: false,

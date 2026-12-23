@@ -5,6 +5,7 @@ import java.net.Proxy
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.runBlocking
 import okhttp3.Request
 import okhttp3.WebSocket
@@ -94,6 +95,7 @@ class RealtimeVoiceTest {
     private val transport = RealtimeTransport()
     private var sequence = 0
     private var silent = false
+    private var refusalAfterAudio = false
     private val factory = object : WebSocket.Factory {
         override fun newWebSocket(request: Request, listener: WebSocketListener): WebSocket = object : WebSocket {
             override fun request() = request
@@ -102,12 +104,36 @@ class RealtimeVoiceTest {
             override fun send(text: String): Boolean {
                 val id = (++sequence).toString()
                 listener.onMessage(this, created(id))
-                if (!silent) listener.onMessage(this, done(id))
+                if (request.header("Authorization") == "Bearer denied") {
+                    if (refusalAfterAudio) listener.onMessage(this,
+                        """{"type":"response.audio.delta","response_id":"$id","delta":"AQI="}""")
+                    listener.onMessage(this, """{"type":"error","error":{"code":"rate_limit_exceeded"}}""")
+                } else if (!silent) listener.onMessage(this, done(id))
                 return true
             }
             override fun close(code: Int, reason: String?) = true
             override fun cancel() { cancelled.add(this) }
         }.also { sockets.add(it) }
+    }
+
+    private suspend fun askWithReserve(profile: String) = transport.exchangeWithKeys(
+        factory, profile, "", "marin", "https://$profile.example", "model",
+        listOf("denied", "available"), realtimeMessage("question", "marin")
+    ) { next ->
+        next()
+        if (next() is RealtimeEvent.Audio) next()
+        RealtimeReply.Handoff
+    }
+
+    @Test fun socketRejectionBeforeAudioTriesNextKeyAndKeepsThatSocket() = runTest {
+        repeat(2) { assertEquals(RealtimeReply.Handoff, askWithReserve("before")) }
+        assertEquals(listOf("Bearer denied", "Bearer available"), sockets.map { it.request().header("Authorization") })
+    }
+
+    @Test fun providerErrorAfterAudioCannotReplayTheQuestion() = runTest {
+        refusalAfterAudio = true
+        assertEquals(RealtimeReply.Interrupted, askWithReserve("after"))
+        assertEquals(1, sockets.size)
     }
 
     private suspend fun ask(

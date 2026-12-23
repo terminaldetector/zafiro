@@ -49,6 +49,7 @@ import com.niki914.uikit.infra.component.settings.SettingsSpecPageContent
 import com.niki914.uikit.infra.nav.pageViewModel
 import com.niki914.uikit.textfield.ZafiroOutlinedTextField
 import com.niki914.zafiro.app.R
+import com.niki914.zafiro.app.mesh.MeshRole
 import com.niki914.zafiro.app.ui.helper.ZafiroToast
 import com.niki914.zafiro.app.ui.model.MeshIntent
 import com.niki914.zafiro.app.ui.model.MeshUiState
@@ -72,6 +73,7 @@ internal fun MeshContent(viewModel: MeshViewModel = pageViewModel()) {
         }
     }
     val session = state.session
+    MeshQrDialog(state, viewModel::sendIntent)
     val active = session.connected || session.connecting
     val sections = mutableListOf<SettingsSectionSpec>()
     val actions = mutableListOf<SettingsRowSpec>()
@@ -80,6 +82,9 @@ internal fun MeshContent(viewModel: MeshViewModel = pageViewModel()) {
         actions += SettingsRowSpec.Action("send", send, enabled = state.canSend)
     }
     if (active) {
+        if (session.role != MeshRole.Device && session.self.isNotEmpty()) {
+            actions += SettingsRowSpec.Action("qr", stringResource(R.string.mesh_invite))
+        }
         actions += SettingsRowSpec.Action("disconnect", stringResource(R.string.mesh_disconnect))
     } else {
         actions += SettingsRowSpec.Action("connect", stringResource(R.string.mesh_connect), enabled = state.canConnect)
@@ -88,7 +93,7 @@ internal fun MeshContent(viewModel: MeshViewModel = pageViewModel()) {
     for (item in session.inbox) {
         val header = stringResource(R.string.mesh_item, meshKindName(item.kind), item.from)
         val rows = mutableListOf<SettingsRowSpec>(SettingsRowSpec.Message(item.text))
-        if (item.kind == "task" && item.pending && session.connected) {
+        if (item.kind in setOf("task", "open_app") && item.pending && session.connected) {
             rows += SettingsRowSpec.Action("review.${item.id}", stringResource(R.string.mesh_review))
         }
         sections += SettingsSectionSpec(title = header, rows = rows)
@@ -139,6 +144,7 @@ internal fun MeshContent(viewModel: MeshViewModel = pageViewModel()) {
                             viewModel.sendIntent(MeshIntent.Bluetooth(false, denied = true))
                         } else viewModel.sendIntent(MeshIntent.Connect)
                     }
+                    "qr" -> viewModel.sendIntent(MeshIntent.Invite)
                     "disconnect" -> viewModel.sendIntent(MeshIntent.Disconnect)
                     "send" -> viewModel.sendIntent(MeshIntent.Send)
                     else -> if (action.id.startsWith("review.")) {
@@ -157,7 +163,7 @@ internal fun MeshContent(viewModel: MeshViewModel = pageViewModel()) {
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     Text(item.text, style = MaterialTheme.typography.bodyMedium)
-                    Text(stringResource(R.string.mesh_consent), color = MaterialTheme.colorScheme.primary)
+                    Text(stringResource(if (item.kind == "open_app") R.string.mesh_open_consent else R.string.mesh_consent), color = MaterialTheme.colorScheme.primary)
                 }
             },
             actions = {
@@ -228,6 +234,8 @@ private fun MeshSetup(state: MeshUiState, send: (MeshIntent) -> Unit) {
         placeholder = stringResource(R.string.mesh_name), singleLine = true, modifier = Modifier.fillMaxWidth(),
     )
     if (state.name.trim().length > 32) Text(stringResource(R.string.mesh_name_length), color = MaterialTheme.colorScheme.error)
+    MeshQuickStart(state, send)
+    Text(stringResource(R.string.mesh_group_setup), style = MaterialTheme.typography.titleMedium)
     // The kit field lacks a password keyboard option. Never send the code to keyboard prediction.
     OutlinedTextField(
         value = state.secret,
@@ -279,11 +287,26 @@ private fun MeshCompose(state: MeshUiState, send: (MeshIntent) -> Unit) {
     val ownLabel = stringResource(R.string.mesh_self, session.self.takeLast(8))
     val unknownModel = stringResource(R.string.mesh_unknown_model)
     val coordinator = when {
-        state.isCoordinator -> ownLabel
+        session.coordinator == session.self -> ownLabel
         session.coordinator.isBlank() -> stringResource(R.string.mesh_no_coordinator)
         else -> listOfNotNull(peers[session.coordinator], session.coordinator.takeLast(8)).joinToString(" · ")
     }
     Text(stringResource(R.string.mesh_coordinator, coordinator), style = MaterialTheme.typography.titleMedium)
+    if (session.role != MeshRole.Group) {
+        if (session.role == MeshRole.Device) {
+            Text(stringResource(R.string.mesh_device_info))
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Text(stringResource(R.string.mesh_media), modifier = Modifier.weight(1f))
+                ZafiroSwitch(checked = session.allowMedia, onCheckedChange = { send(MeshIntent.Media(it)) })
+            }
+            if (session.coordinator !in peers) Text(stringResource(R.string.mesh_no_coordinator))
+        } else {
+            Text(stringResource(R.string.mesh_hub_info))
+            if (session.devices.isEmpty()) Text(stringResource(R.string.mesh_wait_devices))
+            for (id in session.devices) Text(stringResource(R.string.mesh_item, peers[id].orEmpty(), id.takeLast(8)))
+        }
+        return
+    }
     if (!state.isCoordinator) {
         ZafiroTonalButton(
             text = stringResource(R.string.mesh_claim),
@@ -357,6 +380,8 @@ private fun MeshCompose(state: MeshUiState, send: (MeshIntent) -> Unit) {
 @Composable
 private fun meshKindName(kind: String): String = stringResource(
     when (kind) {
+        "command" -> R.string.mesh_command
+        "open_app" -> R.string.mesh_open_app
         "context" -> R.string.mesh_context
         "status" -> R.string.mesh_status
         "task" -> R.string.mesh_task
